@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>百万雄兵 — 古今中外军事将领集换卡</title>
+  <meta name="description" content="召集古今中外历代名将，撕开箔纸卡包，收集属于你的百万雄兵！" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- VOLUMETRIC TEAR LIGHT RAYS & MOTES CANVAS -->
+    <canvas id="ribbons-canvas" class="ribbons-canvas" aria-hidden="true"></canvas>
+
+    <!-- HOME VIEW -->
+    <main id="view-home" class="view view-home active">
+      <header class="hero-header">
+        <h1 class="brand-title"><span class="brand-gold">百万</span><span class="brand-ink">雄兵</span></h1>
+        <p class="brand-sub">召集古今中外历代名将，组建你的百万雄兵！</p>
+        <div id="level-bar-wrap" class="level-bar-wrap hidden">
+          <div class="level-pill">
+            <span id="level-label" class="level-label">Lv 1</span>
+            <button id="btn-drop-rates" class="icon-circle-btn" title="查看掉率" aria-label="查看掉率">i</button>
+          </div>
+          <div id="xp-segments" class="xp-segments" aria-label="经验进度"></div>
+          <button id="btn-chest" class="chest-btn" title="开启升级宝箱" aria-label="开启升级宝箱">
+            <span class="chest-icon" aria-hidden="true">🧰</span>
+            <span id="chest-badge" class="badge-red hidden">0</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="pack-stage" class="pack-stage">
+        <div id="active-pack-area" class="active-pack-area">
+          <!-- Rendered by ui-pack.js -->
+        </div>
+        <div id="pack-hint" class="pack-hint">轻触卡包开启，或向右滑动撕开封口</div>
+      </section>
+
+      <section id="my-packs-wrap" class="my-packs-wrap hidden">
+        <div class="my-packs-bar">
+          <div id="my-packs-tray" class="my-packs-tray"></div>
+          <button id="btn-all-packs" class="all-packs-btn">
+            <span>全部</span>
+            <span id="all-packs-count" class="all-packs-count">×0</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- COLLECTION VIEW -->
+    <main id="view-collection" class="view view-collection">
+      <div id="collection-list-mode">
+        <header class="section-header">
+          <div class="section-title-row">
+            <h2 class="section-title">名将图鉴</h2>
+            <div class="section-rule"></div>
+          </div>
+          <p id="collection-meta" class="section-meta">0 张卡牌 · 0 收藏</p>
+        </header>
+
+        <div class="collection-controls">
+          <div class="segmented-toggle" role="tablist">
+            <button id="filter-scope-all" class="seg-btn active" data-scope="all">全部</button>
+            <button id="filter-scope-fav" class="seg-btn" data-scope="fav">收藏</button>
+          </div>
+
+          <div class="rarity-filter-row" id="rarity-filter-row">
+            <button class="rarity-pill pill-N" data-rarity="N">N</button>
+            <button class="rarity-pill pill-R" data-rarity="R">R</button>
+            <button class="rarity-pill pill-SR" data-rarity="SR">SR</button>
+            <button class="rarity-pill pill-SSR" data-rarity="SSR">SSR</button>
+            <button class="rarity-pill pill-UR" data-rarity="UR">UR</button>
+          </div>
+
+          <div class="search-sort-row">
+            <label class="search-box">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input id="collection-search" type="search" placeholder="搜索姓名、时代、阵营、兵种、战役或编号" autocomplete="off" />
+            </label>
+            <select id="collection-sort" class="sort-select" aria-label="排序方式">
+              <optgroup label="常规排序">
+                <option value="newest">最新获得</option>
+                <option value="oldest">最早获得</option>
+                <option value="score">总评最高</option>
+                <option value="rarity">稀有度最高</option>
+                <option value="serial">编号排序</option>
+              </optgroup>
+              <optgroup label="六维单项最高">
+                <option value="stat_command">统帅最高</option>
+                <option value="stat_valor">武勇最高</option>
+                <option value="stat_strategy">谋略最高</option>
+                <option value="stat_logistics">后勤最高</option>
+                <option value="stat_prestige">威望最高</option>
+                <option value="stat_fortune">天运最高</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="utility-pills-row">
+            <button id="btn-filter-historical" class="util-pill">
+              <span>🏛 史实名将</span>
+              <span id="historical-count-pill" class="util-pill-sub">0/0</span>
+            </button>
+            <button id="btn-toggle-stats" class="util-pill">
+              <span>📊 军团统计</span>
+            </button>
+          </div>
+        </div>
+
+        <section id="collection-stats-panel" class="stats-panel hidden"></section>
+
+        <section id="collection-grid" class="collection-grid"></section>
+        <div id="collection-empty" class="empty-state hidden">
+          <div class="empty-icon">⚔️</div>
+          <p>暂无符合条件的将领卡牌</p>
+        </div>
+      </div>
+
+      <!-- CARD DETAIL SUBVIEW -->
+      <div id="collection-detail-mode" class="detail-mode hidden">
+        <div class="detail-topbar">
+          <button id="btn-detail-back" class="pill-btn-white">← 返回图鉴</button>
+          <button id="btn-detail-fav" class="circle-btn-white" title="收藏" aria-label="收藏">♡</button>
+        </div>
+        <div id="detail-card-mount" class="detail-card-mount"></div>
+        <div class="detail-bottom-actions">
+          <button id="btn-detail-share" class="pill-btn-white share-btn">
+            <span>📤</span>
+            <span>分享名将卡</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- TROPHIES VIEW -->
+    <main id="view-trophies" class="view view-trophies">
+      <header class="section-header">
+        <div class="section-title-row">
+          <h2 class="section-title">军功成就</h2>
+          <span id="trophies-summary" class="trophies-summary">0 / 0</span>
+          <div class="section-rule"></div>
+        </div>
+        <p class="section-meta">达成各阶军功可自动获得专属精锐卡包奖励</p>
+      </header>
+      <section id="trophies-list" class="trophies-list"></section>
+    </main>
+
+    <!-- MARKET VIEW -->
+    <main id="view-market" class="view view-market">
+      <header class="section-header">
+        <div class="section-title-row">
+          <h2 class="section-title">军需补给</h2>
+          <div class="section-rule"></div>
+        </div>
+      </header>
+
+      <section id="market-featured" class="market-featured"></section>
+
+      <div class="shelf-header-row">
+        <div class="shelf-timer">货架刷新 <strong id="shelf-countdown">15:00</strong></div>
+        <button id="btn-claim-all" class="claim-all-btn hidden">✨ 一键领取 (<span id="claim-all-count">0</span>)</button>
+      </div>
+
+      <section id="market-shelf" class="market-shelf"></section>
+    </main>
+
+    <!-- FLOATING BOTTOM NAVIGATION -->
+    <nav id="shared-dock" class="shared-dock hidden" aria-label="主导航">
+      <button class="dock-btn active" data-tab="home">
+        <span class="dock-icon">⛺</span>
+        <span class="dock-label">主页</span>
+      </button>
+      <button class="dock-btn" data-tab="collection">
+        <span class="dock-icon">📜</span>
+        <span class="dock-label">图鉴</span>
+      </button>
+      <button class="dock-btn" data-tab="trophies">
+        <span class="dock-icon">🏆</span>
+        <span class="dock-label">成就</span>
+        <span id="nav-trophies-badge" class="badge-red hidden">0</span>
+      </button>
+      <button id="nav-market-btn" class="dock-btn hidden" data-tab="market">
+        <span class="dock-icon">🏛️</span>
+        <span class="dock-label">军需</span>
+        <span id="nav-market-badge" class="badge-red hidden">0</span>
+      </button>
+    </nav>
+
+    <!-- FOOTER UTILITY BAR -->
+    <footer class="footer-bar">
+      <div class="footer-left">
+        <button id="btn-about" class="footer-circle-btn" title="关于与存档管理" aria-label="关于与存档管理">i</button>
+        <button id="btn-gifts" class="footer-pill-btn hidden">🎁 赠礼</button>
+        <button id="btn-sound" class="footer-pill-btn" title="切换音效">🔊 音效开</button>
+      </div>
+      <div class="footer-right">
+        <span id="footer-opened" class="footer-opened hidden">已开 <strong>0</strong> 包</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- REVEAL OVERLAY (Single / Multi Card Stack) -->
+  <div id="reveal-overlay" class="overlay hidden" aria-modal="true" role="dialog">
+    <div class="reveal-backdrop"></div>
+    <div id="reveal-fx-layer" class="fx-layer"></div>
+    <div class="reveal-stage">
+      <div id="reveal-counter" class="reveal-counter hidden">1 / 1</div>
+      <div id="reveal-card-slot" class="reveal-card-slot"></div>
+      <div id="reveal-dots" class="reveal-dots hidden"></div>
+      <div class="reveal-actions">
+        <button id="btn-reveal-skip" class="pill-btn-ghost hidden">跳过全部</button>
+        <button id="btn-reveal-next" class="pill-btn-primary">收下卡牌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GENERIC MODAL DIALOG -->
+  <div id="modal-overlay" class="overlay hidden" aria-modal="true" role="dialog">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" class="modal-title"></h3>
+        <button id="btn-modal-close" class="modal-close" aria-label="关闭">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- FLYING CHEST REWARD LAYER -->
+  <div id="flight-layer" class="flight-layer"></div>
+
+  <script src="./js/vendor/gsap.min.js"></script>
+  <script src="./js/vendor/confetti.browser.min.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
