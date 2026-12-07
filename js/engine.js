@@ -24,12 +24,13 @@ import {
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
+  HISTORICAL_BY_RARITY,
   PROCEDURAL_POOLS,
   PROCEDURAL_QUOTES,
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js';
+} from './data-generals.js?v=19';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
 import { TROPHY_TRACKS } from './data-trophies.js';
 
@@ -119,9 +120,9 @@ export function buildHistoricalCard(hist, uidSeed = Date.now()) {
   };
 }
 
-// Build a procedural general from the 1,000,000 pool (IDs 1001..1000000)
+// Build a procedural general from the remaining 1,000,000 pool (IDs 20001..1000000)
 export function buildProceduralCard(rarityKey, filter = {}, forcedId = null) {
-  const id = forcedId || (1001 + Math.floor(Math.random() * (TOTAL_POOL - 1000)));
+  const id = forcedId || (20001 + Math.floor(Math.random() * (TOTAL_POOL - 20000)));
   const rng = mulberry32(id * 2654435761);
 
   const eraObj = filter.era
@@ -423,35 +424,35 @@ function rollOneCard(state, packDef) {
   if (rIdx === 4) state.pity.urCount = 0;
   else state.pity.urCount++;
 
-  // Determine whether this pull is a Historical General
+  // IRONCLAD RULE: R, SR, SSR, and UR MUST ALWAYS be real historical generals from our 16,600 roster!
+  // Only N uses procedural 百万雄兵 commanders.
   const filter = packDef.filter || {};
-  const matchingHist = HISTORICAL_GENERALS.filter((g) => {
-    if (filter.region && g.region !== filter.region) return false;
-    if (filter.era && g.era !== filter.era) return false;
-    if (filter.branch && g.branch !== filter.branch) return false;
-    if (filter.minStat && g.baseStats[filter.minStat.key] < filter.minStat.val) return false;
-    return true;
-  });
+  const isHistoricalTier = rarityKey !== 'N';
+  if (isHistoricalTier || filter.historicalOnly) {
+    const tierBucket = HISTORICAL_BY_RARITY[rarityKey] || HISTORICAL_GENERALS;
+    const matchFilter = (g) => {
+      if (filter.region && g.region !== filter.region) return false;
+      if (filter.era && g.era !== filter.era) return false;
+      if (filter.branch && g.branch !== filter.branch) return false;
+      if (filter.minStat && g.baseStats[filter.minStat.key] < filter.minStat.val) return false;
+      return true;
+    };
 
-  // IRONCLAD RULE: SR, SSR and UR MUST ALWAYS be real historical famous generals!
-  const isHighTier = rarityKey === 'SR' || rarityKey === 'SSR' || rarityKey === 'UR';
-  const histChanceByRarity = { N: 0, R: 0.25, SR: 1.0, SSR: 1.0, UR: 1.0 };
-  const wantHistorical = isHighTier || filter.historicalOnly || (matchingHist.length > 0 && Math.random() < (histChanceByRarity[rarityKey] || 0));
-
-  if (wantHistorical) {
-    let pool = matchingHist.filter((g) => g.baseRarity === rarityKey);
-    if (pool.length === 0 && isHighTier) {
-      // Fall back to global historical generals of exact SR/SSR/UR rarity so SR/SSR/UR is ALWAYS a real famous general
-      pool = HISTORICAL_GENERALS.filter((g) => g.baseRarity === rarityKey);
-    }
-    if (pool.length === 0 && matchingHist.length > 0) {
-      pool = matchingHist.filter((g) => Math.abs(RARITY_INDEX[g.baseRarity] - rIdx) <= 1);
-      if (pool.length === 0) pool = matchingHist;
+    let pool = tierBucket.filter(matchFilter);
+    if (pool.length === 0 && filter.minStat) {
+      // Relax minStat first while preserving region/era/branch
+      pool = tierBucket.filter((g) => {
+        if (filter.region && g.region !== filter.region) return false;
+        if (filter.era && g.era !== filter.era) return false;
+        if (filter.branch && g.branch !== filter.branch) return false;
+        return true;
+      });
     }
     if (pool.length === 0) {
-      pool = HISTORICAL_GENERALS;
+      pool = tierBucket.length > 0 ? tierBucket : HISTORICAL_GENERALS;
     }
-    // Slight preference for uncollected historical generals
+
+    // Prefer uncollected historical generals (~72% weight toward new generals)
     const ownedHistIds = new Set(state.cards.filter((c) => c.historical).map((c) => c.id));
     const unowned = pool.filter((g) => !ownedHistIds.has(g.id));
     const pickFrom = (unowned.length > 0 && Math.random() < 0.72) ? unowned : pool;

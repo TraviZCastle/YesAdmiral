@@ -13,7 +13,7 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js?v=18';
-import { HISTORICAL_GENERALS, TALENT_CATALOG } from './data-generals.js';
+import { HISTORICAL_GENERALS, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=19';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -35,11 +35,11 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=18';
+} from './engine.js?v=19';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=16';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=19';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=13';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=19';
 import {
   getCloudSession,
   registerAccount,
@@ -1929,6 +1929,13 @@ function bindEvents() {
 
 bindEvents();
 renderAll();
+
+// Load full 16,600-general historical roster asynchronously on boot
+loadExtendedRoster()
+  .then(() => {
+    renderAll();
+  })
+  .catch(() => {});
 
 // Auto-pull latest cloud save on boot if already signed in on this device
 if (getCloudSession()?.token) {

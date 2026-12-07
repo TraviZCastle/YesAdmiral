@@ -11,8 +11,8 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js';
-import { TALENT_CATALOG } from './data-generals.js?v=16';
-import { formatSerial } from './engine.js';
+import { TALENT_CATALOG } from './data-generals.js?v=19';
+import { formatSerial } from './engine.js?v=19';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {

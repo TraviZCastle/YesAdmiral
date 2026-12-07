@@ -270,6 +270,20 @@ export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
 
 export const HISTORICAL_BY_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.id, g]));
 
+export const HISTORICAL_BY_RARITY = { UR: [], SSR: [], SR: [], R: [] };
+function rebuildRarityBuckets() {
+  HISTORICAL_BY_RARITY.UR.length = 0;
+  HISTORICAL_BY_RARITY.SSR.length = 0;
+  HISTORICAL_BY_RARITY.SR.length = 0;
+  HISTORICAL_BY_RARITY.R.length = 0;
+  for (const g of HISTORICAL_GENERALS) {
+    if (HISTORICAL_BY_RARITY[g.baseRarity]) {
+      HISTORICAL_BY_RARITY[g.baseRarity].push(g);
+    }
+  }
+}
+rebuildRarityBuckets();
+
 // Procedural pools for the remaining slots in the 1,000,000 roster (百万雄兵)
 export const PROCEDURAL_POOLS = {
   china: {
@@ -379,3 +393,159 @@ export const TALENTS_BY_RARITY = {
   SSR: ['神机妙算', '大兵团歼灭', '闪电装甲', '反斜防御', '跳岛作战', '鸳鸯阵', '斜线阵型', '西征万里'],
   UR:  ['兵圣遗篇', '兵仙之才', '双翼合围', '大纵深突破', '长生天铁骑'],
 };
+
+const MODERN_TROOP_SCALES = {
+  N:   ['连长 · 统兵百人', '营长 · 统兵八百', '副团长 · 统兵二千'],
+  R:   ['团长 · 统兵三千', '旅长 · 统兵八千', '舰长 · 驱逐舰编队', '师参谋长 · 统兵一万'],
+  SR:  ['师长 · 统兵两万', '纵队司令 · 统兵四万', '特遣舰队司令 · 战舰二十', '航空兵司令 · 统辖诸兵种'],
+  SSR: ['军长 · 统兵十万', '兵团司令 · 统兵二十万', '方面军副帅 · 统兵三十万', '联合舰队司令 · 航母编队'],
+  UR:  ['战区总司令 · 统兵五十万', '无双元帅 · 统御百万雄师', '最高统帅 · 联合诸军'],
+};
+
+const MODERN_QUOTES = [
+  '诸兵种协同推进，决不允许防线出现任何缺口！',
+  '制空与火力压制并行，纵深穿插一锤定音！',
+  '后勤补给即胜利命脉，稳步推进必克强敌！',
+  '精准情报与果断机动结合，于关键节点撕开防线！',
+  '狭路相逢勇者胜，机械化纵队随我全速突破！',
+  '固守要点消耗敌军锋芒，伺机实施决定性反击！',
+];
+
+const ANCIENT_ONLY_BASE_TALENTS = new Set(['步骑协同', '箭阵齐射', '骑兵冲锋', '长生天铁骑', '鸳鸯阵', '斜线阵型', '西征万里', '火攻大师']);
+const MODERN_ONLY_BASE_TALENTS = new Set(['炮火覆盖', '闪电装甲', '跳岛作战', '大纵深突破']);
+
+function seededRng(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let x = Math.imul(t ^ (t >>> 15), 1 | t);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function synthesizeRosterEntry(tuple, rarity) {
+  // tuple: [id, qid, name, era, region, faction, branch, isCurated]
+  const [id, qid, name, era, region, faction, branch] = tuple;
+  const rng = seededRng(id * 2654435761 ^ rarity.charCodeAt(0) * 1597334677);
+  const pool = PROCEDURAL_POOLS[region] || PROCEDURAL_POOLS.china;
+  const period = pool.periods?.[era] || era;
+  const battle = pool.battles[Math.floor(rng() * pool.battles.length)];
+  const isModern = era === 'modern';
+  const scalesTable = isModern ? MODERN_TROOP_SCALES : TROOP_SCALES_BY_RARITY;
+  const scales = scalesTable[rarity] || scalesTable.R;
+  const troopScale = scales[Math.floor(rng() * scales.length)];
+  const quoteList = isModern ? MODERN_QUOTES : PROCEDURAL_QUOTES;
+  const quote = `${battle}亲历名将：「${quoteList[Math.floor(rng() * quoteList.length)]}」`;
+
+  const branchTitle = {
+    navy:      isModern ? '海军名将' : '水师名将',
+    cavalry:   isModern ? '装甲锐将' : '骁骑名将',
+    artillery: isModern ? '炮火专精' : '火器名将',
+    combined:  '统帅名将',
+    infantry:  '战阵宿将',
+  }[branch] || '史实名将';
+  const subName = faction && faction !== '史实军团' ? `${faction} · ${branchTitle}` : branchTitle;
+
+  const ranges = {
+    R:   [68, 126],
+    SR:  [96, 146],
+    SSR: [124, 166],
+    UR:  [148, 184],
+  };
+  const [lo, hi] = ranges[rarity] || ranges.R;
+  const keys = ['command', 'strategy', 'logistics', 'prestige', 'fortune', 'valor'];
+  const baseStats = {};
+  for (const k of keys) {
+    baseStats[k] = Math.round(lo + (rng() * 0.65 + rng() * 0.35) * (hi - lo));
+  }
+  const boostKey =
+    branch === 'cavalry' ? 'valor' :
+    branch === 'navy' ? 'command' :
+    branch === 'artillery' ? 'logistics' :
+    branch === 'combined' ? 'strategy' :
+    keys[Math.floor(rng() * keys.length)];
+  baseStats[boostKey] = Math.min(194, Math.max(baseStats[boostKey], Math.round((lo + hi) * 0.56 + 18)));
+
+  const tPool = (TALENTS_BY_RARITY[rarity] || TALENTS_BY_RARITY.R).filter((t) => {
+    if (isModern && ANCIENT_ONLY_BASE_TALENTS.has(t)) return false;
+    if (!isModern && MODERN_ONLY_BASE_TALENTS.has(t)) return false;
+    if (t === '水战统帅' && branch !== 'navy') return false;
+    return true;
+  });
+  const count = rarity === 'UR' ? 3 : rarity === 'SSR' ? 3 : rarity === 'SR' ? 2 : 1;
+  const talents = [];
+  for (let i = 0; i < count && tPool.length > 0; i++) {
+    const pick = tPool[Math.floor(rng() * tPool.length)];
+    if (!talents.includes(pick)) talents.push(pick);
+  }
+
+  return {
+    id,
+    qid,
+    historical: true,
+    name,
+    subName,
+    era,
+    period,
+    region,
+    faction: faction || '史实军团',
+    branch,
+    troopScale,
+    battle,
+    quote,
+    baseRarity: rarity,
+    baseStats,
+    talents,
+  };
+}
+
+let extendedRosterPromise = null;
+export function loadExtendedRoster() {
+  if (extendedRosterPromise) return extendedRosterPromise;
+  const tiers = [
+    ['UR',  './data/roster-ur.json?v=19'],
+    ['SSR', './data/roster-ssr.json?v=19'],
+    ['SR',  './data/roster-sr.json?v=19'],
+    ['R',   './data/roster-r.json?v=19'],
+  ];
+  extendedRosterPromise = Promise.all(
+    tiers.map(([rar, url]) =>
+      fetch(url)
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rows) => ({ rar, rows }))
+        .catch(() => ({ rar, rows: [] }))
+    )
+  ).then((shards) => {
+    for (const { rar, rows } of shards) {
+      if (!Array.isArray(rows)) continue;
+      for (const tuple of rows) {
+        const [id, qid] = tuple;
+        const existing = HISTORICAL_BY_ID.get(id);
+        if (existing) {
+          if (qid && !existing.qid) existing.qid = qid;
+          if (existing.baseRarity !== rar) {
+            existing.baseRarity = rar;
+            if (rar === 'UR') {
+              // Ensure promoted UR generals carry UR-caliber peak stats
+              const vals = Object.values(existing.baseStats);
+              const maxVal = Math.max(...vals);
+              if (maxVal < 164) {
+                for (const k of Object.keys(existing.baseStats)) {
+                  existing.baseStats[k] = Math.min(188, existing.baseStats[k] + 10);
+                }
+              }
+            }
+          }
+        } else {
+          const entry = synthesizeRosterEntry(tuple, rar);
+          HISTORICAL_GENERALS.push(entry);
+          HISTORICAL_BY_ID.set(id, entry);
+        }
+      }
+    }
+    rebuildRarityBuckets();
+    return HISTORICAL_GENERALS.length;
+  });
+  return extendedRosterPromise;
+}
