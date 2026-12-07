@@ -54,7 +54,11 @@ def send_json(res, status, obj)
   res.body = obj.to_json
 end
 
-server = WEBrick::HTTPServer.new(Port: PORT, DocumentRoot: ROOT)
+server = WEBrick::HTTPServer.new(
+  Port: PORT,
+  DocumentRoot: ROOT,
+  RequestCallback: proc { |_req, res| res['Cache-Control'] = 'no-cache, must-revalidate' }
+)
 
 server.mount_proc('/api/auth/register') do |req, res|
   next send_json(res, 405, { error: 'Method Not Allowed' }) unless req.request_method == 'POST'

@@ -36,9 +36,9 @@ import {
   formatSerial,
 } from './engine.js';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng } from './ui-card.js';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=16';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderDeckView, exportDeckToPng, DECK_ROLES, getDeckCards } from './ui-deck.js';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=13';
 import {
   getCloudSession,
   registerAccount,
@@ -73,6 +73,7 @@ const ui = {
   collectionSort: 'newest',
   collectionStatsOpen: false,
   detailCardUid: null,
+  detailReturnTab: 'collection',
   revealQueue: [],
   revealIndex: 0,
   revealMeta: null,
@@ -161,21 +162,63 @@ function inspectScore(card) {
   );
 }
 
-function inspectTalent(talentName) {
+function inspectTalent(talentName, card) {
   sound.playClick();
-  const info = TALENT_CATALOG[talentName] || { rarity: 'R', desc: '沙场历练习得的将星特技。' };
-  const rarityInfo = RARITIES[RARITY_INDEX[info.rarity]] || RARITIES[1];
+  const info = getCardTalentInfo(talentName, card);
   openModal(
-    `${talentName}`,
+    talentName,
     `
-      <div class="inspect-box">
-        <div style="margin-bottom:10px">
-          <span class="rarity-badge rar-${info.rarity}">${info.rarity} ${rarityInfo.name}天赋</span>
+      <div class="talent-rank-modal">
+        <div class="trm-box trm-${info.rarity}">
+          <div class="trm-head">
+            <span class="rarity-badge rar-${info.rarity}">${info.rarity}</span>
+            <span class="trm-top-label">${info.topLabel}</span>
+          </div>
+          <div class="trm-rank">第 <strong>${info.rank.toLocaleString()}</strong> 名</div>
+          <div class="trm-pool">${TOTAL_POOL.toLocaleString()} 位将领</div>
         </div>
-        <p class="inspect-desc">${info.desc}</p>
+        <p class="trm-desc">${info.desc}</p>
       </div>
     `
   );
+}
+
+function openAllTalentsModal(card) {
+  sound.playClick();
+  const sorted = getSortedTalents(card.talents || [], card);
+  const wrap = document.createElement('div');
+  wrap.className = 'all-talents-modal';
+  wrap.innerHTML = `
+    <div class="all-talents-grid">
+      ${sorted
+        .map((t) => {
+          const info = getCardTalentInfo(t, card);
+          return `
+            <button type="button" class="talent-pill talent-${info.rarity}" data-talent="${t}">
+              <span class="tp-badge rar-${info.rarity}">${info.rarity}</span>
+              <span class="tp-name">${t}</span>
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+  wrap.querySelectorAll('.talent-pill').forEach((btn) => {
+    btn.addEventListener('click', () => inspectTalent(btn.dataset.talent, card));
+  });
+  openModal('将星天赋', wrap);
+}
+
+// Universal Card Detail Opener: remembers exact previous tab so "← 返回" always returns to origin!
+function openCardDetail(card, returnTab = ui.tab) {
+  sound.playClick();
+  ui.detailReturnTab = returnTab;
+  ui.detailCardUid = card.uid;
+  ui.tab = 'collection';
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $('#view-collection').classList.add('active');
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // ============================================================
@@ -616,6 +659,7 @@ function showRevealCard(idx) {
   const cardEl = createFullCardElement(card, {
     onStatClick: inspectStat,
     onTalentClick: inspectTalent,
+    onMoreTalentsClick: openAllTalentsModal,
     onScoreClick: inspectScore,
   });
   // Diagonal metallic light-sweep overlay triggered right as front face reveals!
@@ -815,11 +859,7 @@ function openBatchSummaryModal(cards, meta) {
         showNew: true,
         onClick: (clicked) => {
           closeModal();
-          ui.tab = 'collection';
-          ui.detailCardUid = clicked.uid;
-          $$('.view').forEach((v) => v.classList.remove('active'));
-          $('#view-collection').classList.add('active');
-          renderAll();
+          openCardDetail(clicked, ui.tab);
         },
       })
     );
@@ -947,12 +987,7 @@ function renderCollection() {
   for (const card of filtered.slice(0, 180)) {
     frag.appendChild(
       createCompactCardElement(card, {
-        onClick: (c) => {
-          sound.playClick();
-          ui.detailCardUid = c.uid;
-          renderCollection();
-          window.scrollTo({ top: 0, behavior: 'instant' });
-        },
+        onClick: (c) => openCardDetail(c, 'collection'),
         onToggleFav: (c, btn) => {
           sound.playClick();
           c.favorite = !c.favorite;
@@ -1039,14 +1074,14 @@ function renderCollectionStatsPanel(container, uniqueHist) {
 
   container.querySelectorAll('.champ-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
-      sound.playClick();
-      ui.detailCardUid = btn.dataset.uid;
-      renderCollection();
+      const card = state.cards.find((c) => c.uid === btn.dataset.uid);
+      if (card) openCardDetail(card, 'collection');
     });
   });
 }
 
 function renderCardDetail(card) {
+  $('#btn-detail-back').textContent = '← 返回';
   const favBtn = $('#btn-detail-fav');
   favBtn.textContent = card.favorite ? '♥' : '♡';
   favBtn.classList.toggle('active', card.favorite);
@@ -1057,6 +1092,7 @@ function renderCardDetail(card) {
     createFullCardElement(card, {
       onStatClick: inspectStat,
       onTalentClick: inspectTalent,
+      onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
     })
   );
@@ -1099,43 +1135,65 @@ function openShareCardModal(card) {
 }
 
 // ============================================================
-// FORMATION VIEW (布阵 — picks from full 图鉴)
+// FORMATION VIEW (布阵 — up to 5 decks, picks from full 图鉴)
 // ============================================================
 function renderFormation() {
-  const filledCount = getDeckCards(state).filter(Boolean).length;
-  $('#formation-summary').textContent = `${filledCount} / 5`;
+  if (!Array.isArray(state.decks) || state.decks.length === 0) {
+    state.decks = [{ id: 'deck_1', name: '我的百万雄兵', slots: [null, null, null, null, null] }];
+  }
+  $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
 
-  renderDeckView($('#formation-deck-panel'), state, {
-    onPickSlot: (slotIdx) => openDeckPickerModal(slotIdx),
-    onRemoveSlot: (slotIdx) => {
+  renderFormationsView($('#formation-deck-panel'), state, {
+    onPickSlot: (deckIdx, slotIdx) => openDeckPickerModal(deckIdx, slotIdx),
+    onRemoveSlot: (deckIdx, slotIdx) => {
       sound.playClick();
-      state.deck[slotIdx] = null;
+      if (state.decks[deckIdx]) {
+        state.decks[deckIdx].slots[slotIdx] = null;
+        persistState();
+        renderFormation();
+      }
+    },
+    onInspectCard: (c) => openCardDetail(c, 'formation'),
+    onRenameDeck: (deckIdx, name) => {
+      if (state.decks[deckIdx]) {
+        state.decks[deckIdx].name = name;
+        persistState();
+        showToast(`阵容名称已更新为「${name}」`);
+      }
+    },
+    onDeleteDeck: (deckIdx) => {
+      if (state.decks.length <= 1) return;
+      sound.playClick();
+      const removed = state.decks.splice(deckIdx, 1)[0];
       persistState();
       renderFormation();
+      showToast(`已删除阵容「${removed?.name || ''}」`);
     },
-    onInspectCard: (c) => {
+    onAddDeck: () => {
+      if (state.decks.length >= MAX_DECKS) return;
       sound.playClick();
-      ui.tab = 'collection';
-      ui.detailCardUid = c.uid;
-      $$('.view').forEach((v) => v.classList.remove('active'));
-      $('#view-collection').classList.add('active');
-      renderAll();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    },
-    onRenameDeck: (name) => {
-      state.deckName = name;
+      const cnNums = ['一', '二', '三', '四', '五'];
+      const nextNum = state.decks.length + 1;
+      state.decks.push({
+        id: `deck_${Date.now()}`,
+        name: `第${cnNums[nextNum - 1] || nextNum}军团`,
+        slots: [null, null, null, null, null],
+      });
       persistState();
-      showToast(`阵容名称已更新为「${name}」`);
+      renderFormation();
+      showToast(`已新增阵容（${state.decks.length} / ${MAX_DECKS}）`, 'gold');
     },
-    onExportPng: () => openDeckPosterModal(),
-    onCopySummary: () => copyDeckTextSummary(),
-    onGoCollection: () => switchTab('home'),
+    onExportPng: (deckIdx) => openDeckPosterModal(deckIdx),
+    onCopySummary: (deckIdx) => copyDeckTextSummary(deckIdx),
+    onGoHome: () => switchTab('home'),
   });
 }
 
 // Formation Picker Modal: pick ANY general from 图鉴 (with search & rarity filter!)
-function openDeckPickerModal(slotIdx) {
+function openDeckPickerModal(deckIdx, slotIdx) {
   sound.playClick();
+  const deck = state.decks[deckIdx];
+  if (!deck) return;
   const role = DECK_ROLES[slotIdx];
   const allCards = [...state.cards].sort(
     (a, b) => RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || b.score - a.score
@@ -1165,7 +1223,7 @@ function openDeckPickerModal(slotIdx) {
   let rarityFilter = null;
 
   wrap.innerHTML = `
-    <p class="modal-lead">从图鉴收录的 <strong>${allCards.length}</strong> 位将领中选择 <strong>${role.icon} ${role.label}</strong>：</p>
+    <p class="modal-lead">为「<strong>${deck.name}</strong>」从图鉴收录的 <strong>${allCards.length}</strong> 位将领中选择 <strong>${role.icon} ${role.label}</strong>：</p>
     <div class="picker-filter-bar">
       <input type="search" id="picker-search" class="picker-search-input" placeholder="搜索姓名、阵营、战役..." autocomplete="off" />
       <div class="picker-rar-row">
@@ -1198,14 +1256,14 @@ function openDeckPickerModal(slotIdx) {
       return;
     }
     for (const card of list.slice(0, 80)) {
-      const existingIdx = state.deck.indexOf(card.uid);
+      const existingIdx = deck.slots.indexOf(card.uid);
       const el = createCompactCardElement(card, {
         onClick: () => {
           sound.playClick();
           if (existingIdx !== -1 && existingIdx !== slotIdx) {
-            state.deck[existingIdx] = state.deck[slotIdx] || null;
+            deck.slots[existingIdx] = deck.slots[slotIdx] || null;
           }
-          state.deck[slotIdx] = card.uid;
+          deck.slots[slotIdx] = card.uid;
           persistState();
           closeModal();
           renderFormation();
@@ -1238,15 +1296,17 @@ function openDeckPickerModal(slotIdx) {
   openModal(`选择${role.label}（来自图鉴）`, wrap);
 }
 
-async function openDeckPosterModal() {
+async function openDeckPosterModal(deckIdx) {
+  const deck = state.decks[deckIdx];
+  if (!deck) return;
   sound.playClick();
-  const dataUrl = await exportDeckToPng(state);
+  const dataUrl = await exportDeckToPng(state, deck);
   const wrap = document.createElement('div');
   wrap.className = 'deck-poster-modal';
   wrap.innerHTML = `
-    <p class="modal-lead">高清阵容海报（1280×760）已生成，可一键下载保存或分享给好友！</p>
+    <p class="modal-lead">高清阵容海报（1280×940，含五将六维综合雷达图）已生成，可一键下载保存！</p>
     <div class="deck-poster-preview">
-      <img src="${dataUrl}" alt="${state.deckName}" />
+      <img src="${dataUrl}" alt="${deck.name}" />
     </div>
     <div class="deck-poster-actions">
       <button type="button" id="btn-save-deck-png" class="pill-btn-primary">⬇️ 下载高清海报 PNG</button>
@@ -1256,25 +1316,27 @@ async function openDeckPosterModal() {
   wrap.querySelector('#btn-save-deck-png').addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `百万雄兵_${state.deckName || '我的阵容'}.png`;
+    a.download = `百万雄兵_${deck.name || '我的阵容'}.png`;
     a.click();
     showToast('阵容高清海报已下载！', 'gold');
   });
-  wrap.querySelector('#btn-copy-deck-from-modal').addEventListener('click', () => copyDeckTextSummary());
-  openModal('我的武将阵容海报', wrap);
+  wrap.querySelector('#btn-copy-deck-from-modal').addEventListener('click', () => copyDeckTextSummary(deckIdx));
+  openModal(`阵容海报 · ${deck.name}`, wrap);
 }
 
-async function copyDeckTextSummary() {
-  const slots = getDeckCards(state);
+async function copyDeckTextSummary(deckIdx) {
+  const deck = state.decks[deckIdx];
+  if (!deck) return;
+  const slots = getDeckCards(state, deck);
   const filled = slots.filter(Boolean);
   if (!filled.length) return;
   const total = filled.reduce((s, c) => s + c.score, 0);
   const lines = [
-    `⚔️ 【${state.deckName || '我的百万雄兵'}】 总战力 ${total}`,
+    `⚔️ 【${deck.name || '我的百万雄兵'}】 总战力 ${total}`,
     ...slots
       .map((c, i) => (c ? `${DECK_ROLES[i].icon} ${DECK_ROLES[i].label}：${c.name} [${c.rarity} ${c.score}]（${c.faction} · ${c.battle}）` : null))
       .filter(Boolean),
-    `👉 在线抽卡组阵：https://yesadmiral.netlify.app`,
+    `👉 在线抽卡布阵：https://yesadmiral.netlify.app`,
   ];
   const text = lines.join('\n');
   try {
@@ -1326,10 +1388,21 @@ function renderTrophies() {
       })
       .join('');
 
+    const tierKey = claimed >= 0 ? TROPHY_TIERS[Math.min(claimed, 4)] : 'LOCKED';
+    const cupSvg = `
+      <svg class="trophy-svg cup-${tierKey}" viewBox="0 0 36 36" aria-hidden="true">
+        <path class="ts-body" d="M10 6h16v9c0 4.6-3.4 8.2-8 8.6-4.6-.4-8-4-8-8.6V6z"/>
+        <path class="ts-handle" d="M10 9H6.5c0 4.5 2 7 4.5 7.5M26 9h3.5c0 4.5-2 7-4.5 7.5" fill="none" stroke-width="2.2" stroke-linecap="round"/>
+        <rect class="ts-stem" x="16" y="23" width="4" height="5" rx="1"/>
+        <path class="ts-base" d="M11 28h14a2 2 0 0 1 2 2v1H9v-1a2 2 0 0 1 2-2z"/>
+        <polygon class="ts-star" points="18,9.5 19.3,12.2 22.2,12.6 20.1,14.6 20.6,17.5 18,16.1 15.4,17.5 15.9,14.6 13.8,12.6 16.7,12.2"/>
+      </svg>
+    `;
+
     const card = document.createElement('div');
     card.className = `trophy-row ${allDone ? 'completed' : ''}`;
     card.innerHTML = `
-      <div class="trophy-cup ${claimed >= 0 ? `cup-${TROPHY_TIERS[Math.min(claimed, 4)]}` : ''}">🏆</div>
+      <div class="trophy-cup-wrap cup-bg-${tierKey}">${cupSvg}</div>
       <div class="trophy-main">
         <div class="trophy-head">
           <strong class="trophy-title">${track.title}</strong>
@@ -1744,9 +1817,34 @@ function bindEvents() {
     ui.collectionSearch = e.target.value;
     renderCollection();
   });
-  $('#collection-sort').addEventListener('change', (e) => {
-    ui.collectionSort = e.target.value;
-    renderCollection();
+  // Custom Archival Sort Dropdown
+  const sortTrigger = $('#btn-sort-trigger');
+  const sortMenu = $('#sort-menu');
+  const sortLabel = $('#sort-trigger-label');
+  const closeSortMenu = () => {
+    sortMenu.classList.add('hidden');
+    sortTrigger.setAttribute('aria-expanded', 'false');
+  };
+  sortTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    const opening = sortMenu.classList.contains('hidden');
+    sortMenu.classList.toggle('hidden', !opening);
+    sortTrigger.setAttribute('aria-expanded', String(opening));
+  });
+  $$('.sort-option').forEach((opt) => {
+    opt.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      ui.collectionSort = opt.dataset.value;
+      sortLabel.textContent = opt.querySelector('span')?.textContent || '最新获得';
+      $$('.sort-option').forEach((o) => o.classList.toggle('active', o === opt));
+      closeSortMenu();
+      renderCollection();
+    });
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#sort-dropdown')) closeSortMenu();
   });
   $('#btn-filter-historical').addEventListener('click', () => {
     sound.playClick();
@@ -1759,10 +1857,16 @@ function bindEvents() {
     renderCollection();
   });
 
-  // Collection detail
+  // Collection detail back -> return to source tab (formation or collection!)
   $('#btn-detail-back').addEventListener('click', () => {
     sound.playClick();
     ui.detailCardUid = null;
+    if (ui.detailReturnTab && ui.detailReturnTab !== 'collection') {
+      const target = ui.detailReturnTab;
+      ui.detailReturnTab = 'collection';
+      switchTab(target);
+      return;
+    }
     renderCollection();
   });
   $('#btn-detail-fav').addEventListener('click', () => {

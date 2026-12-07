@@ -7,10 +7,11 @@ import {
   REGIONS,
   BRANCHES,
   TOTAL_POOL,
+  RARITY_INDEX,
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js';
-import { TALENT_CATALOG } from './data-generals.js';
+import { TALENT_CATALOG } from './data-generals.js?v=16';
 import { formatSerial } from './engine.js';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
@@ -106,8 +107,180 @@ function buildRadarHTML(card) {
   `;
 }
 
+// Dimension-indexed talent pools for multi-dimensional coverage (filtered by era & branch)
+const DIM_TALENT_POOLS = {
+  command:   ['大军统筹', '兵种协同', '治军严明', '纪律铁军', '步骑协同', '铁壁防御', '渡河强攻', '山地作战'],
+  strategy:  ['料敌先机', '声东击西', '围点打援', '奇袭专家', '隐忍待机', '斥候耳目', '夜战好手', '游击袭扰'],
+  logistics: ['千里转饷', '粮道统筹', '筑城大师', '坚壁清野', '军工革新', '长途奔袭', '屯田足食', '炮火覆盖'],
+  prestige:  ['威震敌胆', '军魂凝心', '号令诸侯', '合纵联军'],
+  fortune:   ['天时借势', '绝境翻盘', '临危不乱', '逢凶化吉'],
+  valor:     ['万夫莫敌', '破阵尖刀', '先登死士', '阵前斗将', '骑兵冲锋', '百步穿杨', '箭阵齐射'],
+};
+
+const ANCIENT_ONLY_TALENTS = new Set(['步骑协同', '屯田足食', '箭阵齐射', '百步穿杨', '骑兵冲锋']);
+const MODERN_ONLY_TALENTS = new Set(['炮火覆盖', '军工革新']);
+
+// Build full multi-dimensional talent list for any card (works for both new & previously saved cards!)
+// UR: 8–10 talents covering all 6 dimensions; SSR: 5–6; SR: 3–4; R: 2; N: 1
+export function getCardTalents(card) {
+  if (!card) return [];
+  const base = Array.isArray(card.talents) ? [...card.talents] : [];
+  const targetByRar = { N: 1, R: 2, SR: 3, SSR: 5, UR: 8 };
+  const extraByRar  = { N: 0, R: 0, SR: 1, SSR: 1, UR: 2 };
+  const seed = (card.historicalId || card.id || 1) * 2654435761;
+  const targetCount = (targetByRar[card.rarity] || 2) + (extraByRar[card.rarity] ? (seed >>> 3) % (extraByRar[card.rarity] + 1) : 0);
+
+  if (base.length >= targetCount) return base;
+
+  const isModern = card.era === 'modern';
+  const isAncient = card.era === 'ancient' || card.era === 'classical' || card.era === 'medieval';
+  const isNavy = card.branch === 'navy';
+
+  const result = [...base];
+  const seen = new Set(result);
+
+  // Order dimensions by this general's actual stats descending so their strengths get covered first
+  const statOrder = STATS
+    .map((s) => ({ key: s.key, val: card.stats?.[s.key] ?? 60 }))
+    .sort((a, b) => b.val - a.val);
+
+  const pickFromDim = (dimKey, offset = 0) => {
+    const pool = (DIM_TALENT_POOLS[dimKey] || []).filter((name) => {
+      if (seen.has(name)) return false;
+      if (isModern && ANCIENT_ONLY_TALENTS.has(name)) return false;
+      if (isAncient && MODERN_ONLY_TALENTS.has(name)) return false;
+      if (name === '水战统帅' && !isNavy) return false;
+      return true;
+    });
+    if (!pool.length) return null;
+    const idx = ((seed >>> 5) + offset * 7 + dimKey.charCodeAt(0)) % pool.length;
+    return pool[idx];
+  };
+
+  // Pass 1: ensure coverage across distinct dimensions (UR covers all 6; SSR covers top 4-5; SR covers top 3)
+  const coveredDims = new Set(result.map((t) => TALENT_CATALOG[t]?.stat).filter(Boolean));
+  for (let i = 0; i < statOrder.length && result.length < targetCount; i++) {
+    const { key } = statOrder[i];
+    if (coveredDims.has(key)) continue;
+    const picked = pickFromDim(key, i);
+    if (picked) {
+      result.push(picked);
+      seen.add(picked);
+      coveredDims.add(key);
+    }
+  }
+
+  // Pass 2: fill remaining slots on the general's highest dimensions (so UR/SSR show deep mastery)
+  let round = 1;
+  while (result.length < targetCount && round <= 4) {
+    let added = false;
+    for (let i = 0; i < statOrder.length && result.length < targetCount; i++) {
+      const picked = pickFromDim(statOrder[i].key, round * 13 + i);
+      if (picked) {
+        result.push(picked);
+        seen.add(picked);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round++;
+  }
+
+  return result;
+}
+
+// Compute effective rarity & exact 1,000,000 rank for a talent on a specific general!
+// Strictly calibrated by BOTH the general's governing stat AND the card's rarity tier:
+//   - UR cards: can reach UR (stat >= 160 or UR signature talent)
+//   - SSR cards: capped at SSR, except extreme 170+ specialty stats (e.g. 吕布 武勇 182 -> UR ~#7)
+//   - SR cards: strictly capped at SSR (ZERO UR talents!), SSR requires stat >= 150
+//   - R cards: strictly capped at SR; N cards: strictly capped at R
+export function getCardTalentInfo(talentName, card) {
+  const base = TALENT_CATALOG[talentName] || { rarity: 'R', stat: 'command', desc: '沙场历练习得的将星特技。' };
+  const statKey = base.stat || 'command';
+  const statVal = card?.stats?.[statKey] ?? card?.score ?? 80;
+  const cardRar = card?.rarity || 'R';
+
+  // Determine talent rarity from governing stat
+  let statIdx = 1; // R
+  if (statVal >= 160) statIdx = 4;      // UR
+  else if (statVal >= 140) statIdx = 3; // SSR
+  else if (statVal >= 120) statIdx = 2; // SR
+
+  // Base catalog rarity (signature talents carry inherent prestige on high-tier cards)
+  const baseIdx = RARITY_INDEX[base.rarity] || 1;
+  let effectiveIdx = Math.max(baseIdx, statIdx);
+
+  // Enforce strict card-tier calibration so SR never gets UR talents!
+  if (cardRar === 'N') {
+    effectiveIdx = 1; // R max
+  } else if (cardRar === 'R') {
+    effectiveIdx = Math.min(effectiveIdx, statVal >= 130 ? 2 : 1); // SR max
+  } else if (cardRar === 'SR') {
+    // SR cards NEVER get UR talents; SSR only when governing stat is truly standout (>= 150)
+    if (effectiveIdx >= 3) {
+      effectiveIdx = statVal >= 150 ? 3 : 2;
+    }
+  } else if (cardRar === 'SSR') {
+    // SSR cards reach UR only on iconic 170+ peak stats (like 吕布 武勇 182, 关羽 威望 178/武勇 170)
+    if (effectiveIdx >= 4 && statVal < 170) {
+      effectiveIdx = 3;
+    }
+  }
+  // UR cards keep full access to UR (effectiveIdx up to 4)
+
+  const effectiveRarity = ['N', 'R', 'SR', 'SSR', 'UR'][effectiveIdx] || 'R';
+
+  // Clamp effectiveStat into the rarity's band so a capped SR talent never outranks UR legends
+  const boundsByRar = {
+    R:   [100, 119],
+    SR:  [120, 139],
+    SSR: [140, 159],
+    UR:  [160, 198],
+  };
+  const [lo, hi] = boundsByRar[effectiveRarity] || [100, 119];
+  const effectiveStat = Math.max(lo, Math.min(hi, statVal));
+  const { rank: baseRank } = computeRankOutOfMillion(effectiveStat);
+
+  // Tiny deterministic +/-6% tie-breaker per talent name so two talents on the same stat don't tie identically
+  let hash = (card?.historicalId || card?.id || 1) * 2654435761;
+  for (let i = 0; i < talentName.length; i++) {
+    hash = ((hash << 5) - hash + talentName.charCodeAt(i)) >>> 0;
+  }
+  const jitter = 0.94 + ((hash % 120) / 1000);
+  const rank = Math.max(1, Math.min(TOTAL_POOL, Math.round(baseRank * jitter)));
+
+  const topLabels = {
+    R:   '百万雄兵排名前 5 分之一',
+    SR:  '百万雄兵排名前 40 分之一',
+    SSR: '百万雄兵排名前 400 分之一',
+    UR:  '百万雄兵排名前 5000 分之一',
+  };
+  return {
+    name: talentName,
+    rarity: effectiveRarity,
+    statKey,
+    statVal,
+    rank,
+    topLabel: topLabels[effectiveRarity] || topLabels.R,
+    desc: base.desc,
+  };
+}
+
+// Sort talents strictly by effective rarity descending (UR -> SSR -> SR -> R), then by rank ascending!
+// Automatically uses multi-dimensional expanded talents when `card` is provided.
+export function getSortedTalents(talents = [], card = null) {
+  const list = card ? getCardTalents(card) : [...talents];
+  return list.sort((a, b) => {
+    const ia = getCardTalentInfo(a, card);
+    const ib = getCardTalentInfo(b, card);
+    const rd = (RARITY_INDEX[ib.rarity] || 1) - (RARITY_INDEX[ia.rarity] || 1);
+    return rd !== 0 ? rd : ia.rank - ib.rank;
+  });
+}
+
 // Build Full Card Element (used in Reveal and Card Detail)
-export function createFullCardElement(card, { onStatClick, onTalentClick, onScoreClick } = {}) {
+export function createFullCardElement(card, { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick } = {}) {
   const el = document.createElement('div');
   el.className = `general-card rarity-${card.rarity}`;
 
@@ -131,18 +304,29 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onScor
     fxHtml = `<div class="foil-skin"></div><div class="ur-motes">${motes}</div>`;
   }
 
-  const talentsHtml = (card.talents || []).length
-    ? card.talents
-        .map((t) => {
-          const info = TALENT_CATALOG[t] || { rarity: 'R', desc: '沙场历练习得的将星特技。' };
-          return `
-            <button type="button" class="talent-pill talent-${info.rarity}" data-talent="${t}">
-              <span class="mini-rar rar-${info.rarity}">${info.rarity}</span>
-              <span>${t}</span>
-            </button>
-          `;
-        })
-        .join('')
+  // Sort talents UR -> SSR -> SR -> R by each general's actual stat proficiency; max 2 rows (4 slots)
+  const sortedTalents = getSortedTalents(card.talents || [], card);
+  const hasMore = sortedTalents.length > 4;
+  const visibleTalents = hasMore ? sortedTalents.slice(0, 3) : sortedTalents;
+
+  const renderPill = (t) => {
+    const info = getCardTalentInfo(t, card);
+    return `
+      <button type="button" class="talent-pill talent-${info.rarity}" data-talent="${t}">
+        <span class="tp-badge rar-${info.rarity}">${info.rarity}</span>
+        <span class="tp-name">${t}</span>
+      </button>
+    `;
+  };
+
+  const talentsHtml = visibleTalents.length
+    ? visibleTalents.map(renderPill).join('') +
+      (hasMore
+        ? `<button type="button" class="talent-pill talent-more-btn" data-more-talents="1">
+             <span>查看更多</span>
+             <span class="tp-more-count">${sortedTalents.length}</span>
+           </button>`
+        : '')
     : `<span class="talent-empty">百战新锐 · 暂无专属天赋</span>`;
 
   el.innerHTML = `
@@ -206,12 +390,20 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onScor
     });
   });
 
-  el.querySelectorAll('.talent-pill').forEach((btn) => {
+  el.querySelectorAll('.talent-pill[data-talent]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (onTalentClick) onTalentClick(btn.dataset.talent, card);
     });
   });
+
+  const moreBtn = el.querySelector('.talent-more-btn');
+  if (moreBtn) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (onMoreTalentsClick) onMoreTalentsClick(card);
+    });
+  }
 
   const scoreBtn = el.querySelector('.card-score-btn');
   if (scoreBtn) {
@@ -379,7 +571,11 @@ export function exportCardToPng(card) {
       // Talents
       ctx.fillStyle = '#7b7280';
       ctx.font = '16px sans-serif';
-      ctx.fillText('将星天赋：' + (card.talents.length ? card.talents.join(' · ') : '无'), 32, 706);
+      const pngTalents = getSortedTalents(card.talents || [], card);
+      const talentLine = pngTalents.length
+        ? pngTalents.slice(0, 5).join(' · ') + (pngTalents.length > 5 ? ` 等${pngTalents.length}项` : '')
+        : '无';
+      ctx.fillText('将星天赋：' + talentLine, 32, 706);
 
       // Footer branding
       ctx.fillStyle = '#a7772f';

@@ -1,160 +1,264 @@
-// 5-Card General Lineup ("我的武将阵容") Renderer, Favorite Picker & High-Res Poster PNG Exporter
+// Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
 import { BRANCHES, STATS } from './config.js';
 import { formatSerial } from './engine.js';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
+export const MAX_DECKS = 5;
+
 export const DECK_ROLES = [
-  { key: 'vanguard',  label: '先锋', icon: '🐎' },
-  { key: 'left',      label: '左翼', icon: '🛡️' },
-  { key: 'commander', label: '主帅', icon: '👑', featured: true },
+  { key: 'vanguard',   label: '先锋', icon: '🐎' },
+  { key: 'left',       label: '左翼', icon: '🛡️' },
+  { key: 'commander',  label: '主帅', icon: '👑', featured: true },
   { key: 'strategist', label: '军师', icon: '📜' },
-  { key: 'right',     label: '右翼', icon: '⚔️' },
+  { key: 'right',      label: '右翼', icon: '⚔️' },
 ];
 
 function getBranchLabel(id) {
   return BRANCHES.find((b) => b.id === id)?.label || id;
 }
 
-export function getDeckCards(state) {
-  const deck = Array.isArray(state.deck) ? state.deck : [null, null, null, null, null];
-  return deck.map((uid) => (uid ? state.cards.find((c) => c.uid === uid) || null : null));
+export function getDeckCards(state, deck) {
+  const slots = Array.isArray(deck?.slots) ? deck.slots : [null, null, null, null, null];
+  return slots.map((uid) => (uid ? state.cards.find((c) => c.uid === uid) || null : null));
 }
 
-export function renderDeckView(container, state, { onPickSlot, onRemoveSlot, onInspectCard, onRenameDeck, onExportPng, onCopySummary, onGoCollection }) {
-  const slots = getDeckCards(state);
-  const filled = slots.filter(Boolean);
-  const totalScore = filled.reduce((s, c) => s + (c.score || 0), 0);
-  const avgScore = filled.length ? Math.round(totalScore / filled.length) : 0;
-  const totalCards = state.cards.length;
-
-  // Compute average 6-stat profile across filled slots
-  const avgStats = {};
+export function computeDeckSumStats(filledCards) {
+  const sumStats = {};
   for (const st of STATS) {
-    avgStats[st.key] = filled.length
-      ? Math.round(filled.reduce((sum, c) => sum + (c.stats[st.key] || 0), 0) / filled.length)
-      : 0;
+    sumStats[st.key] = filledCards.reduce((acc, c) => acc + (c.stats[st.key] || 0), 0);
   }
+  return sumStats;
+}
 
-  container.innerHTML = `
-    <div class="deck-stage-card">
+// Inline SVG 6-Axis Radar Chart for the combined 5-card deck stats
+function buildDeckRadarSVG(sumStats) {
+  const cx = 110;
+  const cy = 92;
+  const maxR = 58;
+  const maxScale = 860; // 5 generals * ~172 top stat
+  const angles = STATS.map((_, i) => -Math.PI / 2 + (i * Math.PI * 2) / 6);
+
+  const rings = [0.25, 0.5, 0.75, 1]
+    .map((f) => {
+      const pts = angles
+        .map((a) => `${(cx + Math.cos(a) * maxR * f).toFixed(1)},${(cy + Math.sin(a) * maxR * f).toFixed(1)}`)
+        .join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="rgba(125,105,82,0.22)" stroke-width="1" />`;
+    })
+    .join('');
+
+  const spokes = angles
+    .map(
+      (a) =>
+        `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="rgba(125,105,82,0.2)" stroke-width="1" />`
+    )
+    .join('');
+
+  const dataPts = STATS.map((st, i) => {
+    const val = sumStats[st.key] || 0;
+    const norm = Math.max(0.08, Math.min(1, val / maxScale));
+    return {
+      x: cx + Math.cos(angles[i]) * maxR * norm,
+      y: cy + Math.sin(angles[i]) * maxR * norm,
+      lx: cx + Math.cos(angles[i]) * (maxR + 18),
+      ly: cy + Math.sin(angles[i]) * (maxR + 15),
+      label: st.label,
+      val,
+    };
+  });
+
+  const poly = dataPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const dots = dataPts
+    .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="#a7772f" stroke="#faf7f0" stroke-width="1.2" />`)
+    .join('');
+  const labels = dataPts
+    .map(
+      (p) =>
+        `<text x="${p.lx.toFixed(1)}" y="${p.ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="800" fill="#6f6575">${p.label}</text>`
+    )
+    .join('');
+
+  return `
+    <svg class="deck-radar-svg" viewBox="0 0 220 184" aria-label="阵容六维综合雷达图">
+      ${rings}
+      ${spokes}
+      <polygon points="${poly}" fill="rgba(167, 119, 47, 0.28)" stroke="#8a5a1c" stroke-width="1.8" stroke-linejoin="round" />
+      ${dots}
+      ${labels}
+    </svg>
+  `;
+}
+
+export function renderFormationsView(
+  container,
+  state,
+  { onPickSlot, onRemoveSlot, onInspectCard, onRenameDeck, onDeleteDeck, onAddDeck, onExportPng, onCopySummary, onGoHome }
+) {
+  const decks = state.decks || [];
+  container.innerHTML = '';
+
+  decks.forEach((deck, deckIdx) => {
+    const slots = getDeckCards(state, deck);
+    const filled = slots.filter(Boolean);
+    const totalScore = filled.reduce((s, c) => s + (c.score || 0), 0);
+    const avgScore = filled.length ? Math.round(totalScore / filled.length) : 0;
+    const sumStats = computeDeckSumStats(filled);
+
+    const cardEl = document.createElement('section');
+    cardEl.className = 'deck-stage-card';
+    cardEl.innerHTML = `
       <div class="deck-stage-head">
         <div class="deck-title-edit">
-          <input type="text" id="deck-name-input" class="deck-name-input" maxlength="16" value="${(state.deckName || '我的百万雄兵').replace(/"/g, '&quot;')}" aria-label="阵容名称" />
-          <span class="deck-edit-hint" title="点击修改军团名称">✎</span>
+          <span class="deck-index-badge">#${deckIdx + 1}</span>
+          <input type="text" class="deck-name-input" maxlength="16" value="${(deck.name || '我的百万雄兵').replace(/"/g, '&quot;')}" aria-label="阵容名称" />
+          <span class="deck-edit-hint" title="点击修改阵容名称">✎</span>
         </div>
-        <div class="deck-power-badges">
-          <span class="dp-pill">已编入 <strong>${filled.length} / 5</strong></span>
-          <span class="dp-pill dp-gold">总战力 <strong>${totalScore}</strong></span>
-          ${filled.length ? `<span class="dp-pill">均评 <strong>${avgScore}</strong></span>` : ''}
+        <div class="deck-head-right">
+          <div class="deck-power-badges">
+            <span class="dp-pill">已编入 <strong>${filled.length} / 5</strong></span>
+            <span class="dp-pill dp-gold">总战力 <strong>${totalScore}</strong></span>
+            ${filled.length ? `<span class="dp-pill">均评 <strong>${avgScore}</strong></span>` : ''}
+          </div>
+          ${
+            decks.length > 1
+              ? `<button type="button" class="deck-delete-btn" title="删除当前阵容" aria-label="删除当前阵容">✕</button>`
+              : ''
+          }
         </div>
       </div>
 
-      <div class="deck-slots-grid" id="deck-slots-grid"></div>
+      <div class="deck-slots-grid"></div>
 
       ${
         filled.length > 0
           ? `
-        <div class="deck-stat-strip">
-          ${STATS.map((s) => `
-            <div class="dss-item">
-              <span class="dss-lbl">${s.label}</span>
-              <strong class="dss-val">${avgStats[s.key]}</strong>
+        <div class="deck-summary-visual">
+          <div class="deck-radar-box">${buildDeckRadarSVG(sumStats)}</div>
+          <div class="deck-sum-stats-panel">
+            <div class="dssp-title">六维属性总和</div>
+            <div class="deck-stat-strip">
+              ${STATS.map((s) => `
+                <div class="dss-item">
+                  <span class="dss-lbl">${s.label}</span>
+                  <strong class="dss-val">${sumStats[s.key]}</strong>
+                </div>
+              `).join('')}
             </div>
-          `).join('')}
+          </div>
         </div>`
           : `
         <div class="deck-empty-tip">
-          从「图鉴」中挑选最多 <strong>5 位名将</strong> 排兵布阵（当前图鉴已收录 ${totalCards} 位将领）。
-          ${totalCards === 0 ? `<button type="button" id="btn-deck-go-all" class="link-inline-btn">去主页开启卡包</button>` : ''}
+          从「图鉴」中挑选最多 <strong>5 位名将</strong> 排兵布阵（当前图鉴已收录 ${state.cards.length} 位将领）。
+          ${state.cards.length === 0 ? `<button type="button" class="link-inline-btn btn-deck-go-home">去主页开启卡包</button>` : ''}
         </div>`
       }
 
       <div class="deck-actions-row">
-        <button type="button" id="btn-export-deck-png" class="pill-btn-primary" ${filled.length === 0 ? 'disabled' : ''}>
+        <button type="button" class="pill-btn-primary btn-export-deck-png" ${filled.length === 0 ? 'disabled' : ''}>
           🖼️ 生成并下载阵容海报 (PNG)
         </button>
-        <button type="button" id="btn-copy-deck-text" class="pill-btn-white" ${filled.length === 0 ? 'disabled' : ''}>
+        <button type="button" class="pill-btn-white btn-copy-deck-text" ${filled.length === 0 ? 'disabled' : ''}>
           📋 复制阵容战报
         </button>
       </div>
-    </div>
-  `;
+    `;
 
-  const grid = container.querySelector('#deck-slots-grid');
-  slots.forEach((card, idx) => {
-    const role = DECK_ROLES[idx];
-    const slotEl = document.createElement('div');
-    slotEl.className = `deck-slot ${role.featured ? 'slot-featured' : ''} ${card ? `slot-filled rarity-${card.rarity}` : 'slot-empty'}`;
+    const grid = cardEl.querySelector('.deck-slots-grid');
+    slots.forEach((card, slotIdx) => {
+      const role = DECK_ROLES[slotIdx];
+      const slotEl = document.createElement('div');
+      slotEl.className = `deck-slot ${role.featured ? 'slot-featured' : ''} ${card ? `slot-filled rarity-${card.rarity}` : 'slot-empty'}`;
 
-    if (card) {
-      const portrait = renderPortraitDataUrl(card);
-      slotEl.innerHTML = `
-        <div class="ds-role-ribbon">${role.icon} ${role.label}</div>
-        <div class="ds-card-inner">
-          <div class="ds-portrait">
-            <img src="${portrait}" alt="${card.name}" draggable="false" />
-            <span class="ds-rar-pill rar-${card.rarity}">${card.rarity} ${card.score}</span>
+      if (card) {
+        const portrait = renderPortraitDataUrl(card);
+        slotEl.innerHTML = `
+          <div class="ds-role-ribbon">${role.icon} ${role.label}</div>
+          <div class="ds-card-inner">
+            <div class="ds-portrait">
+              <img src="${portrait}" alt="${card.name}" draggable="false" />
+              <span class="ds-rar-pill rar-${card.rarity}">${card.rarity} ${card.score}</span>
+            </div>
+            <div class="ds-meta">
+              <div class="ds-name">${card.name}</div>
+              <div class="ds-sub">${card.faction} · ${getBranchLabel(card.branch)}</div>
+            </div>
+            <div class="ds-slot-btns">
+              <button type="button" class="ds-mini-btn" data-act="swap">更换</button>
+              <button type="button" class="ds-mini-btn ds-remove" data-act="remove">移出</button>
+            </div>
           </div>
-          <div class="ds-meta">
-            <div class="ds-name">${card.name}</div>
-            <div class="ds-sub">${card.faction} · ${getBranchLabel(card.branch)}</div>
-          </div>
-          <div class="ds-slot-btns">
-            <button type="button" class="ds-mini-btn" data-act="swap">更换</button>
-            <button type="button" class="ds-mini-btn ds-remove" data-act="remove">移出</button>
-          </div>
-        </div>
-      `;
-      slotEl.querySelector('.ds-portrait').addEventListener('click', () => onInspectCard && onInspectCard(card));
-      slotEl.querySelector('[data-act="swap"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        onPickSlot && onPickSlot(idx);
-      });
-      slotEl.querySelector('[data-act="remove"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        onRemoveSlot && onRemoveSlot(idx);
-      });
-    } else {
-      slotEl.innerHTML = `
-        <div class="ds-role-ribbon">${role.icon} ${role.label}</div>
-        <button type="button" class="ds-empty-btn">
-          <span class="ds-plus">＋</span>
-          <span class="ds-empty-lbl">从图鉴选将</span>
-        </button>
-      `;
-      slotEl.querySelector('.ds-empty-btn').addEventListener('click', () => onPickSlot && onPickSlot(idx));
-    }
-    grid.appendChild(slotEl);
+        `;
+        slotEl.querySelector('.ds-portrait').addEventListener('click', () => onInspectCard && onInspectCard(card));
+        slotEl.querySelector('[data-act="swap"]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          onPickSlot && onPickSlot(deckIdx, slotIdx);
+        });
+        slotEl.querySelector('[data-act="remove"]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          onRemoveSlot && onRemoveSlot(deckIdx, slotIdx);
+        });
+      } else {
+        slotEl.innerHTML = `
+          <div class="ds-role-ribbon">${role.icon} ${role.label}</div>
+          <button type="button" class="ds-empty-btn">
+            <span class="ds-plus">＋</span>
+            <span class="ds-empty-lbl">从图鉴选将</span>
+          </button>
+        `;
+        slotEl.querySelector('.ds-empty-btn').addEventListener('click', () => onPickSlot && onPickSlot(deckIdx, slotIdx));
+      }
+      grid.appendChild(slotEl);
+    });
+
+    const nameInput = cardEl.querySelector('.deck-name-input');
+    nameInput.addEventListener('change', (e) => {
+      const val = e.target.value.trim() || `第${deckIdx + 1}军团`;
+      e.target.value = val;
+      if (onRenameDeck) onRenameDeck(deckIdx, val);
+    });
+
+    cardEl.querySelector('.deck-delete-btn')?.addEventListener('click', () => {
+      if (onDeleteDeck) onDeleteDeck(deckIdx);
+    });
+    cardEl.querySelector('.btn-export-deck-png')?.addEventListener('click', () => {
+      if (onExportPng) onExportPng(deckIdx);
+    });
+    cardEl.querySelector('.btn-copy-deck-text')?.addEventListener('click', () => {
+      if (onCopySummary) onCopySummary(deckIdx);
+    });
+    cardEl.querySelector('.btn-deck-go-home')?.addEventListener('click', () => {
+      if (onGoHome) onGoHome();
+    });
+
+    container.appendChild(cardEl);
   });
 
-  const nameInput = container.querySelector('#deck-name-input');
-  nameInput.addEventListener('change', (e) => {
-    const val = e.target.value.trim() || '我的百万雄兵';
-    e.target.value = val;
-    if (onRenameDeck) onRenameDeck(val);
-  });
-
-  container.querySelector('#btn-export-deck-png')?.addEventListener('click', () => {
-    if (onExportPng) onExportPng();
-  });
-  container.querySelector('#btn-copy-deck-text')?.addEventListener('click', () => {
-    if (onCopySummary) onCopySummary();
-  });
-  container.querySelector('#btn-deck-go-all')?.addEventListener('click', () => {
-    if (onGoCollection) onGoCollection();
-  });
+  // "+" Add New Deck Button below (up to 5 decks max)
+  if (decks.length < MAX_DECKS) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.id = 'btn-add-deck';
+    addBtn.className = 'add-deck-btn';
+    addBtn.innerHTML = `
+      <span class="add-deck-plus">＋</span>
+      <span>新增阵容（${decks.length} / ${MAX_DECKS}）</span>
+    `;
+    addBtn.addEventListener('click', () => onAddDeck && onAddDeck());
+    container.appendChild(addBtn);
+  }
 }
 
-// Render a 1280 x 760 High-Resolution Showcase Poster PNG of the 5-card General Deck!
-export async function exportDeckToPng(state) {
-  const slots = getDeckCards(state);
+// Render a 1280 x 940 High-Resolution Showcase Poster PNG of the 5-card Deck + Combined 6-Stat Radar Chart!
+export async function exportDeckToPng(state, deck) {
+  const slots = getDeckCards(state, deck);
   const filled = slots.filter(Boolean);
   const totalScore = filled.reduce((s, c) => s + (c.score || 0), 0);
   const avgScore = filled.length ? Math.round(totalScore / filled.length) : 0;
+  const sumStats = computeDeckSumStats(filled);
 
   const W = 1280;
-  const H = 760;
+  const H = 940;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -184,29 +288,27 @@ export async function exportDeckToPng(state) {
   ctx.fillStyle = '#a7772f';
   ctx.font = '900 22px -apple-system, "PingFang SC", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('百万雄兵 · 名将阵容殿堂', 54, 72);
+  ctx.fillText('百万雄兵 · 名将布阵殿堂', 54, 70);
 
   ctx.fillStyle = '#221b25';
   ctx.font = '900 44px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText(state.deckName || '我的百万雄兵', 54, 126);
+  ctx.fillText(deck?.name || '我的百万雄兵', 54, 124);
 
-  // Right stats badge
   ctx.textAlign = 'right';
   ctx.fillStyle = '#855618';
   ctx.font = '900 32px ui-monospace, monospace';
-  ctx.fillText(`总战力 ${totalScore}`, W - 54, 96);
+  ctx.fillText(`总战力 ${totalScore}`, W - 54, 94);
   ctx.fillStyle = '#6f6575';
   ctx.font = '700 18px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText(`出战 ${filled.length} / 5 将  ·  均评 ${avgScore}`, W - 54, 128);
+  ctx.fillText(`出战 ${filled.length} / 5 将  ·  均评 ${avgScore}`, W - 54, 126);
 
-  // Divider line
   const divGrad = ctx.createLinearGradient(54, 0, W - 54, 0);
   divGrad.addColorStop(0, 'rgba(167, 119, 47, 0.65)');
   divGrad.addColorStop(1, 'rgba(167, 119, 47, 0.08)');
   ctx.fillStyle = divGrad;
-  ctx.fillRect(54, 148, W - 108, 2);
+  ctx.fillRect(54, 146, W - 108, 2);
 
-  // Preload portrait images for all filled slots
+  // Preload portraits
   const loadedImgs = await Promise.all(
     slots.map((card) => {
       if (!card) return Promise.resolve(null);
@@ -219,7 +321,7 @@ export async function exportDeckToPng(state) {
     })
   );
 
-  // 3. Draw 5 Showcase General Cards across the center
+  // 3. Draw 5 Showcase General Cards
   const borderColors = {
     N:   ['#d6cfc2', '#afa799'],
     R:   ['#5e9cff', '#1d4fc0'],
@@ -229,17 +331,16 @@ export async function exportDeckToPng(state) {
   };
 
   const cardW = 216;
-  const cardH = 420;
+  const cardH = 408;
   const gap = 22;
   const startX = (W - (cardW * 5 + gap * 4)) / 2;
-  const baseY = 196;
+  const baseY = 194;
 
   slots.forEach((card, i) => {
     const role = DECK_ROLES[i];
     const x = startX + i * (cardW + gap);
-    const y = role.featured ? baseY - 16 : baseY + 6;
+    const y = role.featured ? baseY - 14 : baseY + 6;
 
-    // Role pill above card
     ctx.fillStyle = role.featured ? '#855618' : '#231b28';
     ctx.beginPath();
     ctx.roundRect(x + 48, y - 30, cardW - 96, 24, 12);
@@ -247,10 +348,9 @@ export async function exportDeckToPng(state) {
     ctx.fillStyle = '#fff6e0';
     ctx.font = '800 13px -apple-system, "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${role.label}`, x + cardW / 2, y - 14);
+    ctx.fillText(role.label, x + cardW / 2, y - 14);
 
     if (!card) {
-      // Empty gilded dashed slot
       ctx.save();
       ctx.strokeStyle = 'rgba(167, 119, 47, 0.35)';
       ctx.setLineDash([8, 6]);
@@ -267,11 +367,10 @@ export async function exportDeckToPng(state) {
       return;
     }
 
-    // Soft drop shadow
     ctx.save();
     ctx.shadowColor = 'rgba(26, 20, 36, 0.24)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 12;
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 10;
     const [c1, c2] = borderColors[card.rarity] || borderColors.N;
     const bGrad = ctx.createLinearGradient(x, y, x + cardW, y + cardH);
     bGrad.addColorStop(0, c1);
@@ -282,18 +381,16 @@ export async function exportDeckToPng(state) {
     ctx.fill();
     ctx.restore();
 
-    // Parchment body
     ctx.fillStyle = '#f5eee1';
     ctx.beginPath();
     ctx.roundRect(x + 7, y + 7, cardW - 14, cardH - 14, 11);
     ctx.fill();
 
-    // Portrait (crisp pixelated!)
     const img = loadedImgs[i];
     const px = x + 13;
     const py = y + 13;
     const pw = cardW - 26;
-    const ph = 112;
+    const ph = 110;
     if (img) {
       ctx.save();
       ctx.beginPath();
@@ -304,7 +401,6 @@ export async function exportDeckToPng(state) {
       ctx.restore();
     }
 
-    // Serial & Rarity pill
     ctx.fillStyle = 'rgba(18, 14, 24, 0.72)';
     ctx.beginPath();
     ctx.roundRect(px + 5, py + ph - 22, 74, 17, 4);
@@ -314,39 +410,36 @@ export async function exportDeckToPng(state) {
     ctx.textAlign = 'left';
     ctx.fillText(`NO.${formatSerial(card.id)}`, px + 9, py + ph - 10);
 
-    // Name + Rarity + Score
     ctx.fillStyle = c2;
     ctx.beginPath();
-    ctx.roundRect(px, py + ph + 12, 38, 22, 5);
+    ctx.roundRect(px, py + ph + 10, 38, 22, 5);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 12px -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(card.rarity, px + 19, py + ph + 27);
+    ctx.fillText(card.rarity, px + 19, py + ph + 25);
 
     ctx.fillStyle = '#221b25';
     ctx.font = '900 18px -apple-system, "PingFang SC", sans-serif';
     ctx.textAlign = 'left';
     const shortName = card.name.length > 6 ? card.name.slice(0, 6) + '…' : card.name;
-    ctx.fillText(shortName, px + 44, py + ph + 29);
+    ctx.fillText(shortName, px + 44, py + ph + 27);
 
     ctx.fillStyle = c2;
     ctx.font = '900 20px ui-monospace, monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(String(card.score), px + pw, py + ph + 29);
+    ctx.fillText(String(card.score), px + pw, py + ph + 27);
 
-    // Faction & Battle
     ctx.textAlign = 'left';
     ctx.fillStyle = '#6f6575';
     ctx.font = '600 12px -apple-system, "PingFang SC", sans-serif';
-    ctx.fillText(`${card.faction} · ${getBranchLabel(card.branch)}`, px, py + ph + 52);
+    ctx.fillText(`${card.faction} · ${getBranchLabel(card.branch)}`, px, py + ph + 49);
     ctx.fillStyle = '#3d3342';
     ctx.font = '700 12px -apple-system, "PingFang SC", sans-serif';
-    ctx.fillText(`战役：${card.battle}`, px, py + ph + 72);
+    ctx.fillText(`战役：${card.battle}`, px, py + ph + 68);
 
-    // 6-stat mini bars
     STATS.forEach((st, si) => {
-      const sy = py + ph + 98 + si * 24;
+      const sy = py + ph + 92 + si * 23;
       const val = card.stats[st.key] || 50;
       ctx.fillStyle = '#7a7180';
       ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
@@ -364,29 +457,139 @@ export async function exportDeckToPng(state) {
       ctx.fillText(String(val), px + pw, sy);
     });
 
-    // Top talent badge at bottom
     if (card.talents && card.talents[0]) {
       ctx.fillStyle = '#231b28';
       ctx.beginPath();
-      ctx.roundRect(px, y + cardH - 36, pw, 22, 6);
+      ctx.roundRect(px, y + cardH - 34, pw, 22, 6);
       ctx.fill();
       ctx.fillStyle = '#ffe58f';
       ctx.font = '700 11px -apple-system, "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`★ ${card.talents.slice(0, 2).join(' · ')}`, px + pw / 2, y + cardH - 21);
+      ctx.fillText(`★ ${card.talents.slice(0, 2).join(' · ')}`, px + pw / 2, y + cardH - 19);
     }
   });
 
-  // 4. Footer Watermark
+  // 4. Combined 6-Stat Radar Chart & Sum Summary Panel at Bottom!
+  const panelX = 54;
+  const panelY = 636;
+  const panelW = W - 108;
+  const panelH = 224;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.strokeStyle = 'rgba(167, 119, 47, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  // Left: Hexagonal 6-Stat Combined Radar Chart
+  const rcx = panelX + 210;
+  const rcy = panelY + 114;
+  const maxR = 74;
+  const maxSumScale = 860;
+  const angles = STATS.map((_, i) => -Math.PI / 2 + (i * Math.PI * 2) / 6);
+
+  // Concentric hexagon rings
+  ctx.strokeStyle = 'rgba(125, 105, 82, 0.24)';
+  ctx.lineWidth = 1.2;
+  for (const f of [0.25, 0.5, 0.75, 1]) {
+    ctx.beginPath();
+    angles.forEach((a, idx) => {
+      const rx = rcx + Math.cos(a) * maxR * f;
+      const ry = rcy + Math.sin(a) * maxR * f;
+      if (idx === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    });
+    ctx.closePath();
+    ctx.stroke();
+  }
+  // Spokes
+  angles.forEach((a) => {
+    ctx.beginPath();
+    ctx.moveTo(rcx, rcy);
+    ctx.lineTo(rcx + Math.cos(a) * maxR, rcy + Math.sin(a) * maxR);
+    ctx.stroke();
+  });
+  // Data polygon
+  const rPts = STATS.map((st, i) => {
+    const v = sumStats[st.key] || 0;
+    const norm = Math.max(0.1, Math.min(1, v / maxSumScale));
+    return { x: rcx + Math.cos(angles[i]) * maxR * norm, y: rcy + Math.sin(angles[i]) * maxR * norm, st, v };
+  });
+  ctx.beginPath();
+  rPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(167, 119, 47, 0.28)';
+  ctx.fill();
+  ctx.strokeStyle = '#855618';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // Vertex dots & axis labels
+  rPts.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#a7772f';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const lx = rcx + Math.cos(angles[i]) * (maxR + 26);
+    const ly = rcy + Math.sin(angles[i]) * (maxR + 20);
+    ctx.fillStyle = '#221b25';
+    ctx.font = '800 14px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.st.label, lx, ly);
+  });
+
+  // Right: 6-Stat Sum Breakdown Bars
+  const bx = panelX + 430;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#855618';
+  ctx.font = '900 20px -apple-system, "PingFang SC", sans-serif';
+  ctx.fillText('五将六维综合实力（总和）', bx, panelY + 42);
+
+  STATS.forEach((st, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const sx = bx + col * 350;
+    const sy = panelY + 86 + row * 48;
+    const val = sumStats[st.key] || 0;
+
+    ctx.fillStyle = '#6f6575';
+    ctx.font = '700 16px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(st.label, sx, sy);
+
+    ctx.fillStyle = 'rgba(138, 90, 28, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(sx + 52, sy - 13, 196, 13, 6);
+    ctx.fill();
+
+    ctx.fillStyle = val >= 720 ? '#d97706' : val >= 600 ? '#7c3aed' : '#a7772f';
+    ctx.beginPath();
+    ctx.roundRect(sx + 52, sy - 13, Math.min(196, (val / maxSumScale) * 196), 13, 6);
+    ctx.fill();
+
+    ctx.fillStyle = '#221b25';
+    ctx.font = '900 18px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(val), sx + 308, sy);
+  });
+
+  // 5. Footer Watermark
   ctx.textAlign = 'left';
   ctx.fillStyle = '#8a5a1c';
   ctx.font = '800 16px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText('《百万雄兵》 古今中外军事将领集换卡', 54, H - 46);
+  ctx.fillText('《百万雄兵》 古今中外军事将领集换卡', 54, H - 40);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#7a7180';
   ctx.font = '600 15px ui-monospace, monospace';
-  ctx.fillText('yesadmiral.netlify.app', W - 54, H - 46);
+  ctx.fillText('yesadmiral.netlify.app', W - 54, H - 40);
 
   return canvas.toDataURL('image/png');
 }

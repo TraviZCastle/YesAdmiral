@@ -239,8 +239,9 @@ export function createInitialState() {
     activePack: 'base',
     packs: { base: BASE_START_PACKS },
     cards: [],
-    deck: [null, null, null, null, null],
-    deckName: '我的百万雄兵',
+    decks: [
+      { id: 'deck_1', name: '我的百万雄兵', slots: [null, null, null, null, null] },
+    ],
     pity: { rMiss: 0, srMiss: 0, urCount: 0 },
     market: {
       lastBasicClaimAt: 0,
@@ -300,12 +301,26 @@ export function loadState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const base = createInitialState();
+    // Migrate legacy single `deck` + `deckName` into `decks` array (1..5 decks)
+    let decks = Array.isArray(parsed.decks) && parsed.decks.length
+      ? parsed.decks.slice(0, 5).map((d, i) => ({
+          id: d.id || `deck_${i + 1}`,
+          name: typeof d.name === 'string' && d.name.trim() ? d.name : `第${i + 1}军团`,
+          slots: Array.isArray(d.slots) && d.slots.length === 5 ? d.slots : [null, null, null, null, null],
+        }))
+      : [
+          {
+            id: 'deck_1',
+            name: typeof parsed.deckName === 'string' && parsed.deckName.trim() ? parsed.deckName : '我的百万雄兵',
+            slots: Array.isArray(parsed.deck) && parsed.deck.length === 5 ? parsed.deck : [null, null, null, null, null],
+          },
+        ];
+
     const merged = {
       ...base,
       ...parsed,
       xpTints: Array.isArray(parsed.xpTints) ? parsed.xpTints.slice(0, LEVEL_CELLS) : [],
-      deck: Array.isArray(parsed.deck) && parsed.deck.length === 5 ? parsed.deck : base.deck,
-      deckName: typeof parsed.deckName === 'string' && parsed.deckName.trim() ? parsed.deckName : base.deckName,
+      decks,
       pity: { ...base.pity, ...(parsed.pity || {}) },
       market: { ...base.market, ...(parsed.market || {}) },
       gifts: { ...base.gifts, ...(parsed.gifts || {}) },
