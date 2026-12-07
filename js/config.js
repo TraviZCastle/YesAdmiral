@@ -1,10 +1,11 @@
 // Core game configuration & constants for 《百万雄兵》
 
 export const TOTAL_POOL = 1_000_000; // 百万雄兵 (NO. 000001 - NO. 1000000)
-export const BASE_START_PACKS = 10;
-export const LEVEL_CELLS = 10;
-export const BASIC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
-export const SHELF_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+export const BASE_START_PACKS = 6;
+export const LEVEL_CELLS = 10; // exact 10 cells per level (1 XP = 1 cell, flat per level like 100bcards)
+export const LEVEL_CHARGE = [1, 2, 4, 8, 16]; // N +1, R +2, SR +4, SSR +8, UR +16
+export const BASIC_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
+export const SHELF_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 export const GIFT_DAILY_LIMIT = 3;
 export const SAVE_KEY = 'baiwan_xiongbing_save_v1';
 
@@ -53,9 +54,9 @@ export const BRANCHES = [
   { id: 'combined', label: '诸兵协同', icon: '⚔️' },
 ];
 
-// Level 1 base weights [N, R, SR, SSR, UR] -> scales smoothly with player level
-export const LEVEL_START_WEIGHTS = [74000, 22000, 3400, 520, 80];
-export const LEVEL_FULL_WEIGHTS  = [52000, 32000, 12500, 2900, 600];
+// Level 1 base weights [N, R, SR, SSR, UR] -> lower SSR/UR drop rates for long-term chase
+export const LEVEL_START_WEIGHTS = [86000, 12500, 1400, 90, 10];
+export const LEVEL_FULL_WEIGHTS  = [66000, 26000, 7200, 720, 80];
 
 export function getLevelWeights(level) {
   const lv = Math.max(1, level);
@@ -107,9 +108,8 @@ export function computeRankOutOfMillion(val) {
 }
 
 export const CHEST_ODDS = [
-  { weight: 52, tier: 'base' },
-  { weight: 22, tier: 'normal' },
-  { weight: 14, tier: 'blue' },
-  { weight: 7,  tier: 'purple' },
-  { weight: 5,  tier: 'gold' },
+  { weight: 66, tier: 'base' },
+  { weight: 20, tier: 'normal' },
+  { weight: 10, tier: 'blue' },
+  { weight: 4,  tier: 'purple' },
 ];

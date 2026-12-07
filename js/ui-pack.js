@@ -88,11 +88,10 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
           <span class="tear-comet-hint" id="tear-comet-hint" aria-hidden="true"></span>
         </button>
       </div>
-      <div class="pack-count-badge">×${count}</div>
       ${
         count > 1
           ? `<button type="button" id="btn-multi-open" class="multi-open-pill">连开 <span class="mo-count">×${count}</span></button>`
-          : ''
+          : `<div class="pack-count-badge">×${count}</div>`
       }
     </div>
   `;

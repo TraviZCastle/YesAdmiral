@@ -1,2 +1,4 @@
 .netlify
 .DS_Store
+.local-accounts.json
+node_modules

@@ -391,7 +391,17 @@ function buildPackTextureCanvas(packId) {
   ctx.font = '900 48px "Songti SC", "STSong", "PingFang SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const mark = def.id === 'gold' || def.id === 'goldLegends' ? '圣' : def.id === 'navy' ? '海' : def.id === 'cavalry' || def.id === 'steppe' ? '骑' : '将';
+  const markMap = {
+    goldLegends: '圣',
+    command: '统',
+    strategist: '谋',
+    logistics: '粮',
+    prestige: '威',
+    fortune: '运',
+    valor: '勇',
+    steppe: '骑',
+  };
+  const mark = markMap[def.id] || '将';
   ctx.fillText(mark, 0, 6);
   ctx.restore();
 

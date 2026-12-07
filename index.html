@@ -65,6 +65,8 @@
             <button id="filter-scope-fav" class="seg-btn" data-scope="fav">收藏</button>
           </div>
 
+          <div id="collection-filter-controls" class="collection-filter-controls">
+
           <div class="rarity-filter-row" id="rarity-filter-row">
             <button class="rarity-pill pill-N" data-rarity="N">N</button>
             <button class="rarity-pill pill-R" data-rarity="R">R</button>
@@ -106,6 +108,7 @@
               <span>📊 军团统计</span>
             </button>
           </div>
+          </div>
         </div>
 
         <section id="collection-stats-panel" class="stats-panel hidden"></section>
@@ -133,6 +136,19 @@
       </div>
     </main>
 
+    <!-- FORMATION VIEW (布阵) -->
+    <main id="view-formation" class="view view-formation">
+      <header class="section-header">
+        <div class="section-title-row">
+          <h2 class="section-title">布阵</h2>
+          <span id="formation-summary" class="trophies-summary">0 / 5</span>
+          <div class="section-rule"></div>
+        </div>
+        <p class="section-meta">从名将图鉴中遴选五位将领排兵布阵，生成专属高清海报分享</p>
+      </header>
+      <section id="formation-deck-panel" class="deck-panel"></section>
+    </main>
+
     <!-- TROPHIES VIEW -->
     <main id="view-trophies" class="view view-trophies">
       <header class="section-header">
@@ -141,7 +157,7 @@
           <span id="trophies-summary" class="trophies-summary">0 / 0</span>
           <div class="section-rule"></div>
         </div>
-        <p class="section-meta">达成各阶军功可自动获得专属精锐卡包奖励</p>
+        <p class="section-meta">达成各阶军功，镌刻你的统帅荣光</p>
       </header>
       <section id="trophies-list" class="trophies-list"></section>
     </main>
@@ -175,6 +191,10 @@
         <span class="dock-icon">📜</span>
         <span class="dock-label">图鉴</span>
       </button>
+      <button class="dock-btn" data-tab="formation">
+        <span class="dock-icon">⚔️</span>
+        <span class="dock-label">布阵</span>
+      </button>
       <button class="dock-btn" data-tab="trophies">
         <span class="dock-icon">🏆</span>
         <span class="dock-label">成就</span>
@@ -191,6 +211,7 @@
     <footer class="footer-bar">
       <div class="footer-left">
         <button id="btn-about" class="footer-circle-btn" title="关于与存档管理" aria-label="关于与存档管理">i</button>
+        <button id="btn-cloud-auth" class="footer-pill-btn" title="云端账号登录与多端同步">☁️ 云账号</button>
         <button id="btn-gifts" class="footer-pill-btn hidden">🎁 赠礼</button>
         <button id="btn-sound" class="footer-pill-btn" title="切换音效">🔊 音效开</button>
       </div>

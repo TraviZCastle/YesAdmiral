@@ -24,6 +24,7 @@ import {
   getOwnedPackTypes,
   openPacks,
   openAllChests,
+  checkAndAwardTrophies,
   getMarketAvailability,
   claimBasicSupply,
   claimLegendsMilestone,
@@ -37,9 +38,31 @@ import {
 import { sound } from './sound.js';
 import { createFullCardElement, createCompactCardElement, exportCardToPng } from './ui-card.js';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
+import { renderDeckView, exportDeckToPng, DECK_ROLES, getDeckCards } from './ui-deck.js';
+import {
+  getCloudSession,
+  registerAccount,
+  loginAccount,
+  pushCloudSave,
+  pullCloudSave,
+  logoutAccount,
+  scheduleAutoSync,
+} from './cloud-auth.js';
 
 let state = loadState();
 sound.enabled = state.settings.sound !== false;
+
+function persistState() {
+  saveState(state);
+  scheduleAutoSync(
+    () => state,
+    () => renderCloudBtn(),
+    () => {
+      renderCloudBtn();
+      showToast('云账号登录已过期，请重新登录', 'error');
+    }
+  );
+}
 
 const ui = {
   tab: 'home',
@@ -69,6 +92,9 @@ function formatCountdown(ms) {
 
 function showToast(msg, tone = 'default') {
   const wrap = $('#toast-container');
+  while (wrap.children.length >= 2) {
+    wrap.firstElementChild?.remove();
+  }
   const el = document.createElement('div');
   el.className = `toast toast-${tone}`;
   el.textContent = msg;
@@ -77,7 +103,7 @@ function showToast(msg, tone = 'default') {
   setTimeout(() => {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 260);
-  }, 2600);
+  }, 2400);
 }
 
 // Generic Modal
@@ -165,12 +191,18 @@ function renderChrome() {
   $('#btn-gifts').classList.toggle('hidden', !unlockedCore);
   $('#nav-market-btn').classList.toggle('hidden', !unlockedMarket);
 
-  // Level & XP 10-segment bar
+  // Exact 100bcards 10-segment XP bar (1 XP = 1 cell, tinted by the rarity of the card that filled it!)
+  const tints = Array.isArray(state.xpTints) ? state.xpTints : [];
   $('#level-label').textContent = `Lv ${state.level}`;
   const segWrap = $('#xp-segments');
-  segWrap.innerHTML = Array.from({ length: LEVEL_CELLS }, (_, i) =>
-    `<span class="xp-cell ${i < state.xp ? 'filled' : ''}"></span>`
-  ).join('');
+  segWrap.title = `经验 ${state.xp} / ${LEVEL_CELLS}（N+1 / R+2 / SR+4 / SSR+8 / UR+16）`;
+  segWrap.innerHTML = Array.from({ length: LEVEL_CELLS }, (_, i) => {
+    if (i < state.xp) {
+      const t = typeof tints[i] === 'number' ? tints[i] : 0;
+      return `<span class="xp-cell filled xp-t${t}"></span>`;
+    }
+    return `<span class="xp-cell"></span>`;
+  }).join('');
 
   // Chest badge
   const chestBadge = $('#chest-badge');
@@ -198,11 +230,25 @@ function renderChrome() {
   // Footer
   $('#footer-opened').innerHTML = `已开 <strong>${state.stats.packsOpened}</strong> 包`;
   $('#btn-sound').textContent = sound.enabled ? '🔊 音效开' : '🔇 静音';
+  renderCloudBtn();
 
   // Active nav button
   $$('.dock-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.tab);
   });
+}
+
+function renderCloudBtn() {
+  const btn = $('#btn-cloud-auth');
+  if (!btn) return;
+  const session = getCloudSession();
+  if (session?.username) {
+    btn.classList.add('logged-in');
+    btn.textContent = `☁️ ${session.username}`;
+  } else {
+    btn.classList.remove('logged-in');
+    btn.textContent = '☁️ 云账号';
+  }
 }
 
 function switchTab(tab) {
@@ -737,10 +783,10 @@ function finishReveal(showBatchSummary = false) {
   }
   if (meta?.newlyUnlockedTrophies?.length) {
     for (const tr of meta.newlyUnlockedTrophies.slice(0, 2)) {
-      const pName = PACK_KINDS[tr.rewardPack]?.name || '精锐卡包';
-      showToast(`🏆 达成成就「${tr.track.title}」，获赠 ${pName}！`, 'gold');
+      showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
     }
   }
+  persistState();
 
   if (showBatchSummary && ui.revealQueue.length > 1) {
     openBatchSummaryModal(ui.revealQueue, meta);
@@ -784,11 +830,13 @@ function openBatchSummaryModal(cards, meta) {
 // Chest Opening: 1 click opens ALL accumulated chests at once!
 function handleOpenChest() {
   if (state.chests <= 0) {
-    showToast('升级即可获得免费宝箱！');
+    const need = Math.max(1, LEVEL_CELLS - state.xp);
+    showToast(`还差 ${need} 点经验升级即可获得免费宝箱！`);
     return;
   }
   const result = openAllChests(state);
   if (!result) return;
+  persistState();
 
   sound.playChest();
   renderAll();
@@ -910,9 +958,14 @@ function renderCollection() {
           c.favorite = !c.favorite;
           btn.classList.toggle('active', c.favorite);
           btn.textContent = c.favorite ? '♥' : '♡';
-          saveState(state);
+          const unlocked = checkAndAwardTrophies(state);
+          persistState();
           const fc = state.cards.filter((x) => x.favorite).length;
           $('#collection-meta').textContent = `${state.cards.length} 张卡牌 · ${fc} 收藏`;
+          if (unlocked.length) {
+            const tr = unlocked[0];
+            showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
+          }
         },
       })
     );
@@ -1046,6 +1099,193 @@ function openShareCardModal(card) {
 }
 
 // ============================================================
+// FORMATION VIEW (布阵 — picks from full 图鉴)
+// ============================================================
+function renderFormation() {
+  const filledCount = getDeckCards(state).filter(Boolean).length;
+  $('#formation-summary').textContent = `${filledCount} / 5`;
+
+  renderDeckView($('#formation-deck-panel'), state, {
+    onPickSlot: (slotIdx) => openDeckPickerModal(slotIdx),
+    onRemoveSlot: (slotIdx) => {
+      sound.playClick();
+      state.deck[slotIdx] = null;
+      persistState();
+      renderFormation();
+    },
+    onInspectCard: (c) => {
+      sound.playClick();
+      ui.tab = 'collection';
+      ui.detailCardUid = c.uid;
+      $$('.view').forEach((v) => v.classList.remove('active'));
+      $('#view-collection').classList.add('active');
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    },
+    onRenameDeck: (name) => {
+      state.deckName = name;
+      persistState();
+      showToast(`阵容名称已更新为「${name}」`);
+    },
+    onExportPng: () => openDeckPosterModal(),
+    onCopySummary: () => copyDeckTextSummary(),
+    onGoCollection: () => switchTab('home'),
+  });
+}
+
+// Formation Picker Modal: pick ANY general from 图鉴 (with search & rarity filter!)
+function openDeckPickerModal(slotIdx) {
+  sound.playClick();
+  const role = DECK_ROLES[slotIdx];
+  const allCards = [...state.cards].sort(
+    (a, b) => RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || b.score - a.score
+  );
+
+  const wrap = document.createElement('div');
+  wrap.className = 'deck-picker-modal';
+
+  if (allCards.length === 0) {
+    wrap.innerHTML = `
+      <div class="empty-state" style="padding:24px 8px">
+        <div class="empty-icon">⚔️</div>
+        <p>图鉴中还没有任何将领！</p>
+        <p style="font-size:0.8rem;margin-top:6px">请先回到主页开启卡包，召集将领后再来排兵布阵。</p>
+        <button type="button" id="btn-picker-go-home" class="pill-btn-primary" style="margin-top:14px">去主页开包</button>
+      </div>
+    `;
+    wrap.querySelector('#btn-picker-go-home').addEventListener('click', () => {
+      closeModal();
+      switchTab('home');
+    });
+    openModal(`选择${role.label}（来自图鉴）`, wrap);
+    return;
+  }
+
+  let query = '';
+  let rarityFilter = null;
+
+  wrap.innerHTML = `
+    <p class="modal-lead">从图鉴收录的 <strong>${allCards.length}</strong> 位将领中选择 <strong>${role.icon} ${role.label}</strong>：</p>
+    <div class="picker-filter-bar">
+      <input type="search" id="picker-search" class="picker-search-input" placeholder="搜索姓名、阵营、战役..." autocomplete="off" />
+      <div class="picker-rar-row">
+        <button type="button" class="picker-rar-btn active" data-r="">全部</button>
+        <button type="button" class="picker-rar-btn" data-r="UR">UR</button>
+        <button type="button" class="picker-rar-btn" data-r="SSR">SSR</button>
+        <button type="button" class="picker-rar-btn" data-r="SR">SR</button>
+        <button type="button" class="picker-rar-btn" data-r="R">R</button>
+        <button type="button" class="picker-rar-btn" data-r="N">N</button>
+      </div>
+    </div>
+    <div class="deck-picker-grid" id="picker-cards-grid"></div>
+  `;
+
+  const grid = wrap.querySelector('#picker-cards-grid');
+
+  const renderGrid = () => {
+    grid.innerHTML = '';
+    const q = query.trim().toLowerCase();
+    const list = allCards.filter((c) => {
+      if (rarityFilter && c.rarity !== rarityFilter) return false;
+      if (q) {
+        const hay = `${c.name} ${c.faction} ${c.period} ${c.battle}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:24px 0">没有匹配的将领</div>`;
+      return;
+    }
+    for (const card of list.slice(0, 80)) {
+      const existingIdx = state.deck.indexOf(card.uid);
+      const el = createCompactCardElement(card, {
+        onClick: () => {
+          sound.playClick();
+          if (existingIdx !== -1 && existingIdx !== slotIdx) {
+            state.deck[existingIdx] = state.deck[slotIdx] || null;
+          }
+          state.deck[slotIdx] = card.uid;
+          persistState();
+          closeModal();
+          renderFormation();
+          showToast(`已将「${card.name}」编入${role.label}阵位！`, 'gold');
+        },
+      });
+      if (existingIdx !== -1) {
+        const tag = document.createElement('span');
+        tag.className = 'picker-in-deck-tag';
+        tag.textContent = existingIdx === slotIdx ? '当前阵位' : `已在${DECK_ROLES[existingIdx].label}`;
+        el.querySelector('.binder-portrait')?.appendChild(tag);
+      }
+      grid.appendChild(el);
+    }
+  };
+
+  wrap.querySelector('#picker-search').addEventListener('input', (e) => {
+    query = e.target.value;
+    renderGrid();
+  });
+  wrap.querySelectorAll('.picker-rar-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rarityFilter = btn.dataset.r || null;
+      wrap.querySelectorAll('.picker-rar-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderGrid();
+    });
+  });
+
+  renderGrid();
+  openModal(`选择${role.label}（来自图鉴）`, wrap);
+}
+
+async function openDeckPosterModal() {
+  sound.playClick();
+  const dataUrl = await exportDeckToPng(state);
+  const wrap = document.createElement('div');
+  wrap.className = 'deck-poster-modal';
+  wrap.innerHTML = `
+    <p class="modal-lead">高清阵容海报（1280×760）已生成，可一键下载保存或分享给好友！</p>
+    <div class="deck-poster-preview">
+      <img src="${dataUrl}" alt="${state.deckName}" />
+    </div>
+    <div class="deck-poster-actions">
+      <button type="button" id="btn-save-deck-png" class="pill-btn-primary">⬇️ 下载高清海报 PNG</button>
+      <button type="button" id="btn-copy-deck-from-modal" class="pill-btn-white">📋 复制文字战报</button>
+    </div>
+  `;
+  wrap.querySelector('#btn-save-deck-png').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `百万雄兵_${state.deckName || '我的阵容'}.png`;
+    a.click();
+    showToast('阵容高清海报已下载！', 'gold');
+  });
+  wrap.querySelector('#btn-copy-deck-from-modal').addEventListener('click', () => copyDeckTextSummary());
+  openModal('我的武将阵容海报', wrap);
+}
+
+async function copyDeckTextSummary() {
+  const slots = getDeckCards(state);
+  const filled = slots.filter(Boolean);
+  if (!filled.length) return;
+  const total = filled.reduce((s, c) => s + c.score, 0);
+  const lines = [
+    `⚔️ 【${state.deckName || '我的百万雄兵'}】 总战力 ${total}`,
+    ...slots
+      .map((c, i) => (c ? `${DECK_ROLES[i].icon} ${DECK_ROLES[i].label}：${c.name} [${c.rarity} ${c.score}]（${c.faction} · ${c.battle}）` : null))
+      .filter(Boolean),
+    `👉 在线抽卡组阵：https://yesadmiral.netlify.app`,
+  ];
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('已复制阵容战报到剪贴板！');
+  } catch {
+    showToast('复制失败，请手动截图分享', 'error');
+  }
+}
+
+// ============================================================
 // TROPHIES VIEW
 // ============================================================
 function renderTrophies() {
@@ -1095,10 +1335,10 @@ function renderTrophies() {
           <strong class="trophy-title">${track.title}</strong>
           <div class="trophy-dots">${dots}</div>
         </div>
-        <div class="trophy-desc">${track.desc(target)} · 奖励：${rewardName}</div>
+        <div class="trophy-desc">${track.desc(target)}</div>
         <div class="trophy-bar"><div class="trophy-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
       </div>
-      <div class="trophy-count">${Math.min(val, target)}/${target}</div>
+      <div class="trophy-count">${allDone ? '<span class="trophy-done-pill">✓ 已满阶</span>' : `${Math.min(val, target)}/${target}`}</div>
     `;
     list.appendChild(card);
   }
@@ -1136,8 +1376,8 @@ function renderMarket() {
     <div class="market-banner banner-light">
       <div class="mb-pack">${createPackVisualHTML('base', { mini: true })}</div>
       <div class="mb-info">
-        <h3>基础军需包 <span class="mb-qty">×5</span></h3>
-        <p>${avail.basicReady ? '每 5 分钟免费补给一次' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
+        <h3>基础军需包 <span class="mb-qty">×3</span></h3>
+        <p>${avail.basicReady ? '每 10 分钟免费补给一次' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
         <button type="button" id="btn-claim-basic" class="mb-action-btn ${avail.basicReady ? 'ready-dark' : 'locked-light'}" ${avail.basicReady ? '' : 'disabled'}>
           ${avail.basicReady ? '免费领取' : formatCountdown(avail.basicRemainingMs)}
           ${avail.basicReady ? `<span class="badge-red btn-corner-badge">1</span>` : ''}
@@ -1148,6 +1388,7 @@ function renderMarket() {
 
   featured.querySelector('#btn-claim-legends')?.addEventListener('click', () => {
     if (claimLegendsMilestone(state)) {
+      persistState();
       sound.playChest();
       showToast('获得 传奇名将金包 ×1！', 'gold');
       renderAll();
@@ -1156,8 +1397,9 @@ function renderMarket() {
 
   featured.querySelector('#btn-claim-basic')?.addEventListener('click', () => {
     if (claimBasicSupply(state)) {
+      persistState();
       sound.playChest();
-      showToast('获得 基础军需包 ×5！');
+      showToast('获得 基础军需包 ×3！');
       renderAll();
     }
   });
@@ -1179,6 +1421,7 @@ function renderMarket() {
     `;
     tile.querySelector('.st-btn').addEventListener('click', () => {
       if (claimShelfOffer(state, offer.slotId)) {
+        persistState();
         sound.playChest();
         showToast(`获得 ${def.name} ×1！`);
         renderAll();
@@ -1306,12 +1549,149 @@ function openGiftsModal() {
 }
 
 // ============================================================
+// CLOUD ACCOUNT MODAL (Register / Login / Multi-Device Sync)
+// ============================================================
+function openCloudAuthModal() {
+  sound.playClick();
+  const session = getCloudSession();
+  const wrap = document.createElement('div');
+  wrap.className = 'cloud-auth-modal';
+
+  if (session?.username) {
+    const timeStr = session.lastSyncAt ? new Date(session.lastSyncAt).toLocaleString('zh-CN') : '尚未同步';
+    wrap.innerHTML = `
+      <div class="cloud-status-card">
+        <div class="cs-user">☁️ 当前账号：<strong>${session.username}</strong></div>
+        <div class="cs-meta">上次同步：${timeStr}</div>
+        <div class="cs-meta">本地进度：Lv ${state.level} · ${state.cards.length} 张将领 · 已开 ${state.stats.packsOpened} 包</div>
+      </div>
+      <div class="save-actions-grid" style="margin-top:14px">
+        <button type="button" id="btn-cloud-push" class="pill-btn-primary">☁️ 立即上传同步</button>
+        <button type="button" id="btn-cloud-pull" class="pill-btn-white">📥 拉取云端进度</button>
+      </div>
+      <div style="margin-top:12px;text-align:center">
+        <button type="button" id="btn-cloud-logout" class="pill-btn-danger">退出登录</button>
+      </div>
+    `;
+    wrap.querySelector('#btn-cloud-push').addEventListener('click', async () => {
+      try {
+        await pushCloudSave(state);
+        renderCloudBtn();
+        showToast('☁️ 已将当前进度同步至云端！', 'gold');
+        openCloudAuthModal();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    });
+    wrap.querySelector('#btn-cloud-pull').addEventListener('click', async () => {
+      try {
+        const res = await pullCloudSave();
+        if (res?.state) {
+          state = { ...createInitialState(), ...res.state };
+          saveState(state);
+          renderAll();
+          closeModal();
+          showToast(`📥 已拉取账号「${session.username}」的最新云端进度！`, 'gold');
+        } else {
+          showToast('云端暂无存档，请先上传当前进度');
+        }
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    });
+    wrap.querySelector('#btn-cloud-logout').addEventListener('click', () => {
+      logoutAccount();
+      renderCloudBtn();
+      closeModal();
+      showToast('已退出云账号（本地进度仍保留）');
+    });
+    openModal('☁️ 云账号与多端同步', wrap);
+    return;
+  }
+
+  let mode = 'login';
+  const renderForm = () => {
+    wrap.innerHTML = `
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab ${mode === 'login' ? 'active' : ''}" data-mode="login">账号登录</button>
+        <button type="button" class="auth-tab ${mode === 'register' ? 'active' : ''}" data-mode="register">注册新账号</button>
+      </div>
+      <p class="modal-lead">${
+        mode === 'login'
+          ? '登录账号后将自动拉取云端进度，支持手机、电脑多端实时同步。'
+          : '注册后将自动把你当前的本地图鉴与布阵进度绑定并同步到云端！'
+      }</p>
+      <form id="cloud-auth-form" class="auth-form">
+        <input type="text" id="auth-username" class="auth-input" placeholder="账号名（2-20位字母/数字/中文）" autocomplete="username" required />
+        <input type="password" id="auth-password" class="auth-input" placeholder="密码（至少4位）" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" required />
+        ${mode === 'register' ? `<input type="password" id="auth-password2" class="auth-input" placeholder="再次确认密码" autocomplete="new-password" required />` : ''}
+        <div id="auth-err" class="gift-feedback err"></div>
+        <button type="submit" id="auth-submit-btn" class="pill-btn-primary" style="width:100%;margin-top:4px">
+          ${mode === 'login' ? '立即登录并同步' : '注册并上传当前进度'}
+        </button>
+      </form>
+    `;
+    wrap.querySelectorAll('.auth-tab').forEach((t) => {
+      t.addEventListener('click', () => {
+        mode = t.dataset.mode;
+        renderForm();
+      });
+    });
+    wrap.querySelector('#cloud-auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = wrap.querySelector('#auth-username').value.trim();
+      const p = wrap.querySelector('#auth-password').value;
+      const errEl = wrap.querySelector('#auth-err');
+      const submitBtn = wrap.querySelector('#auth-submit-btn');
+      errEl.textContent = '';
+
+      if (mode === 'register') {
+        const p2 = wrap.querySelector('#auth-password2').value;
+        if (p !== p2) {
+          errEl.textContent = '两次输入的密码不一致';
+          return;
+        }
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = mode === 'login' ? '登录中...' : '注册中...';
+      try {
+        if (mode === 'register') {
+          const sess = await registerAccount(u, p, state);
+          renderCloudBtn();
+          closeModal();
+          showToast(`☁️ 注册成功！已登录「${sess.username}」并同步云端`, 'gold');
+        } else {
+          const res = await loginAccount(u, p);
+          if (res.state) {
+            state = { ...createInitialState(), ...res.state };
+            saveState(state);
+          } else {
+            await pushCloudSave(state);
+          }
+          renderAll();
+          closeModal();
+          showToast(`☁️ 欢迎回来「${res.session.username}」，云端进度已同步！`, 'gold');
+        }
+      } catch (err) {
+        errEl.textContent = err.message || '操作失败，请重试';
+        submitBtn.disabled = false;
+        submitBtn.textContent = mode === 'login' ? '立即登录并同步' : '注册并上传当前进度';
+      }
+    });
+  };
+  renderForm();
+  openModal('☁️ 云账号与多端同步', wrap);
+}
+
+// ============================================================
 // MAIN RENDER & EVENT WIRING
 // ============================================================
 function renderAll() {
   renderChrome();
   if (ui.tab === 'home') renderHome();
   else if (ui.tab === 'collection') renderCollection();
+  else if (ui.tab === 'formation') renderFormation();
   else if (ui.tab === 'trophies') renderTrophies();
   else if (ui.tab === 'market') renderMarket();
 }
@@ -1390,8 +1770,13 @@ function bindEvents() {
     if (!card) return;
     sound.playClick();
     card.favorite = !card.favorite;
-    saveState(state);
+    const unlocked = checkAndAwardTrophies(state);
+    persistState();
     renderCardDetail(card);
+    if (unlocked.length) {
+      const tr = unlocked[0];
+      showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
+    }
   });
   $('#btn-detail-share').addEventListener('click', () => {
     const card = state.cards.find((c) => c.uid === ui.detailCardUid);
@@ -1402,6 +1787,7 @@ function bindEvents() {
   $('#btn-claim-all').addEventListener('click', () => {
     const claimed = claimAllMarket(state);
     if (claimed.length) {
+      persistState();
       sound.playChest();
       showToast(`✨ 一键领取了 ${claimed.length} 项军需补给！`, 'gold');
       renderAll();
@@ -1410,6 +1796,7 @@ function bindEvents() {
 
   // Footer
   $('#btn-about').addEventListener('click', openAboutSaveModal);
+  $('#btn-cloud-auth').addEventListener('click', openCloudAuthModal);
   $('#btn-gifts').addEventListener('click', openGiftsModal);
   $('#btn-sound').addEventListener('click', () => {
     sound.enabled = !sound.enabled;
@@ -1437,3 +1824,20 @@ function bindEvents() {
 
 bindEvents();
 renderAll();
+
+// Auto-pull latest cloud save on boot if already signed in on this device
+if (getCloudSession()?.token) {
+  pullCloudSave()
+    .then((res) => {
+      if (res?.state && typeof res.state.level === 'number') {
+        const localPacks = state.stats?.packsOpened || 0;
+        const cloudPacks = res.state.stats?.packsOpened || 0;
+        if (cloudPacks >= localPacks) {
+          state = { ...createInitialState(), ...res.state };
+          saveState(state);
+          renderAll();
+        }
+      }
+    })
+    .catch(() => {});
+}

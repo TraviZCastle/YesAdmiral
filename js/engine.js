@@ -5,6 +5,7 @@ import {
   TOTAL_POOL,
   BASE_START_PACKS,
   LEVEL_CELLS,
+  LEVEL_CHARGE,
   BASIC_COOLDOWN_MS,
   SHELF_INTERVAL_MS,
   GIFT_DAILY_LIMIT,
@@ -233,10 +234,13 @@ export function createInitialState() {
     version: 1,
     level: 1,
     xp: 0,
+    xpTints: [],
     chests: 0,
     activePack: 'base',
     packs: { base: BASE_START_PACKS },
     cards: [],
+    deck: [null, null, null, null, null],
+    deckName: '我的百万雄兵',
     pity: { rMiss: 0, srMiss: 0, urCount: 0 },
     market: {
       lastBasicClaimAt: 0,
@@ -299,12 +303,31 @@ export function loadState() {
     const merged = {
       ...base,
       ...parsed,
+      xpTints: Array.isArray(parsed.xpTints) ? parsed.xpTints.slice(0, LEVEL_CELLS) : [],
+      deck: Array.isArray(parsed.deck) && parsed.deck.length === 5 ? parsed.deck : base.deck,
+      deckName: typeof parsed.deckName === 'string' && parsed.deckName.trim() ? parsed.deckName : base.deckName,
       pity: { ...base.pity, ...(parsed.pity || {}) },
       market: { ...base.market, ...(parsed.market || {}) },
       gifts: { ...base.gifts, ...(parsed.gifts || {}) },
       settings: { ...base.settings, ...(parsed.settings || {}) },
       stats: { ...base.stats, ...(parsed.stats || {}) },
     };
+    // Remove deprecated pack IDs (ancient / historical) cleanly if present in older saves
+    for (const pid of Object.keys(merged.packs || {})) {
+      if (!PACK_KINDS[pid]) delete merged.packs[pid];
+    }
+    if (!PACK_KINDS[merged.activePack]) {
+      const rem = getOwnedPackTypes(merged);
+      merged.activePack = rem.length ? rem[0].id : 'base';
+    }
+    if (merged.market.shelfOffers?.some((o) => !PACK_KINDS[o.packId])) {
+      merged.market.shelfOffers = generateShelfOffers(merged.market.shelfBucket || Math.floor(Date.now() / SHELF_INTERVAL_MS));
+    }
+    // Clamp xp to 0..9 in case an older save had xp >= 10
+    if (merged.xp >= LEVEL_CELLS) {
+      merged.xp = merged.xp % LEVEL_CELLS;
+      merged.xpTints = Array(merged.xp).fill(0);
+    }
     refreshShelfIfNeeded(merged);
     return merged;
   } catch {
@@ -423,6 +446,27 @@ function rollOneCard(state, packDef) {
   return buildProceduralCard(rarityKey, filter);
 }
 
+// Exact 100bcards gainExp(tier) helper: [1, 2, 4, 8, 16] XP per tier, flat 10 cells/level with color tints
+export function gainExp(state, tierIdx) {
+  if (!Array.isArray(state.xpTints)) state.xpTints = [];
+  const amt = LEVEL_CHARGE[tierIdx] || 0;
+  let chestsGained = 0;
+  const levelUp = () => {
+    state.xp = 0;
+    state.xpTints = [];
+    state.level += 1;
+    state.chests += 1;
+    chestsGained += 1;
+  };
+  for (let n = amt; n > 0; n--) {
+    if (state.xp >= LEVEL_CELLS) levelUp();
+    state.xp += 1;
+    state.xpTints.push(tierIdx);
+  }
+  if (state.xp >= LEVEL_CELLS) levelUp();
+  return { xpAdded: amt, chestsGained };
+}
+
 // Open N packs of packId; returns { cards, xpGained, leveledUp, chestsGained, newlyUnlockedTrophies }
 export function openPacks(state, packId, qty = 1) {
   const packDef = PACK_KINDS[packId];
@@ -439,7 +483,9 @@ export function openPacks(state, packId, qty = 1) {
 
   const prevIds = new Set(state.cards.map((c) => c.id));
   const drawn = [];
+  const prevLevel = state.level;
   let xpGained = 0;
+  let chestsGained = 0;
 
   for (let p = 0; p < count; p++) {
     state.stats.packsOpened += 1;
@@ -456,7 +502,9 @@ export function openPacks(state, packId, qty = 1) {
 
       const rIdx = RARITY_INDEX[card.rarity] || 0;
       if (rIdx > packBestRarity) packBestRarity = rIdx;
-      xpGained += RARITIES[rIdx].xp;
+      const g = gainExp(state, rIdx);
+      xpGained += g.xpAdded;
+      chestsGained += g.chestsGained;
     }
 
     if (packBestRarity >= 1) {
@@ -467,18 +515,13 @@ export function openPacks(state, packId, qty = 1) {
     }
   }
 
-  // Apply XP & level ups
-  const prevLevel = state.level;
-  state.xp += xpGained;
-  let chestsGained = 0;
-  while (state.xp >= LEVEL_CELLS) {
-    state.xp -= LEVEL_CELLS;
-    state.level += 1;
-    state.chests += 1;
-    chestsGained += 1;
-  }
-
   const newlyUnlockedTrophies = checkAndAwardTrophies(state);
+  // Trophy milestone completions also grant tier XP (no pack rewards), matching 100bcards!
+  for (const tr of newlyUnlockedTrophies) {
+    const g = gainExp(state, Math.min(4, tr.rung));
+    xpGained += g.xpAdded;
+    chestsGained += g.chestsGained;
+  }
   saveState(state);
 
   return {
@@ -535,13 +578,11 @@ export function checkAndAwardTrophies(state) {
     for (let i = prevRung + 1; i < track.targets.length; i++) {
       if (val >= track.targets[i]) {
         highest = i;
-        const rewardPack = track.rewards[i] || 'rare';
-        addPacks(state, rewardPack, 1);
+        // Trophies are pure honor milestones (no free pack rewards)
         unlocked.push({
           track,
           rung: i,
           target: track.targets[i],
-          rewardPack,
         });
       }
     }
@@ -584,7 +625,7 @@ export function claimBasicSupply(state) {
   const avail = getMarketAvailability(state);
   if (!avail.basicReady) return false;
   state.market.lastBasicClaimAt = Date.now();
-  addPacks(state, 'base', 5);
+  addPacks(state, 'base', 3);
   state.stats.marketClaims += 1;
   checkAndAwardTrophies(state);
   saveState(state);
