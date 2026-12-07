@@ -18,8 +18,9 @@ import {
   BRANCHES,
   CHEST_ODDS,
   getLevelWeights,
+  getPackWeights,
   weightsToProbs,
-} from './config.js';
+} from './config.js?v=18';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -390,7 +391,7 @@ export function getOwnedPackTypes(state) {
 
 // Roll a single card from a pack kind, applying pity & historical chance
 function rollOneCard(state, packDef) {
-  const baseWeights = packDef.weights ? [...packDef.weights] : getLevelWeights(state.level);
+  const baseWeights = getPackWeights(packDef, state.level);
   const probs = weightsToProbs(baseWeights);
 
   // Apply R pity & SR pity if pack can drop lower rarities

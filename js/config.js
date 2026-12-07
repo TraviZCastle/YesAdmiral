@@ -54,22 +54,68 @@ export const BRANCHES = [
   { id: 'combined', label: '诸兵协同', icon: '⚔️' },
 ];
 
-// Level 1 base weights [N, R, SR, SSR, UR] -> lower SSR/UR drop rates for long-term chase
-export const LEVEL_START_WEIGHTS = [86000, 12500, 1400, 90, 10];
-export const LEVEL_FULL_WEIGHTS  = [66000, 26000, 7200, 720, 80];
+// Level milestone weights [N, R, SR, SSR, UR] (all sum to 100,000 for exact percentage calibration)
+// Lv.1   -> UR 0.01%
+// Lv.100 -> UR 0.10%
+// Lv.250 -> UR 0.25%
+// Lv.1000+ (hard cap, no further growth after Lv.1000) -> UR 1.00%
+export const LEVEL_START_WEIGHTS = [86000, 12500,  1400,   90,   10];
+export const LEVEL_100_WEIGHTS   = [65800, 26000,  7200,  900,  100];
+export const LEVEL_250_WEIGHTS   = [57000, 29750, 11000, 2000,  250];
+export const LEVEL_1000_WEIGHTS  = [42000, 33000, 18000, 6000, 1000];
+export const LEVEL_FULL_WEIGHTS  = LEVEL_100_WEIGHTS; // legacy alias
 
 export function getLevelWeights(level) {
-  const lv = Math.max(1, level);
-  const t = Math.min(1, (lv - 1) / 99);
-  const smooth = 1 - Math.pow(1 - t, 1.45);
-  return LEVEL_START_WEIGHTS.map((s, i) => {
-    const base = s + (LEVEL_FULL_WEIGHTS[i] - s) * smooth;
-    if (lv > 100 && i >= 2) {
-      const extra = 1 + Math.min(0.4, (lv - 100) * 0.004);
-      return base * extra;
-    }
-    return base;
-  });
+  const lv = Math.max(1, Math.min(1000, level));
+  if (lv <= 100) {
+    const t = (lv - 1) / 99;
+    const smooth = 1 - Math.pow(1 - t, 1.35);
+    return LEVEL_START_WEIGHTS.map((s, i) => s + (LEVEL_100_WEIGHTS[i] - s) * smooth);
+  }
+  if (lv <= 250) {
+    const t = (lv - 100) / 150;
+    const smooth = 1 - Math.pow(1 - t, 1.15);
+    return LEVEL_100_WEIGHTS.map((s, i) => s + (LEVEL_250_WEIGHTS[i] - s) * smooth);
+  }
+  const t = (lv - 250) / 750;
+  const smooth = 1 - Math.pow(1 - t, 1.4);
+  return LEVEL_250_WEIGHTS.map((s, i) => s + (LEVEL_1000_WEIGHTS[i] - s) * smooth);
+}
+
+// Normalized level progress [0..1] from Lv.1 to Lv.1000 (capped at Lv.1000) for special packs
+function getLevelBonusProgress(level) {
+  const lv = Math.max(1, Math.min(1000, level));
+  if (lv <= 100) {
+    return 0.20 * (1 - Math.pow(1 - (lv - 1) / 99, 1.35));
+  }
+  if (lv <= 250) {
+    return 0.20 + 0.25 * (1 - Math.pow(1 - (lv - 100) / 150, 1.15));
+  }
+  return 0.45 + 0.55 * (1 - Math.pow(1 - (lv - 250) / 750, 1.4));
+}
+
+// Exact Lv.1000 cap target distributions (sum = 1000) for tiered packs:
+// - rare / mega (特殊包): UR 0.20% -> 1.50%
+// - superRare (名将紫包): UR 1.00% -> 2.50%
+// - goldLegends (传奇名将金包): UR 5.00% -> 7.50%
+export const PACK_1000_WEIGHTS = {
+  rare:        [0, 690, 230,  65, 15],
+  mega:        [0, 690, 230,  65, 15],
+  superRare:   [0,   0, 825, 150, 25],
+  goldLegends: [0,   0,   0, 925, 75],
+};
+
+// Effective weights for ANY pack at a given player level (hard capped at Lv.1000)
+export function getPackWeights(packDef, level) {
+  if (!packDef?.weights) return getLevelWeights(level);
+  const p = getLevelBonusProgress(level);
+  const baseSum = packDef.weights.reduce((a, b) => a + b, 0) || 1;
+  const startNorm = packDef.weights.map((w) => (w / baseSum) * 1000);
+  const endNorm = PACK_1000_WEIGHTS[packDef.id];
+  if (endNorm) {
+    return startNorm.map((s, i) => s + (endNorm[i] - s) * p);
+  }
+  return startNorm;
 }
 
 export function weightsToProbs(weights) {

@@ -8,10 +8,11 @@ import {
   RARITY_INDEX,
   STATS,
   getLevelWeights,
+  getPackWeights,
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js';
+} from './config.js?v=18';
 import { HISTORICAL_GENERALS, TALENT_CATALOG } from './data-generals.js';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
@@ -34,7 +35,7 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js';
+} from './engine.js?v=18';
 import { sound } from './sound.js';
 import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=16';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
@@ -452,7 +453,7 @@ function openAllPacksModal() {
 function openDropRatesModal() {
   sound.playClick();
   const packDef = PACK_KINDS[state.activePack] || PACK_KINDS.base;
-  const weights = packDef.weights ? packDef.weights : getLevelWeights(state.level);
+  const weights = getPackWeights(packDef, state.level);
   const probs = weightsToProbs(weights);
 
   const rows = RARITIES.map((r, i) => `
