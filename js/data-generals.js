@@ -1,82 +1,114 @@
 // Curated historical military generals (古今中外军事将领) + procedural commander tables
 // Strictly NO age/lifespan fields — focused on era, faction, branch, command scale, signature battle, quote, 6-axis military stats & talents.
 
+const PRE_MODERN_ERAS = ['ancient', 'classical', 'medieval', 'earlymodern'];
+const COLD_CAVALRY_ERAS = ['ancient', 'classical', 'medieval', 'earlymodern'];
+const GUNPOWDER_ERAS = ['earlymodern', 'modern'];
+const MODERN_ONLY_ERAS = ['modern'];
+
 export const TALENT_CATALOG = {
-  // UR Talents
-  '兵圣遗篇': { rarity: 'UR', stat: 'strategy',  desc: '著《孙子兵法》十三篇，百代兵学之宗，不战而屈人之兵。' },
-  '兵仙之才': { rarity: 'UR', stat: 'command',   desc: '多多益善，明修栈道暗度陈仓，战无不胜的用兵化境。' },
-  '封狼居胥': { rarity: 'UR', stat: 'valor',     desc: '千里奔袭大漠，轻骑直捣王庭，饮马瀚海之不世奇功。' },
-  '双翼合围': { rarity: 'UR', stat: 'strategy',  desc: '以弱势兵力设下完美包围圈，重创数倍强敌的战术巅峰。' },
-  '奥斯特里茨之日': { rarity: 'UR', stat: 'command', desc: '洞察战场中枢弱点，以机动炮兵与中央突破一战定乾坤。' },
-  '马其顿方阵': { rarity: 'UR', stat: 'command', desc: '重步兵长矛方阵与伙伴骑兵铁砧铁锤配合，横扫欧亚。' },
-  '长生天铁骑': { rarity: 'UR', stat: 'command', desc: '大纵深战略迂回与游骑合围，令欧亚诸国闻风丧胆。' },
-  '大纵深突破': { rarity: 'UR', stat: 'command', desc: '统筹数百万机械化大军，在千里战线上实施决定性反攻。' },
+  // === UR Signature Talents ===
+  '兵圣遗篇':     { rarity: 'UR', stat: 'strategy',  signatureOnly: true, eras: ['ancient', 'classical'], desc: '著《孙子兵法》十三篇，百代兵学之宗，不战而屈人之兵。' },
+  '兵仙之才':     { rarity: 'UR', stat: 'command',   signatureOnly: true, eras: ['ancient', 'classical'], desc: '多多益善，明修栈道暗度陈仓，战无不胜的用兵化境。' },
+  '封狼居胥':     { rarity: 'UR', stat: 'valor',     signatureOnly: true, eras: ['classical'], branches: ['cavalry'], desc: '千里奔袭大漠，轻骑直捣王庭，饮马瀚海之不世奇功。' },
+  '双翼合围':     { rarity: 'UR', stat: 'strategy',  desc: '以弱势兵力设下完美包围圈，重创数倍强敌的战术巅峰。' },
+  '奥斯特里茨之日': { rarity: 'UR', stat: 'command', signatureOnly: true, eras: ['earlymodern'], desc: '洞察战场中枢弱点，以机动炮兵与中央突破一战定乾坤。' },
+  '马其顿方阵':   { rarity: 'UR', stat: 'command',   signatureOnly: true, eras: ['ancient', 'classical'], branches: ['infantry', 'combined'], desc: '重步兵长矛方阵与伙伴骑兵铁砧铁锤配合，横扫欧亚。' },
+  '长生天铁骑':   { rarity: 'UR', stat: 'command',   signatureOnly: true, eras: ['medieval'], branches: ['cavalry'], desc: '大纵深战略迂回与游骑合围，令欧亚诸国闻风丧胆。' },
+  '大纵深突破':   { rarity: 'UR', stat: 'command',   eras: MODERN_ONLY_ERAS, branches: ['combined', 'cavalry', 'infantry', 'artillery'], desc: '统筹数百万大军与机械化兵团，在千里战线上实施决定性反攻。' },
 
-  // SSR Talents
-  '人屠威慑': { rarity: 'SSR', stat: 'command',  desc: '专擅歼灭战，所向披靡，令敌军未战先怯。' },
-  '霸王扛鼎': { rarity: 'SSR', stat: 'valor',    desc: '破釜沉舟，身先士卒，万军之中无可匹敌的绝世武勇。' },
-  '八阵图':   { rarity: 'SSR', stat: 'strategy', desc: '治军严明，阵法精妙，以攻代守、经略巴蜀的王佐之才。' },
-  '背嵬军':   { rarity: 'SSR', stat: 'command',  desc: '撼山易、撼岳家军难，精锐重骑正面摧毁铁浮屠。' },
-  '天策上将': { rarity: 'SSR', stat: 'command',  desc: '亲率玄甲铁骑千里奔袭，虎牢一战定天下。' },
-  '军神兵法': { rarity: 'SSR', stat: 'strategy', desc: '奇正相生，深入漠北生擒颉利，盛唐兵学集大成者。' },
-  '高卢铁军': { rarity: 'SSR', stat: 'logistics', desc: '极速行军与临阵筑垒并举，阿莱西亚内外双墙克敌制胜。' },
-  '斜线阵型': { rarity: 'SSR', stat: 'strategy', desc: '局部集中优势兵力斜击敌军一翼，普鲁士军纪典范。' },
-  '闪电装甲': { rarity: 'SSR', stat: 'command',  desc: '装甲集群高速穿插敌后，彻底改写现代陆战节奏。' },
-  '沙漠之狐': { rarity: 'SSR', stat: 'strategy', desc: '善用机动迂回与心理战，在恶劣补给条件下屡创奇迹。' },
-  '反斜防御': { rarity: 'SSR', stat: 'command',  desc: '依托地形构筑严密防线，冷静消耗敌军锋芒后反击。' },
-  '特拉法加奇袭': { rarity: 'SSR', stat: 'prestige', desc: '打破传统战列线，双纵队拦腰截断敌舰队。' },
-  '鹤翼龟船': { rarity: 'SSR', stat: 'command',  desc: '铁甲龟船配合水流地形，以少胜多守护海疆。' },
-  '神机妙算': { rarity: 'SSR', stat: 'strategy', desc: '运筹帷幄，善用火攻与水战，谈笑间樯橹灰飞烟灭。' },
-  '大兵团歼灭': { rarity: 'SSR', stat: 'command', desc: '于复杂战局中精准捕捉战机，连续穿插分割围歼强敌。' },
-  '跳岛作战': { rarity: 'SSR', stat: 'logistics', desc: '避实击虚跨越重兵要塞，直取关键海空枢纽。' },
-  '鸳鸯阵':   { rarity: 'SSR', stat: 'command',  desc: '长短兵器协同配合，因地制宜克制倭寇利刃。' },
-  '西征万里': { rarity: 'SSR', stat: 'logistics', desc: '横跨欧亚大陆的战略远征，寒冬冰河亦不能阻其锋芒。' },
-  '阿尤布骑士道': { rarity: 'SSR', stat: 'prestige', desc: '宽仁大度与严密战略并重，凝聚多方联军收复圣城。' },
+  // === SSR Talents ===
+  '人屠威慑':     { rarity: 'SSR', stat: 'command',  signatureOnly: true, eras: ['ancient', 'classical'], desc: '专擅歼灭战，所向披靡，令敌军未战先怯。' },
+  '霸王扛鼎':     { rarity: 'SSR', stat: 'valor',    signatureOnly: true, eras: ['ancient', 'classical', 'medieval'], desc: '破釜沉舟，身先士卒，万军之中无可匹敌的绝世武勇。' },
+  '八阵图':       { rarity: 'SSR', stat: 'strategy', signatureOnly: true, eras: ['ancient', 'classical', 'medieval'], desc: '治军严明，阵法精妙，以攻代守、经略巴蜀的王佐之才。' },
+  '背嵬军':       { rarity: 'SSR', stat: 'command',  signatureOnly: true, eras: ['medieval'], branches: ['cavalry'], desc: '撼山易、撼岳家军难，精锐重骑正面摧毁铁浮屠。' },
+  '天策上将':     { rarity: 'SSR', stat: 'command',  signatureOnly: true, eras: ['medieval'], branches: ['cavalry', 'combined'], desc: '亲率玄甲铁骑千里奔袭，虎牢一战定天下。' },
+  '军神兵法':     { rarity: 'SSR', stat: 'strategy', signatureOnly: true, eras: ['medieval'], desc: '奇正相生，深入漠北生擒颉利，盛唐兵学集大成者。' },
+  '高卢铁军':     { rarity: 'SSR', stat: 'logistics', signatureOnly: true, eras: ['classical'], desc: '极速行军与临阵筑垒并举，阿莱西亚内外双墙克敌制胜。' },
+  '斜线阵型':     { rarity: 'SSR', stat: 'strategy', eras: ['ancient', 'classical', 'earlymodern'], desc: '局部集中优势兵力斜击敌军一翼，以少胜多的战术典范。' },
+  '闪电装甲':     { rarity: 'SSR', stat: 'command',  eras: MODERN_ONLY_ERAS, branches: ['combined', 'cavalry', 'artillery'], desc: '装甲集群高速穿插敌后，彻底改写现代陆战节奏。' },
+  '沙漠之狐':     { rarity: 'SSR', stat: 'strategy', signatureOnly: true, eras: MODERN_ONLY_ERAS, branches: ['combined', 'cavalry'], desc: '善用机动迂回与心理战，在恶劣补给条件下屡创奇迹。' },
+  '反斜防御':     { rarity: 'SSR', stat: 'command',  eras: GUNPOWDER_ERAS, desc: '依托地形构筑反斜面防线，冷静消耗敌军锋芒后反击。' },
+  '特拉法加奇袭': { rarity: 'SSR', stat: 'prestige', signatureOnly: true, eras: GUNPOWDER_ERAS, branches: ['navy'], desc: '打破传统战列线，双纵队拦腰截断敌舰队。' },
+  '鹤翼龟船':     { rarity: 'SSR', stat: 'command',  signatureOnly: true, eras: ['earlymodern'], branches: ['navy'], desc: '铁甲龟船配合水流地形，以少胜多守护海疆。' },
+  '神机妙算':     { rarity: 'SSR', stat: 'strategy', desc: '运筹帷幄之中，决胜千里之外，深谙战场博弈之道。' },
+  '大兵团歼灭':   { rarity: 'SSR', stat: 'command',  desc: '于复杂战局中精准捕捉战机，连续穿插分割围歼强敌。' },
+  '跳岛作战':     { rarity: 'SSR', stat: 'logistics', eras: MODERN_ONLY_ERAS, desc: '避实击虚跨越重兵要塞，直取关键海空枢纽。' },
+  '鸳鸯阵':       { rarity: 'SSR', stat: 'command',  signatureOnly: true, eras: ['earlymodern'], branches: ['infantry', 'combined'], desc: '长短兵器协同配合，因地制宜克制顽敌锋芒。' },
+  '西征万里':     { rarity: 'SSR', stat: 'logistics', eras: PRE_MODERN_ERAS, branches: ['cavalry', 'combined'], desc: '横跨欧亚大陆的战略远征，寒冬冰河亦不能阻其锋芒。' },
+  '阿尤布骑士道': { rarity: 'SSR', stat: 'prestige', signatureOnly: true, eras: ['medieval'], desc: '宽仁大度与严密战略并重，凝聚多方联军收复重镇。' },
+  '战略纵深':     { rarity: 'SSR', stat: 'command',  desc: '善于构建多梯次战略纵深与预备队体系，牢牢掌控战局主动。' },
+  '战机捕捉':     { rarity: 'SSR', stat: 'strategy', desc: '在瞬息万变的交锋中直觉般捕捉唯一胜机，一举扭转乾坤。' },
+  '运动歼敌':     { rarity: 'SSR', stat: 'command',  desc: '大开大合、调动敌军于运动之中各个击破的统帅艺术。' },
+  '绝世统御':     { rarity: 'SSR', stat: 'prestige', desc: '威望与感召力冠绝三军，绝境中仍能令全军爆发出惊人战力。' },
 
-  // SR Talents
-  '奇袭专家': { rarity: 'SR', stat: 'strategy',  desc: '善寻敌军疏漏，夜袭或绕后打乱敌军部署。' },
-  '铁壁防御': { rarity: 'SR', stat: 'command',   desc: '固守要塞与关隘，任凭强敌猛攻亦岿然不动。' },
-  '长途奔袭': { rarity: 'SR', stat: 'logistics', desc: '轻装急行军，出其不意出现在敌人最意想不到的方向。' },
-  '火攻大师': { rarity: 'SR', stat: 'strategy',  desc: '顺应风向天时，以烈焰焚毁敌军粮草与水寨。' },
-  '炮火覆盖': { rarity: 'SR', stat: 'logistics', desc: '集中重炮群实施毁灭性轰击，瓦解敌军士气。' },
-  '水战统帅': { rarity: 'SR', stat: 'command',   desc: '精通洋流风向与舰队编成，掌控海上制海权。' },
-  '骑兵冲锋': { rarity: 'SR', stat: 'valor',     desc: '把握决战瞬间率领重骑席卷侧翼，一锤定音。' },
-  '坚壁清野': { rarity: 'SR', stat: 'logistics', desc: '断敌粮道、迟滞敌军，以空间换取战略反攻时机。' },
-  '治军严明': { rarity: 'SR', stat: 'command',   desc: '赏罚分明、号令如山，将乌合之众锻造为百战劲旅。' },
-  '先登死士': { rarity: 'SR', stat: 'valor',     desc: '每战必身先士卒，极大地鼓舞全军士气。' },
-  '游击袭扰': { rarity: 'SR', stat: 'strategy',  desc: '化整为零、敌进我退，将强敌拖入消耗泥潭。' },
-  '合纵联军': { rarity: 'SR', stat: 'prestige',  desc: '协调多国多兵种联合作战，化解派系分歧。' },
-  '筑城大师': { rarity: 'SR', stat: 'logistics', desc: '精于野战工事与棱堡防御，以工事倍增防线战力。' },
-  '隐忍待机': { rarity: 'SR', stat: 'strategy',  desc: '深谙后发制人之道，耐心等待敌军露出致命破绽。' },
+  // === SR Talents ===
+  '奇袭专家':     { rarity: 'SR', stat: 'strategy',  desc: '善寻敌军疏漏，夜袭或绕后打乱敌军部署。' },
+  '铁壁防御':     { rarity: 'SR', stat: 'command',   desc: '固守要塞与关隘，任凭强敌猛攻亦岿然不动。' },
+  '长途奔袭':     { rarity: 'SR', stat: 'logistics', desc: '轻装急行军，出其不意出现在敌人最意想不到的方向。' },
+  '火攻大师':     { rarity: 'SR', stat: 'strategy',  eras: PRE_MODERN_ERAS, desc: '顺应风向天时，以烈焰焚毁敌军粮草与营寨战船。' },
+  '炮火覆盖':     { rarity: 'SR', stat: 'logistics', eras: GUNPOWDER_ERAS, desc: '集中重炮群实施毁灭性轰击，瓦解敌军士气。' },
+  '水战统帅':     { rarity: 'SR', stat: 'command',   branches: ['navy'], desc: '精通洋流风向与舰队编成，掌控海上制海权。' },
+  '骑兵冲锋':     { rarity: 'SR', stat: 'valor',     eras: COLD_CAVALRY_ERAS, branches: ['cavalry', 'combined'], desc: '把握决战瞬间率领重骑席卷侧翼，一锤定音。' },
+  '坚壁清野':     { rarity: 'SR', stat: 'logistics', desc: '断敌粮道、迟滞敌军，以空间换取战略反攻时机。' },
+  '治军严明':     { rarity: 'SR', stat: 'command',   desc: '赏罚分明、号令如山，将部队锻造为百战劲旅。' },
+  '先登死士':     { rarity: 'SR', stat: 'valor',     desc: '每战必身先士卒，极大地鼓舞全军士气。' },
+  '游击袭扰':     { rarity: 'SR', stat: 'strategy',  desc: '化整为零、敌进我退，将强敌拖入消耗泥潭。' },
+  '合纵联军':     { rarity: 'SR', stat: 'prestige',  desc: '协调多国多兵种联合作战，化解派系分歧。' },
+  '筑城大师':     { rarity: 'SR', stat: 'logistics', desc: '精于野战工事与防线构筑，以工事倍增战线战力。' },
+  '隐忍待机':     { rarity: 'SR', stat: 'strategy',  desc: '深谙后发制人之道，耐心等待敌军露出致命破绽。' },
+  '穿插迂回':     { rarity: 'SR', stat: 'strategy',  desc: '大胆派兵穿插敌军结合部，切断首尾使敌阵瞬间崩溃。' },
+  '火力协同':     { rarity: 'SR', stat: 'logistics', eras: GUNPOWDER_ERAS, desc: '步炮空多维火力紧密咬合，压制敌军无法抬头。' },
+  '机械化突击':   { rarity: 'SR', stat: 'command',   eras: MODERN_ONLY_ERAS, branches: ['combined', 'cavalry', 'infantry', 'artillery'], desc: '指挥装甲与摩托化纵队快速突破，抢占敌后交通枢纽。' },
+  '无线电统筹':   { rarity: 'SR', stat: 'logistics', eras: MODERN_ONLY_ERAS, desc: '善用现代化电台通信网实时调度多路战区部队。' },
+  '制空协同':     { rarity: 'SR', stat: 'strategy',  eras: MODERN_ONLY_ERAS, desc: '夺取战场制空掩护，令地面或海上主力畅行无阻。' },
+  '舰队编成':     { rarity: 'SR', stat: 'command',   branches: ['navy'], desc: '合理搭配主力舰与护航编队，发挥海战最大火力。' },
+  '两栖登陆':     { rarity: 'SR', stat: 'command',   branches: ['navy', 'combined'], desc: '周密组织渡海抢滩与登陆后巩固滩头阵地。' },
+  '海疆制海':     { rarity: 'SR', stat: 'prestige',  branches: ['navy'], desc: '驰骋万里海疆护航破交，确立海上绝对威慑。' },
+  '决战魄力':     { rarity: 'SR', stat: 'fortune',   desc: '在胜负五五开的关键时刻敢于孤注一掷，压倒对手气势。' },
+  '预备队调度':   { rarity: 'SR', stat: 'command',   desc: '总能把最精锐的预备队精确投入最关键的时间点。' },
 
-  // R Talents (dynamically scale up based on the general's governing stat & card tier)
-  '步骑协同': { rarity: 'R', stat: 'command',    desc: '熟练调度步兵方阵与骑兵掩护。' },
-  '夜战好手': { rarity: 'R', stat: 'strategy',   desc: '熟悉夜间侦察与劫营突袭。' },
-  '粮道统筹': { rarity: 'R', stat: 'logistics',  desc: '保障大军远征期间补给线不断。' },
-  '山地作战': { rarity: 'R', stat: 'command',    desc: '善用险峻地形设伏与迂回。' },
-  '箭阵齐射': { rarity: 'R', stat: 'valor',      desc: '组织远程弓弩火枪轮番齐射压制敌军。' },
-  '临危不乱': { rarity: 'R', stat: 'fortune',    desc: '败局之中仍能稳住中军，有序撤退或反戈一击。' },
-  '斥候耳目': { rarity: 'R', stat: 'strategy',   desc: '重视战场情报收集与反侦察。' },
-  '阵前斗将': { rarity: 'R', stat: 'valor',      desc: '气势如虹，阵前单骑挫敌锐气，万军之中斩将夺旗。' },
-  '纪律铁军': { rarity: 'R', stat: 'command',    desc: '军纪严整，行军驻扎井然有序。' },
-  '渡河强攻': { rarity: 'R', stat: 'command',    desc: '擅长舟桥架设与抢滩登陆作战。' },
-  '大军统筹': { rarity: 'R', stat: 'command',    desc: '指挥若定，能将多路纵队与诸兵种捏合为一体。' },
-  '兵种协同': { rarity: 'R', stat: 'command',    desc: '精通前锋、中军与预备队的梯次配合。' },
-  '料敌先机': { rarity: 'R', stat: 'strategy',   desc: '洞悉敌军动向，未战先算胜负之势。' },
-  '声东击西': { rarity: 'R', stat: 'strategy',   desc: '虚实并用，以佯攻牵制主力、暗度决胜之机。' },
-  '围点打援': { rarity: 'R', stat: 'strategy',   desc: '围攻要地诱敌驰援，于运动中伏击歼敌。' },
-  '千里转饷': { rarity: 'R', stat: 'logistics',  desc: '跨越漫长补给线维系大军粮草弹药不断。' },
-  '屯田足食': { rarity: 'R', stat: 'logistics',  desc: '战守结合、以战养战，稳固持久作战根基。' },
-  '军工革新': { rarity: 'R', stat: 'logistics',  desc: '注重兵器改良与装备迭代，以器械优势克敌。' },
-  '威震敌胆': { rarity: 'R', stat: 'prestige',   desc: '旌旗所指敌军胆寒，仅凭威名便可动摇敌阵。' },
-  '军魂凝心': { rarity: 'R', stat: 'prestige',   desc: '深得士卒爱戴，逆境之中全军依然死战不退。' },
-  '号令诸侯': { rarity: 'R', stat: 'prestige',   desc: '声望卓著，足以统合各方势力共赴国难。' },
-  '天时借势': { rarity: 'R', stat: 'fortune',    desc: '屡于风向、天候与战机转瞬之间化险为夷。' },
-  '绝境翻盘': { rarity: 'R', stat: 'fortune',    desc: '身陷重围而不乱，常于死地寻得一线生机。' },
-  '逢凶化吉': { rarity: 'R', stat: 'fortune',    desc: '历经百战险象环生，却总能化危为安。' },
-  '万夫莫敌': { rarity: 'R', stat: 'valor',      desc: '冲锋陷阵势如破竹，亲兵所至无人敢挡。' },
-  '破阵尖刀': { rarity: 'R', stat: 'valor',      desc: '专攻敌阵最坚硬处，以铁血锐气撕开缺口。' },
-  '百步穿杨': { rarity: 'R', stat: 'valor',      desc: '精于远射与精准打击，关键时刻一击定音。' },
+  // === R Foundational Talents (universal + era/branch-authentic, naturally shown in breakdown!) ===
+  '步骑协同':     { rarity: 'R', stat: 'command',    eras: PRE_MODERN_ERAS, desc: '熟练调度步兵方阵与骑兵掩护。' },
+  '夜战好手':     { rarity: 'R', stat: 'strategy',   desc: '熟悉夜间侦察与劫营突袭。' },
+  '粮道统筹':     { rarity: 'R', stat: 'logistics',  desc: '保障大军远征期间补给线不断。' },
+  '山地作战':     { rarity: 'R', stat: 'command',    desc: '善用险峻地形设伏与迂回。' },
+  '箭阵齐射':     { rarity: 'R', stat: 'valor',      eras: PRE_MODERN_ERAS, desc: '组织远程弓弩或火绳齐射压制敌军。' },
+  '临危不乱':     { rarity: 'R', stat: 'fortune',    desc: '败局之中仍能稳住中军，有序撤退或反戈一击。' },
+  '斥候耳目':     { rarity: 'R', stat: 'strategy',   desc: '重视战场情报收集与反侦察。' },
+  '阵前斗将':     { rarity: 'R', stat: 'valor',      eras: PRE_MODERN_ERAS, desc: '气势如虹，阵前单骑挫敌锐气，万军之中斩将夺旗。' },
+  '纪律铁军':     { rarity: 'R', stat: 'command',    desc: '军纪严整，行军驻扎井然有序。' },
+  '渡河强攻':     { rarity: 'R', stat: 'command',    desc: '擅长舟桥架设与抢滩渡河作战。' },
+  '大军统筹':     { rarity: 'R', stat: 'command',    desc: '指挥若定，能将多路纵队与诸兵种捏合为一体。' },
+  '兵种协同':     { rarity: 'R', stat: 'command',    desc: '精通前锋、中军与预备队的梯次配合。' },
+  '料敌先机':     { rarity: 'R', stat: 'strategy',   desc: '洞悉敌军动向，未战先算胜负之势。' },
+  '声东击西':     { rarity: 'R', stat: 'strategy',   desc: '虚实并用，以佯攻牵制主力、暗度决胜之机。' },
+  '围点打援':     { rarity: 'R', stat: 'strategy',   desc: '围攻要地诱敌驰援，于运动中伏击歼敌。' },
+  '千里转饷':     { rarity: 'R', stat: 'logistics',  desc: '跨越漫长补给线维系大军粮草弹药不断。' },
+  '屯田足食':     { rarity: 'R', stat: 'logistics',  eras: PRE_MODERN_ERAS, desc: '战守结合、以战养战，稳固持久作战根基。' },
+  '军工革新':     { rarity: 'R', stat: 'logistics',  desc: '注重兵器改良与装备迭代，以器械优势克敌。' },
+  '威震敌胆':     { rarity: 'R', stat: 'prestige',   desc: '旌旗所指敌军胆寒，仅凭威名便可动摇敌阵。' },
+  '军魂凝心':     { rarity: 'R', stat: 'prestige',   desc: '深得士卒爱戴，逆境之中全军依然死战不退。' },
+  '号令诸侯':     { rarity: 'R', stat: 'prestige',   desc: '声望卓著，足以统合各方势力共赴国难。' },
+  '天时借势':     { rarity: 'R', stat: 'fortune',    desc: '屡于风向、天候与战机转瞬之间化险为夷。' },
+  '绝境翻盘':     { rarity: 'R', stat: 'fortune',    desc: '身陷重围而不乱，常于死地寻得一线生机。' },
+  '逢凶化吉':     { rarity: 'R', stat: 'fortune',    desc: '历经百战险象环生，却总能化危为安。' },
+  '万夫莫敌':     { rarity: 'R', stat: 'valor',      desc: '亲临火线冲锋陷阵，极强武胆震慑敌军。' },
+  '破阵尖刀':     { rarity: 'R', stat: 'valor',      desc: '专攻敌阵最坚硬处，以铁血锐气撕开缺口。' },
+  '百步穿杨':     { rarity: 'R', stat: 'valor',      eras: PRE_MODERN_ERAS, desc: '精于远射与精准打击，关键时刻一击定音。' },
+  '情报研判':     { rarity: 'R', stat: 'strategy',   desc: '善于从零散战报中拼凑敌军真正意图。' },
+  '地形利用':     { rarity: 'R', stat: 'strategy',   desc: '极善利用河川、高地与森林制约强敌展开。' },
+  '伏击大师':     { rarity: 'R', stat: 'strategy',   desc: '善于在敌军必经隘口设下天罗地网。' },
+  '侧翼包抄':     { rarity: 'R', stat: 'command',    desc: '牵制敌军正面并敏捷绕击其脆弱侧翼。' },
+  '稳扎稳打':     { rarity: 'R', stat: 'command',    desc: '步步为营推进战线，绝不给敌人偷袭之机。' },
+  '士气鼓舞':     { rarity: 'R', stat: 'prestige',   desc: '战前动员极具感染力，能令疲劳之师重燃斗志。' },
+  '铁血意志':     { rarity: 'R', stat: 'prestige',   desc: '关键时刻毫不退缩，以顽强意志带动全军死守。' },
+  '亲临前线':     { rarity: 'R', stat: 'valor',      desc: '常赴前沿阵地督战，与一线官兵同生死共进退。' },
+  '逆境坚守':     { rarity: 'R', stat: 'fortune',    desc: '哪怕四面受敌、补给匮乏也能撑到转机降临。' },
+  '临阵应变':     { rarity: 'R', stat: 'fortune',    desc: '当预案受挫时迅速切换战术方案，化险为夷。' },
+  '后勤保障':     { rarity: 'R', stat: 'logistics',  desc: '精打细算统筹弹药粮秣，保障长期战役持续力。' },
+  '急行军':       { rarity: 'R', stat: 'logistics',  desc: '行军组织高效，总能抢先一步抵达战略要点。' },
+  '军纪如铁':     { rarity: 'R', stat: 'command',    desc: '严禁扰民与怯战，大军行止整齐划一。' },
 };
 
 // Curated Historical Military Generals (108 iconic figures across all eras & regions)
@@ -139,11 +171,11 @@ const RAW_HISTORICAL = [
   [44, '粟裕', '战神 · 华野灵魂', 'modern', '现代', 'china', '中国', 'combined', '大将 · 指挥六十万大军', '淮海战役', '以运动战捕捉战机，七战七捷，大兵团穿插围歼！', 'UR', [174, 174, 154, 166, 152, 134], ['大兵团歼灭', '奇袭专家', '长途奔袭']],
   [45, '彭德怀', '彭大将军', 'modern', '现代', 'china', '中国', 'combined', '元帅 · 志愿军司令员', '抗美援朝战役', '谁敢横刀立马，唯我彭大将军！', 'SSR', [164, 152, 148, 172, 138, 156], ['先登死士', '铁壁防御', '山地作战']],
   [46, '林彪', '东北野战军司令', 'modern', '现代', 'china', '中国', 'combined', '元帅 · 统兵百万', '辽沈战役', '一点两面，三三制战术，百万大军横扫白山黑水。', 'SSR', [166, 164, 152, 158, 144, 126], ['大兵团歼灭', '治军严明', '斥候耳目']],
-  [47, '刘伯承', '当代孙武 · 军神', 'modern', '现代', 'china', '中国', 'combined', '元帅 · 晋冀鲁豫野战军', '千里跃进大别山', '五行不定，输得干干净净。千里跃进直插敌人心脏！', 'SSR', [160, 166, 152, 162, 140, 136], ['长途奔袭', '山地作战', '步骑协同']],
+  [47, '刘伯承', '当代孙武 · 军神', 'modern', '现代', 'china', '中国', 'combined', '元帅 · 晋冀鲁豫野战军', '千里跃进大别山', '五行不定，输得干干净净。千里跃进直插敌人心脏！', 'SSR', [160, 166, 152, 162, 140, 136], ['长途奔袭', '山地作战', '兵种协同']],
   [48, '朱德', '红军之父 · 总司令', 'modern', '现代', 'china', '中国', 'combined', '元帅 · 人民军队总司令', '井冈山反围剿', '敌进我退，敌驻我扰，敌疲我打，敌退我追！', 'SSR', [162, 154, 158, 176, 156, 136], ['游击袭扰', '合纵联军', '治军严明']],
   [49, '徐向前', '布衣元帅', 'modern', '现代', 'china', '中国', 'infantry', '元帅 · 善打硬仗大仗', '临汾太原战役', '以少胜多，以弱胜强，善用坑道与近战歼敌。', 'SR', [150, 146, 140, 146, 136, 138], ['铁壁防御', '山地作战']],
   [50, '张自忠', '抗日名将', 'modern', '现代', 'china', '中国', 'infantry', '集团军总司令 · 忠勇殉国', '临沂枣宜会战', '为国家民族死之决心，海不清，石不烂，决不半点改变！', 'SR', [138, 126, 124, 162, 102, 158], ['先登死士', '铁壁防御']],
-  [51, '孙立人', '东方隆美尔', 'modern', '现代', 'china', '中国', 'combined', '新一军军长 · 仁安羌大捷', '缅甸反攻战', '以一团兵力解七千盟军之围，扬威异域！', 'SR', [144, 140, 144, 146, 132, 136], ['治军严明', '步骑协同']],
+  [51, '孙立人', '东方隆美尔', 'modern', '现代', 'china', '中国', 'combined', '新一军军长 · 仁安羌大捷', '缅甸反攻战', '以一团兵力解七千盟军之围，扬威异域！', 'SR', [144, 140, 144, 146, 132, 136], ['治军严明', '兵种协同']],
 
   // === 东亚（日/朝/越）===
   [52, '织田信长', '第六天魔王', 'earlymodern', '日本战国', 'eastasia', '织田家', 'combined', '天下布武 · 铁炮三段击', '长筱之战', '桶狭间暴雨奇袭破今川大军，长筱设栅以铁炮三段击摧毁武田赤备！', 'SSR', [156, 158, 152, 168, 146, 136], ['箭阵齐射', '奇袭专家', '火攻大师']],
@@ -203,8 +235,8 @@ const RAW_HISTORICAL = [
 
   // === 现代名将（一战 / 二战 / 现代）===
   [98, '格奥尔基·朱可夫', '胜利元帅', 'modern', '二战', 'europe', '苏联', 'combined', '苏联元帅 · 统兵数百万', '莫斯科与柏林战役', '哪里最危急，就把朱可夫派到哪里去！', 'UR', [176, 164, 164, 178, 154, 144], ['大纵深突破', '铁壁防御', '炮火覆盖']],
-  [99, '罗科索夫斯基', '巴格拉季昂之剑', 'modern', '二战', 'europe', '苏联', 'combined', '苏联元帅 · 双重突破', '巴格拉季昂行动', '在沼泽地带实施双重主攻，彻底粉碎中央集团军群！', 'SSR', [164, 162, 156, 158, 150, 138], ['大兵团歼灭', '奇袭专家', '步骑协同']],
-  [100, '埃里希·曼施坦因', '战略大师', 'modern', '二战', 'europe', '德国', 'combined', '陆军元帅 · 镰刀计划', '哈尔科夫反击战', '闪击阿登森林，反手一击在绝境中打出教科书级机动反攻。', 'SSR', [164, 170, 148, 154, 132, 128], ['闪电装甲', '奇袭专家', '步骑协同']],
+  [99, '罗科索夫斯基', '巴格拉季昂之剑', 'modern', '二战', 'europe', '苏联', 'combined', '苏联元帅 · 双重突破', '巴格拉季昂行动', '在沼泽地带实施双重主攻，彻底粉碎中央集团军群！', 'SSR', [164, 162, 156, 158, 150, 138], ['大兵团歼灭', '奇袭专家', '大纵深突破']],
+  [100, '埃里希·曼施坦因', '战略大师', 'modern', '二战', 'europe', '德国', 'combined', '陆军元帅 · 镰刀计划', '哈尔科夫反击战', '闪击阿登森林，反手一击在绝境中打出教科书级机动反攻。', 'SSR', [164, 170, 148, 154, 132, 128], ['闪电装甲', '奇袭专家', '兵种协同']],
   [101, '海因茨·古德里安', '闪击战之父', 'modern', '二战', 'europe', '德国', 'cavalry', '装甲兵上将 · 疾风古德里安', '法兰西闪电战', '不要分散使用坦克，要像拳头一样集中砸下去！', 'SSR', [158, 160, 148, 156, 142, 142], ['闪电装甲', '长途奔袭', '先登死士']],
   [102, '埃尔温·隆美尔', '沙漠之狐', 'modern', '二战', 'europe', '德国', 'cavalry', '陆军元帅 · 非洲军团', '托布鲁克战役', '在没有公路的沙漠中，速度与出其不意就是一切！', 'SSR', [156, 158, 132, 168, 134, 150], ['沙漠之狐', '闪电装甲', '奇袭专家']],
   [103, '艾森豪威尔', '盟军最高统帅', 'modern', '二战', 'americas', '美国', 'combined', '五星上将 · 霸王行动', '诺曼底登陆', '统筹盟军数百万海陆空力量实施霸王行动，横渡英吉利海峡开辟第二战场！', 'SSR', [164, 154, 174, 172, 160, 122], ['合纵联军', '粮道统筹', '渡河强攻']],
@@ -224,7 +256,7 @@ const RAW_HISTORICAL = [
   [115, '尉迟恭', '鄂国公 · 夺槊将军', 'medieval', '唐朝', 'china', '大唐', 'cavalry', '右武侯大将军 · 善避稍夺槊', '玄武门与虎牢关', '三夺敌槊，救驾于危难之际！', 'SR', [132, 118, 120, 152, 142, 162], ['骑兵冲锋', '阵前斗将']],
   [116, '王玄策', '一人灭一国', 'medieval', '唐朝', 'china', '大唐', 'cavalry', '大唐使节 · 借兵破天竺', '茶镈和罗城之战', '虽为使节，亦能借吐蕃泥婆罗骑兵一举破城！', 'SR', [140, 150, 130, 148, 156, 126], ['合纵联军', '奇袭专家', '长途奔袭']],
   [117, '宗泽', '宗留守 · 抗金老帅', 'medieval', '两宋之际', 'china', '南宋', 'infantry', '东京留守 · 十三战皆捷', '开封保卫战', '出师未捷身先死，三呼「渡河！渡河！渡河！」', 'SR', [144, 138, 142, 154, 108, 130], ['铁壁防御', '筑城大师', '治军严明']],
-  [118, '虞允文', '采石书生 · 儒将', 'medieval', '南宋', 'china', '南宋', 'navy', '中书舍人 · 书生退百万金兵', '采石矶之战', '以霹雳炮与海鳅战船大破金主完颜亮！', 'SR', [142, 152, 136, 150, 152, 114], ['临危不乱', '水战统帅', '炮火覆盖']],
+  [118, '虞允文', '采石书生 · 儒将', 'medieval', '南宋', 'china', '南宋', 'navy', '中书舍人 · 书生退百万金兵', '采石矶之战', '以霹雳炮与海鳅战船大破金主完颜亮！', 'SR', [142, 152, 136, 150, 152, 114], ['临危不乱', '水战统帅', '火攻大师']],
   [119, '俞大猷', '俞龙戚虎', 'earlymodern', '明朝', 'china', '大明', 'navy', '抗倭大将 · 水战宗师', '平海卫与南澳海战', '以巨舰大炮清扫海疆，与戚继光并称俞龙戚虎！', 'SR', [146, 144, 140, 146, 128, 144], ['水战统帅', '炮火覆盖']],
   [120, '李定国', '两蹶名王', 'earlymodern', '明末清初', 'china', '南明', 'combined', '晋王 · 桂林衡州大捷', '衡州与桂林之战', '两蹶名王，天下震动！孤忠撑起南明最后脊梁！', 'SR', [148, 144, 134, 154, 108, 148], ['奇袭专家', '步骑协同', '山地作战']],
   [121, '冯子材', '镇南关老将', 'earlymodern', '晚清', 'china', '大清', 'infantry', '帮办广西军务 · 镇南关大捷', '镇南关之战', '手持长矛跃出长墙，率军大破法军！', 'SR', [140, 134, 132, 152, 138, 150], ['先登死士', '筑城大师', '铁壁防御']],
@@ -424,28 +456,77 @@ function seededRng(seed) {
   };
 }
 
+// Historical compatibility helper shared between data-generals.js and ui-card.js
+export function isTalentHistoricalMatch(talentName, era, branch) {
+  const t = TALENT_CATALOG[talentName];
+  if (!t) return false;
+  const normEra = era === 'ancient' ? 'ancient' : era;
+  if (t.eras) {
+    // Allow 'ancient' and 'classical' interchangeably when 'classical' is listed alongside 'ancient',
+    // while strictly keeping pre-modern vs modern separate.
+    const eraOk = t.eras.includes(normEra) || (normEra === 'ancient' && t.eras.includes('classical'));
+    if (!eraOk) return false;
+  }
+  if (t.branches && !t.branches.includes(branch)) return false;
+  return true;
+}
+
+// Strict era + branch-locked fallback titles (NEVER assign naval titles to land generals!)
+function getTruthfulFallbackRank(rarity, era, branch) {
+  const isModern = era === 'modern';
+  if (branch === 'navy') {
+    const nav = isModern
+      ? { R: '海军军官', SR: '舰队指挥官', SSR: '海军将领', UR: '海军统帅' }
+      : { R: '水师校尉', SR: '水师将领', SSR: '水师大都督', UR: '水师统帅' };
+    return nav[rarity] || nav.R;
+  }
+  if (branch === 'cavalry') {
+    const cav = isModern
+      ? { R: '装甲/骑兵军官', SR: '装甲旅/师指挥官', SSR: '装甲兵将领', UR: '装甲集群统帅' }
+      : { R: '骑兵偏将', SR: '骠骑将领', SSR: '铁骑统帅', UR: '天下铁骑统帅' };
+    return cav[rarity] || cav.R;
+  }
+  if (branch === 'artillery') {
+    const art = isModern
+      ? { R: '炮兵指挥官', SR: '炮兵将领', SSR: '炮兵高级将领', UR: '炮兵统帅' }
+      : { R: '火器军官', SR: '火器将领', SSR: '火器统帅', UR: '神机营统帅' };
+    return art[rarity] || art.R;
+  }
+  const land = isModern
+    ? { R: '陆军军官', SR: '师团/纵队将领', SSR: '集团军高级将领', UR: '战区最高统帅' }
+    : { R: '行军偏将', SR: '镇守大将', SSR: '征讨主帅', UR: '大元帅 · 统御诸军' };
+  return land[rarity] || land.R;
+}
+
 function synthesizeRosterEntry(tuple, rarity) {
-  // tuple: [id, qid, name, era, region, faction, branch, isCurated]
-  const [id, qid, name, era, region, faction, branch] = tuple;
+  // tuple: [id, qid, name, era, region, faction, branch, isCurated, realRank, realBattle]
+  const [id, qid, name, era, region, faction, branch, _isCur, realRank, realBattle] = tuple;
   const rng = seededRng(id * 2654435761 ^ rarity.charCodeAt(0) * 1597334677);
   const pool = PROCEDURAL_POOLS[region] || PROCEDURAL_POOLS.china;
   const period = pool.periods?.[era] || era;
-  const battle = pool.battles[Math.floor(rng() * pool.battles.length)];
   const isModern = era === 'modern';
-  const scalesTable = isModern ? MODERN_TROOP_SCALES : TROOP_SCALES_BY_RARITY;
-  const scales = scalesTable[rarity] || scalesTable.R;
-  const troopScale = scales[Math.floor(rng() * scales.length)];
-  const quoteList = isModern ? MODERN_QUOTES : PROCEDURAL_QUOTES;
-  const quote = `${battle}亲历名将：「${quoteList[Math.floor(rng() * quoteList.length)]}」`;
+  const cleanFaction = faction && faction !== '史实军团' ? faction : '';
+
+  // Strictly truthful rank & battle: prefer real Wikidata P410/P607, NEVER invent fake battles or mismatched navy titles!
+  const troopScale = (realRank && realRank.trim())
+    ? realRank.trim()
+    : getTruthfulFallbackRank(rarity, era, branch);
+  const battle = (realBattle && realBattle.trim())
+    ? realBattle.trim()
+    : `${cleanFaction || period} · ${period}战史`;
+
+  const quote = `史实档案：${cleanFaction || period}「${troopScale}」，${
+    realBattle && realBattle.trim() ? `亲历${realBattle.trim()}` : `${period}军事将领`
+  }。`;
 
   const branchTitle = {
-    navy:      isModern ? '海军名将' : '水师名将',
+    navy:      isModern ? '海军将领' : '水师名将',
     cavalry:   isModern ? '装甲锐将' : '骁骑名将',
-    artillery: isModern ? '炮火专精' : '火器名将',
+    artillery: isModern ? '炮兵将领' : '火器名将',
     combined:  '统帅名将',
     infantry:  '战阵宿将',
   }[branch] || '史实名将';
-  const subName = faction && faction !== '史实军团' ? `${faction} · ${branchTitle}` : branchTitle;
+  const subName = cleanFaction ? `${cleanFaction} · ${branchTitle}` : branchTitle;
 
   const ranges = {
     R:   [68, 126],
@@ -467,16 +548,17 @@ function synthesizeRosterEntry(tuple, rarity) {
     keys[Math.floor(rng() * keys.length)];
   baseStats[boostKey] = Math.min(194, Math.max(baseStats[boostKey], Math.round((lo + hi) * 0.56 + 18)));
 
-  const tPool = (TALENTS_BY_RARITY[rarity] || TALENTS_BY_RARITY.R).filter((t) => {
-    if (isModern && ANCIENT_ONLY_BASE_TALENTS.has(t)) return false;
-    if (!isModern && MODERN_ONLY_BASE_TALENTS.has(t)) return false;
-    if (t === '水战统帅' && branch !== 'navy') return false;
-    return true;
-  });
+  const tPool = (TALENTS_BY_RARITY[rarity] || TALENTS_BY_RARITY.R).filter((t) =>
+    isTalentHistoricalMatch(t, era, branch)
+  );
+  const fallbackPool = ['治军严明', '兵种协同', '临危不乱', '粮道统筹'].filter((t) =>
+    isTalentHistoricalMatch(t, era, branch)
+  );
+  const usePool = tPool.length > 0 ? tPool : fallbackPool;
   const count = rarity === 'UR' ? 3 : rarity === 'SSR' ? 3 : rarity === 'SR' ? 2 : 1;
   const talents = [];
-  for (let i = 0; i < count && tPool.length > 0; i++) {
-    const pick = tPool[Math.floor(rng() * tPool.length)];
+  for (let i = 0; i < count && usePool.length > 0; i++) {
+    const pick = usePool[Math.floor(rng() * usePool.length)];
     if (!talents.includes(pick)) talents.push(pick);
   }
 
@@ -504,10 +586,10 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=19'],
-    ['SSR', './data/roster-ssr.json?v=19'],
-    ['SR',  './data/roster-sr.json?v=19'],
-    ['R',   './data/roster-r.json?v=19'],
+    ['UR',  './data/roster-ur.json?v=22'],
+    ['SSR', './data/roster-ssr.json?v=22'],
+    ['SR',  './data/roster-sr.json?v=22'],
+    ['R',   './data/roster-r.json?v=22'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>

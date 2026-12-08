@@ -11,8 +11,8 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js';
-import { TALENT_CATALOG } from './data-generals.js?v=19';
-import { formatSerial } from './engine.js?v=19';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=22';
+import { formatSerial } from './engine.js?v=22';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {
@@ -107,62 +107,77 @@ function buildRadarHTML(card) {
   `;
 }
 
-// Dimension-indexed talent pools for multi-dimensional coverage (filtered by era & branch)
-const DIM_TALENT_POOLS = {
-  command:   ['大军统筹', '兵种协同', '治军严明', '纪律铁军', '步骑协同', '铁壁防御', '渡河强攻', '山地作战'],
-  strategy:  ['料敌先机', '声东击西', '围点打援', '奇袭专家', '隐忍待机', '斥候耳目', '夜战好手', '游击袭扰'],
-  logistics: ['千里转饷', '粮道统筹', '筑城大师', '坚壁清野', '军工革新', '长途奔袭', '屯田足食', '炮火覆盖'],
-  prestige:  ['威震敌胆', '军魂凝心', '号令诸侯', '合纵联军'],
-  fortune:   ['天时借势', '绝境翻盘', '临危不乱', '逢凶化吉'],
-  valor:     ['万夫莫敌', '破阵尖刀', '先登死士', '阵前斗将', '骑兵冲锋', '百步穿杨', '箭阵齐射'],
-};
-
-const ANCIENT_ONLY_TALENTS = new Set(['步骑协同', '屯田足食', '箭阵齐射', '百步穿杨', '骑兵冲锋']);
-const MODERN_ONLY_TALENTS = new Set(['炮火覆盖', '军工革新']);
-
-// Build full multi-dimensional talent list for any card (works for both new & previously saved cards!)
-// UR: 8–10 talents covering all 6 dimensions; SSR: 5–6; SR: 3–4; R: 2; N: 1
+// Build full multi-dimensional, historically-accurate talent list for any card!
+// Counts: UR = 20, SSR = 10..15 (<= 15), SR = 5..8, R = 2..4, N = 1..2
+// Every picked talent is strictly filtered by era & branch via isTalentHistoricalMatch().
 export function getCardTalents(card) {
   if (!card) return [];
-  const base = Array.isArray(card.talents) ? [...card.talents] : [];
-  const targetByRar = { N: 1, R: 2, SR: 3, SSR: 5, UR: 8 };
-  const extraByRar  = { N: 0, R: 0, SR: 1, SSR: 1, UR: 2 };
-  const seed = (card.historicalId || card.id || 1) * 2654435761;
-  const targetCount = (targetByRar[card.rarity] || 2) + (extraByRar[card.rarity] ? (seed >>> 3) % (extraByRar[card.rarity] + 1) : 0);
+  const era = card.era || 'classical';
+  const branch = card.branch || 'infantry';
+  const rawBase = Array.isArray(card.talents) ? card.talents : [];
+  const base = rawBase.filter((name, i) => rawBase.indexOf(name) === i && isTalentHistoricalMatch(name, era, branch));
 
-  if (base.length >= targetCount) return base;
+  const seed = Math.abs((card.historicalId || card.id || 1) * 2654435761) >>> 0;
+  let targetCount;
+  if (card.rarity === 'UR')       targetCount = 20;
+  else if (card.rarity === 'SSR') targetCount = 10 + ((seed >>> 3) % 6); // 10..15 (<= 15)
+  else if (card.rarity === 'SR')  targetCount = 5 + ((seed >>> 3) % 4);  // 5..8
+  else if (card.rarity === 'R')   targetCount = 2 + ((seed >>> 3) % 3);  // 2..4
+  else                            targetCount = 1 + ((seed >>> 3) % 2);  // 1..2
 
-  const isModern = card.era === 'modern';
-  const isAncient = card.era === 'ancient' || card.era === 'classical' || card.era === 'medieval';
-  const isNavy = card.branch === 'navy';
+  if (base.length >= targetCount) return base.slice(0, targetCount);
 
   const result = [...base];
   const seen = new Set(result);
 
-  // Order dimensions by this general's actual stats descending so their strengths get covered first
+  // Order dimensions by this general's actual stats descending so their strengths come first
   const statOrder = STATS
     .map((s) => ({ key: s.key, val: card.stats?.[s.key] ?? 60 }))
     .sort((a, b) => b.val - a.val);
 
-  const pickFromDim = (dimKey, offset = 0) => {
-    const pool = (DIM_TALENT_POOLS[dimKey] || []).filter((name) => {
-      if (seen.has(name)) return false;
-      if (isModern && ANCIENT_ONLY_TALENTS.has(name)) return false;
-      if (isAncient && MODERN_ONLY_TALENTS.has(name)) return false;
-      if (name === '水战统帅' && !isNavy) return false;
-      return true;
+  // Build dimension-indexed compatible candidates from TALENT_CATALOG (excluding commander-unique signatureOnly skills)
+  const dimPools = { command: [], strategy: [], logistics: [], prestige: [], fortune: [], valor: [] };
+  for (const [name, meta] of Object.entries(TALENT_CATALOG)) {
+    if (meta.signatureOnly) continue;
+    if (!isTalentHistoricalMatch(name, era, branch)) continue;
+    if (dimPools[meta.stat]) dimPools[meta.stat].push(name);
+  }
+  // Sort each dim pool deterministically with higher-tier signature talents earlier, R foundational talents later
+  for (const dimKey of Object.keys(dimPools)) {
+    dimPools[dimKey].sort((a, b) => {
+      const ra = RARITY_INDEX[TALENT_CATALOG[a]?.rarity || 'R'] || 1;
+      const rb = RARITY_INDEX[TALENT_CATALOG[b]?.rarity || 'R'] || 1;
+      if (rb !== ra) return rb - ra;
+      // Deterministic shuffle within same base rarity per general
+      const ha = ((seed ^ (a.charCodeAt(0) * 131 + a.length * 17)) >>> 0) % 997;
+      const hb = ((seed ^ (b.charCodeAt(0) * 131 + b.length * 17)) >>> 0) % 997;
+      return ha - hb;
     });
-    if (!pool.length) return null;
-    const idx = ((seed >>> 5) + offset * 7 + dimKey.charCodeAt(0)) % pool.length;
-    return pool[idx];
+  }
+
+  // Also ensure foundational R-tier talents are reserved for bottom slots on UR/SSR
+  const bottomRReserve = card.rarity === 'UR' ? 5 : card.rarity === 'SSR' ? 3 : 0;
+  const nonRTarget = Math.max(result.length, targetCount - bottomRReserve);
+
+  const pickNextFromDim = (dimKey, preferR = false) => {
+    const candidates = (dimPools[dimKey] || []).filter((n) => !seen.has(n));
+    if (!candidates.length) return null;
+    if (preferR) {
+      const rOnly = candidates.filter((n) => (TALENT_CATALOG[n]?.rarity || 'R') === 'R');
+      if (rOnly.length) return rOnly[((seed >>> 7) + dimKey.charCodeAt(0)) % rOnly.length];
+    } else {
+      const nonR = candidates.filter((n) => (TALENT_CATALOG[n]?.rarity || 'R') !== 'R');
+      if (nonR.length) return nonR[0];
+    }
+    return candidates[0];
   };
 
-  // Pass 1: ensure coverage across distinct dimensions (UR covers all 6; SSR covers top 4-5; SR covers top 3)
+  // Pass 1: ensure all 6 dimensions are represented (for upper/mid slots)
   const coveredDims = new Set(result.map((t) => TALENT_CATALOG[t]?.stat).filter(Boolean));
-  for (let i = 0; i < statOrder.length && result.length < targetCount; i++) {
+  for (let i = 0; i < statOrder.length && result.length < nonRTarget; i++) {
     const { key } = statOrder[i];
     if (coveredDims.has(key)) continue;
-    const picked = pickFromDim(key, i);
+    const picked = pickNextFromDim(key, false);
     if (picked) {
       result.push(picked);
       seen.add(picked);
@@ -170,12 +185,12 @@ export function getCardTalents(card) {
     }
   }
 
-  // Pass 2: fill remaining slots on the general's highest dimensions (so UR/SSR show deep mastery)
-  let round = 1;
-  while (result.length < targetCount && round <= 4) {
+  // Pass 2: fill up to nonRTarget round-robin across dimensions (strongest dims first)
+  let guard = 0;
+  while (result.length < nonRTarget && guard < 30) {
     let added = false;
-    for (let i = 0; i < statOrder.length && result.length < targetCount; i++) {
-      const picked = pickFromDim(statOrder[i].key, round * 13 + i);
+    for (let i = 0; i < statOrder.length && result.length < nonRTarget; i++) {
+      const picked = pickNextFromDim(statOrder[i].key, false);
       if (picked) {
         result.push(picked);
         seen.add(picked);
@@ -183,55 +198,97 @@ export function getCardTalents(card) {
       }
     }
     if (!added) break;
-    round++;
+    guard++;
+  }
+
+  // Pass 3: fill remaining slots (and bottom foundational R slots!) round-robin across dimensions
+  guard = 0;
+  while (result.length < targetCount && guard < 40) {
+    let added = false;
+    for (let i = 0; i < statOrder.length && result.length < targetCount; i++) {
+      const picked = pickNextFromDim(statOrder[i].key, result.length >= nonRTarget);
+      if (picked) {
+        result.push(picked);
+        seen.add(picked);
+        added = true;
+      }
+    }
+    if (!added) break;
+    guard++;
   }
 
   return result;
 }
 
 // Compute effective rarity & exact 1,000,000 rank for a talent on a specific general!
-// Strictly calibrated by BOTH the general's governing stat AND the card's rarity tier:
-//   - UR cards: can reach UR (stat >= 160 or UR signature talent)
-//   - SSR cards: capped at SSR, except extreme 170+ specialty stats (e.g. 吕布 武勇 182 -> UR ~#7)
-//   - SR cards: strictly capped at SSR (ZERO UR talents!), SSR requires stat >= 150
-//   - R cards: strictly capped at SR; N cards: strictly capped at R
-export function getCardTalentInfo(talentName, card) {
+// Forms a natural rarity pyramid INCLUDING foundational R-tier talents on UR (20) & SSR (10..15):
+//   - UR cards: ~3-4 UR, ~5-6 SSR, ~5-6 SR, ~5-6 R (never anachronistic!)
+//   - SSR cards: 0-2 UR (170+ peak only), ~4-5 SSR, ~3-4 SR, ~3-4 R
+//   - SR cards: strictly 0 UR talents (max SSR if stat >= 150)
+//   - R/N cards: max SR / R respectively
+export function getCardTalentInfo(talentName, card, knownList = null) {
   const base = TALENT_CATALOG[talentName] || { rarity: 'R', stat: 'command', desc: '沙场历练习得的将星特技。' };
   const statKey = base.stat || 'command';
-  const statVal = card?.stats?.[statKey] ?? card?.score ?? 80;
+  const rawStat = card?.stats?.[statKey] ?? card?.score ?? 80;
   const cardRar = card?.rarity || 'R';
 
-  // Determine talent rarity from governing stat
-  let statIdx = 1; // R
-  if (statVal >= 160) statIdx = 4;      // UR
-  else if (statVal >= 140) statIdx = 3; // SSR
-  else if (statVal >= 120) statIdx = 2; // SR
+  const list = knownList || (card ? getCardTalents(card) : []);
+  const total = list.length || 1;
+  const idx = list.indexOf(talentName);
+  const posRatio = idx >= 0 && total > 1 ? idx / (total - 1) : 0;
 
-  // Base catalog rarity (signature talents carry inherent prestige on high-tier cards)
-  const baseIdx = RARITY_INDEX[base.rarity] || 1;
+  // Signature base talents (original card.talents) get no slot decay unless past the foundational cutoff
+  const origCount = Array.isArray(card?.talents) ? card.talents.length : 1;
+  let decay = 0;
+  let forceMaxR = false;
+  if (idx >= origCount) {
+    if (posRatio >= 0.72 && (cardRar === 'UR' || cardRar === 'SSR' || cardRar === 'SR')) {
+      decay = 48;
+      forceMaxR = true; // Guarantee foundational R-tier inclusion!
+    } else if (posRatio >= 0.48) {
+      decay = 26;
+    } else if (posRatio >= 0.24) {
+      decay = 13;
+    }
+  }
+
+  const adjustedStat = Math.max(70, rawStat - decay);
+
+  // Determine rarity from adjusted governing stat
+  let statIdx = 1; // R
+  if (adjustedStat >= 160) statIdx = 4;      // UR
+  else if (adjustedStat >= 140) statIdx = 3; // SSR
+  else if (adjustedStat >= 120) statIdx = 2; // SR
+
+  // Signature slots preserve base catalog rarity floor
+  const baseIdx = idx >= 0 && idx < origCount ? (RARITY_INDEX[base.rarity] || 1) : 1;
   let effectiveIdx = Math.max(baseIdx, statIdx);
 
-  // Enforce strict card-tier calibration so SR never gets UR talents!
-  if (cardRar === 'N') {
-    effectiveIdx = 1; // R max
+  if (forceMaxR) {
+    effectiveIdx = 1; // Foundational R-tier skill
+  } else if (cardRar === 'N') {
+    effectiveIdx = 1;
   } else if (cardRar === 'R') {
-    effectiveIdx = Math.min(effectiveIdx, statVal >= 130 ? 2 : 1); // SR max
+    effectiveIdx = Math.min(effectiveIdx, rawStat >= 130 && idx === 0 ? 2 : 1);
   } else if (cardRar === 'SR') {
-    // SR cards NEVER get UR talents; SSR only when governing stat is truly standout (>= 150)
     if (effectiveIdx >= 3) {
-      effectiveIdx = statVal >= 150 ? 3 : 2;
+      effectiveIdx = (adjustedStat >= 150 && idx < Math.max(2, origCount)) ? 3 : 2;
     }
   } else if (cardRar === 'SSR') {
-    // SSR cards reach UR only on iconic 170+ peak stats (like 吕布 武勇 182, 关羽 威望 178/武勇 170)
-    if (effectiveIdx >= 4 && statVal < 170) {
+    // Only iconic 170+ peak stats on top signature slots reach UR
+    if (effectiveIdx >= 4 && (adjustedStat < 170 || idx >= Math.max(2, origCount))) {
+      effectiveIdx = 3;
+    }
+  } else if (cardRar === 'UR') {
+    // Keep UR tier special: top ~20% (up to 4 talents) reach UR when stat qualifies
+    if (effectiveIdx >= 4 && posRatio >= 0.24 && idx >= origCount) {
       effectiveIdx = 3;
     }
   }
-  // UR cards keep full access to UR (effectiveIdx up to 4)
 
   const effectiveRarity = ['N', 'R', 'SR', 'SSR', 'UR'][effectiveIdx] || 'R';
 
-  // Clamp effectiveStat into the rarity's band so a capped SR talent never outranks UR legends
+  // Clamp effectiveStat into the rarity's band so rank strictly aligns with rarity tier
   const boundsByRar = {
     R:   [100, 119],
     SR:  [120, 139],
@@ -239,10 +296,10 @@ export function getCardTalentInfo(talentName, card) {
     UR:  [160, 198],
   };
   const [lo, hi] = boundsByRar[effectiveRarity] || [100, 119];
-  const effectiveStat = Math.max(lo, Math.min(hi, statVal));
+  const effectiveStat = Math.max(lo, Math.min(hi, adjustedStat));
   const { rank: baseRank } = computeRankOutOfMillion(effectiveStat);
 
-  // Tiny deterministic +/-6% tie-breaker per talent name so two talents on the same stat don't tie identically
+  // Tiny deterministic +/-6% tie-breaker per talent name
   let hash = (card?.historicalId || card?.id || 1) * 2654435761;
   for (let i = 0; i < talentName.length; i++) {
     hash = ((hash << 5) - hash + talentName.charCodeAt(i)) >>> 0;
@@ -260,7 +317,7 @@ export function getCardTalentInfo(talentName, card) {
     name: talentName,
     rarity: effectiveRarity,
     statKey,
-    statVal,
+    statVal: rawStat,
     rank,
     topLabel: topLabels[effectiveRarity] || topLabels.R,
     desc: base.desc,
@@ -268,12 +325,15 @@ export function getCardTalentInfo(talentName, card) {
 }
 
 // Sort talents strictly by effective rarity descending (UR -> SSR -> SR -> R), then by rank ascending!
-// Automatically uses multi-dimensional expanded talents when `card` is provided.
 export function getSortedTalents(talents = [], card = null) {
   const list = card ? getCardTalents(card) : [...talents];
+  const infoMap = new Map();
+  for (const t of list) {
+    infoMap.set(t, getCardTalentInfo(t, card, list));
+  }
   return list.sort((a, b) => {
-    const ia = getCardTalentInfo(a, card);
-    const ib = getCardTalentInfo(b, card);
+    const ia = infoMap.get(a);
+    const ib = infoMap.get(b);
     const rd = (RARITY_INDEX[ib.rarity] || 1) - (RARITY_INDEX[ia.rarity] || 1);
     return rd !== 0 ? rd : ia.rank - ib.rank;
   });

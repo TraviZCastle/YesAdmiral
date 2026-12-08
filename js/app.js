@@ -13,7 +13,7 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js?v=18';
-import { HISTORICAL_GENERALS, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=19';
+import { HISTORICAL_GENERALS, HISTORICAL_BY_ID, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=22';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -35,11 +35,11 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=19';
+} from './engine.js?v=22';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=19';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=22';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=19';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=22';
 import {
   getCloudSession,
   registerAccount,
@@ -1952,12 +1952,42 @@ function bindEvents() {
   }, 1000);
 }
 
+// Auto-repair previously pulled historical cards so factual rank, branch, battle, and talents stay up to date!
+function refreshHistoricalSavedCards(st) {
+  if (!st || !Array.isArray(st.cards)) return false;
+  let dirty = false;
+  for (const card of st.cards) {
+    if (!card?.historical) continue;
+    const hist = HISTORICAL_BY_ID.get(card.id);
+    if (!hist) continue;
+    const fields = ['troopScale', 'battle', 'subName', 'branch', 'quote', 'faction', 'period'];
+    for (const f of fields) {
+      if (hist[f] && card[f] !== hist[f]) {
+        card[f] = hist[f];
+        dirty = true;
+      }
+    }
+    if (Array.isArray(hist.talents)) {
+      const a = JSON.stringify(card.talents || []);
+      const b = JSON.stringify(hist.talents);
+      if (a !== b) {
+        card.talents = [...hist.talents];
+        dirty = true;
+      }
+    }
+  }
+  if (dirty) saveState(st);
+  return dirty;
+}
+
 bindEvents();
+refreshHistoricalSavedCards(state);
 renderAll();
 
-// Load full 16,600-general historical roster asynchronously on boot
+// Load full 16,600-general historical roster asynchronously on boot and repair saved extended cards too
 loadExtendedRoster()
   .then(() => {
+    refreshHistoricalSavedCards(state);
     renderAll();
   })
   .catch(() => {});
