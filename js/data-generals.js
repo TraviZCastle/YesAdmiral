@@ -301,6 +301,7 @@ export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
 }));
 
 export const HISTORICAL_BY_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.id, g]));
+export const HISTORICAL_BY_NAME = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
 
 export const HISTORICAL_BY_RARITY = { UR: [], SSR: [], SR: [], R: [] };
 function rebuildRarityBuckets() {
@@ -586,10 +587,10 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=22'],
-    ['SSR', './data/roster-ssr.json?v=22'],
-    ['SR',  './data/roster-sr.json?v=22'],
-    ['R',   './data/roster-r.json?v=22'],
+    ['UR',  './data/roster-ur.json?v=23'],
+    ['SSR', './data/roster-ssr.json?v=23'],
+    ['SR',  './data/roster-sr.json?v=23'],
+    ['R',   './data/roster-r.json?v=23'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>
@@ -623,6 +624,7 @@ export function loadExtendedRoster() {
           const entry = synthesizeRosterEntry(tuple, rar);
           HISTORICAL_GENERALS.push(entry);
           HISTORICAL_BY_ID.set(id, entry);
+          HISTORICAL_BY_NAME.set(entry.name, entry);
         }
       }
     }

@@ -13,7 +13,7 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js?v=18';
-import { HISTORICAL_GENERALS, HISTORICAL_BY_ID, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=22';
+import { HISTORICAL_GENERALS, HISTORICAL_BY_ID, HISTORICAL_BY_NAME, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=23';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -35,11 +35,11 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=22';
+} from './engine.js?v=23';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=22';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=23';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=22';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=23';
 import {
   getCloudSession,
   registerAccount,
@@ -907,6 +907,7 @@ function handleOpenChest() {
 // COLLECTION VIEW (Binder + Stats + Detail Subview)
 // ============================================================
 function renderCollection() {
+  refreshHistoricalSavedCards(state, { syncCloud: true });
   const listMode = $('#collection-list-mode');
   const detailMode = $('#collection-detail-mode');
 
@@ -1547,10 +1548,16 @@ function openAboutSaveModal() {
           throw new Error('invalid');
         }
         state = { ...createInitialState(), ...parsed };
+        refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
         saveState(state);
         closeModal();
         renderAll();
         showToast('存档导入成功！');
+        loadExtendedRoster()
+          .then(() => {
+            if (refreshHistoricalSavedCards(state, { syncCloud: true, force: true })) renderAll();
+          })
+          .catch(() => {});
       } catch {
         showToast('存档文件格式无效', 'error');
       }
@@ -1662,7 +1669,9 @@ function openCloudAuthModal() {
         const res = await pullCloudSave();
         if (res?.state) {
           state = { ...createInitialState(), ...res.state };
-          saveState(state);
+          await loadExtendedRoster().catch(() => {});
+          const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
+          if (!repaired) saveState(state);
           renderAll();
           closeModal();
           showToast(`📥 已拉取账号「${session.username}」的最新云端进度！`, 'gold');
@@ -1764,7 +1773,9 @@ function openCloudAuthModal() {
           const res = await loginAccount(u, p);
           if (res.state) {
             state = { ...createInitialState(), ...res.state };
-            saveState(state);
+            await loadExtendedRoster().catch(() => {});
+            const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
+            if (!repaired) saveState(state);
           } else {
             await pushCloudSave(state);
           }
@@ -1952,15 +1963,36 @@ function bindEvents() {
   }, 1000);
 }
 
-// Auto-repair previously pulled historical cards so factual rank, branch, battle, and talents stay up to date!
-function refreshHistoricalSavedCards(st) {
+let lastRepairedStateRef = null;
+let lastRepairedRosterSize = 0;
+
+// Auto-repair previously pulled historical cards so factual rank, branch, battle, era, region, and talents stay up to date!
+function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = {}) {
   if (!st || !Array.isArray(st.cards)) return false;
+  if (!force && st === lastRepairedStateRef && HISTORICAL_BY_ID.size === lastRepairedRosterSize) {
+    return false;
+  }
   let dirty = false;
+  const fields = ['troopScale', 'battle', 'subName', 'branch', 'quote', 'faction', 'period', 'era', 'region'];
   for (const card of st.cards) {
-    if (!card?.historical) continue;
-    const hist = HISTORICAL_BY_ID.get(card.id);
+    if (!card) continue;
+    if (!card.historical && card.rarity === 'N') continue;
+    const numId = Number(card.id);
+    let hist = (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))
+      ? HISTORICAL_BY_ID.get(numId)
+      : null;
+    if (!hist && card.name) {
+      hist = HISTORICAL_BY_NAME.get(card.name) || null;
+    }
     if (!hist) continue;
-    const fields = ['troopScale', 'battle', 'subName', 'branch', 'quote', 'faction', 'period'];
+    if (!card.historical) {
+      card.historical = true;
+      dirty = true;
+    }
+    if (card.id !== hist.id) {
+      card.id = hist.id;
+      dirty = true;
+    }
     for (const f of fields) {
       if (hist[f] && card[f] !== hist[f]) {
         card[f] = hist[f];
@@ -1976,7 +2008,15 @@ function refreshHistoricalSavedCards(st) {
       }
     }
   }
-  if (dirty) saveState(st);
+  lastRepairedStateRef = st;
+  lastRepairedRosterSize = HISTORICAL_BY_ID.size;
+  if (dirty) {
+    if (syncCloud && getCloudSession()?.token) {
+      persistState();
+    } else {
+      saveState(st);
+    }
+  }
   return dirty;
 }
 
@@ -1987,7 +2027,7 @@ renderAll();
 // Load full 16,600-general historical roster asynchronously on boot and repair saved extended cards too
 loadExtendedRoster()
   .then(() => {
-    refreshHistoricalSavedCards(state);
+    refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
     renderAll();
   })
   .catch(() => {});
@@ -1995,13 +2035,15 @@ loadExtendedRoster()
 // Auto-pull latest cloud save on boot if already signed in on this device
 if (getCloudSession()?.token) {
   pullCloudSave()
-    .then((res) => {
+    .then(async (res) => {
       if (res?.state && typeof res.state.level === 'number') {
         const localPacks = state.stats?.packsOpened || 0;
         const cloudPacks = res.state.stats?.packsOpened || 0;
         if (cloudPacks >= localPacks) {
           state = { ...createInitialState(), ...res.state };
-          saveState(state);
+          await loadExtendedRoster().catch(() => {});
+          const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
+          if (!repaired) saveState(state);
           renderAll();
         }
       }
