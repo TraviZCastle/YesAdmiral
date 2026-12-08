@@ -303,6 +303,28 @@ export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
 export const HISTORICAL_BY_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.id, g]));
 export const HISTORICAL_BY_NAME = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
 
+// Concrete historical repair records for retired legacy cards already saved in player collections
+export const LEGACY_CARD_REPAIRS = new Map([
+  [853, {
+    id: 853,
+    historical: true,
+    name: '尼古拉斯·林德利·洛佩斯',
+    subName: '秘鲁 · 陆军总司令',
+    era: 'modern',
+    region: 'americas',
+    period: '现代美洲',
+    faction: '秘鲁',
+    branch: 'combined',
+    troopScale: '秘鲁陆军总司令 · 陆军中将',
+    battle: '1962年秘鲁军事政变',
+    quote: '以第一名毕业于乔里约斯军事学院与秘鲁高等战争学院，历任秘鲁陆军总司令；参与1962年秘鲁军事政变后执掌军政府，并如期主持大选还政于民。',
+    talents: ['战略纵深', '治军严明', '兵种协同'],
+  }],
+]);
+export const LEGACY_CARD_REPAIRS_BY_NAME = new Map(
+  Array.from(LEGACY_CARD_REPAIRS.values()).map((g) => [g.name, g])
+);
+
 export const HISTORICAL_BY_RARITY = { UR: [], SSR: [], SR: [], R: [] };
 function rebuildRarityBuckets() {
   HISTORICAL_BY_RARITY.UR.length = 0;
@@ -500,25 +522,20 @@ function getTruthfulFallbackRank(rarity, era, branch) {
 }
 
 function synthesizeRosterEntry(tuple, rarity) {
-  // tuple: [id, qid, name, era, region, faction, branch, isCurated, realRank, realBattle]
-  const [id, qid, name, era, region, faction, branch, _isCur, realRank, realBattle] = tuple;
+  // tuple: [id, qid, name, era, region, faction, branch, isCurated, realRank, realBattle, realBio]
+  const [id, qid, name, era, region, faction, branch, _isCur, realRank, realBattle, realBio] = tuple;
   const rng = seededRng(id * 2654435761 ^ rarity.charCodeAt(0) * 1597334677);
   const pool = PROCEDURAL_POOLS[region] || PROCEDURAL_POOLS.china;
   const period = pool.periods?.[era] || era;
   const isModern = era === 'modern';
   const cleanFaction = faction && faction !== '史实军团' ? faction : '';
 
-  // Strictly truthful rank & battle: prefer real Wikidata P410/P607, NEVER invent fake battles or mismatched navy titles!
+  // Strictly truthful rank, battle & historical bio from verified sources
   const troopScale = (realRank && realRank.trim())
     ? realRank.trim()
     : getTruthfulFallbackRank(rarity, era, branch);
-  const battle = (realBattle && realBattle.trim())
-    ? realBattle.trim()
-    : `${cleanFaction || period} · ${period}战史`;
-
-  const quote = `史实档案：${cleanFaction || period}「${troopScale}」，${
-    realBattle && realBattle.trim() ? `亲历${realBattle.trim()}` : `${period}军事将领`
-  }。`;
+  const battle = (realBattle || '').trim();
+  const quote = (realBio || '').trim();
 
   const branchTitle = {
     navy:      isModern ? '海军将领' : '水师名将',
@@ -587,10 +604,10 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=23'],
-    ['SSR', './data/roster-ssr.json?v=23'],
-    ['SR',  './data/roster-sr.json?v=23'],
-    ['R',   './data/roster-r.json?v=23'],
+    ['UR',  './data/roster-ur.json?v=24'],
+    ['SSR', './data/roster-ssr.json?v=24'],
+    ['SR',  './data/roster-sr.json?v=24'],
+    ['R',   './data/roster-r.json?v=24'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>

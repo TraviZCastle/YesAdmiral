@@ -13,7 +13,15 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js?v=18';
-import { HISTORICAL_GENERALS, HISTORICAL_BY_ID, HISTORICAL_BY_NAME, TALENT_CATALOG, loadExtendedRoster } from './data-generals.js?v=23';
+import {
+  HISTORICAL_GENERALS,
+  HISTORICAL_BY_ID,
+  HISTORICAL_BY_NAME,
+  LEGACY_CARD_REPAIRS,
+  LEGACY_CARD_REPAIRS_BY_NAME,
+  TALENT_CATALOG,
+  loadExtendedRoster,
+} from './data-generals.js?v=24';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -35,11 +43,11 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=23';
+} from './engine.js?v=24';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=23';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=24';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=23';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=24';
 import {
   getCloudSession,
   registerAccount,
@@ -1979,10 +1987,10 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
     if (!card.historical && card.rarity === 'N') continue;
     const numId = Number(card.id);
     let hist = (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))
-      ? HISTORICAL_BY_ID.get(numId)
+      ? (HISTORICAL_BY_ID.get(numId) || LEGACY_CARD_REPAIRS.get(numId) || null)
       : null;
     if (!hist && card.name) {
-      hist = HISTORICAL_BY_NAME.get(card.name) || null;
+      hist = HISTORICAL_BY_NAME.get(card.name) || LEGACY_CARD_REPAIRS_BY_NAME.get(card.name) || null;
     }
     if (!hist) continue;
     if (!card.historical) {

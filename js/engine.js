@@ -30,7 +30,7 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=23';
+} from './data-generals.js?v=24';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
 import { TROPHY_TRACKS } from './data-trophies.js';
 
