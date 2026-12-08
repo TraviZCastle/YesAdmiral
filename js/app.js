@@ -1732,9 +1732,34 @@ function openCloudAuthModal() {
       try {
         if (mode === 'register') {
           const sess = await registerAccount(u, p, state);
-          renderCloudBtn();
-          closeModal();
-          showToast(`☁️ 注册成功！已登录「${sess.username}」并同步云端`, 'gold');
+          renderAll();
+          sound.playChest?.();
+          const safeUser = String(sess.username || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          const successWrap = document.createElement('div');
+          successWrap.className = 'auth-success-modal';
+          successWrap.innerHTML = `
+            <div class="auth-success-badge" aria-hidden="true">✓</div>
+            <div class="auth-success-title">用户创建完成</div>
+            <p class="auth-success-sub">你的云端档案已建立并自动同步本地进度，点击下方按钮立即以已登录状态进入游戏。</p>
+            <div class="cloud-status-card auth-success-card">
+              <div class="cs-user">☁️ 当前账号：<strong>${safeUser}</strong></div>
+              <div class="cs-meta">登录状态：已自动登录 · 多端云同步已开启</div>
+              <div class="cs-meta">绑定进度：Lv ${state.level} · ${state.cards.length} 张将领 · 已开 ${state.stats.packsOpened} 包</div>
+            </div>
+            <button type="button" id="btn-auth-enter" class="pill-btn-primary" style="width:100%;margin-top:14px">
+              确定并进入（已登录）
+            </button>
+          `;
+          successWrap.querySelector('#btn-auth-enter').addEventListener('click', () => {
+            sound.playClick();
+            renderAll();
+            closeModal();
+            showToast(`☁️ 已登录账号「${sess.username}」`, 'gold');
+          });
+          openModal('🎉 账号创建完成', successWrap);
         } else {
           const res = await loginAccount(u, p);
           if (res.state) {

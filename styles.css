@@ -3039,3 +3039,45 @@ button:disabled {
   75%  { transform: translate(-50%, 190px) scale(0.95) rotate(-4deg); opacity: 1; }
   100% { transform: translate(-50%, 320px) scale(0.5) rotate(0deg); opacity: 0; }
 }
+
+/* Registration Completion Confirmation Modal */
+.auth-success-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 4px 2px 2px;
+}
+.auth-success-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: #fffaf0;
+  background: linear-gradient(135deg, #10b981, #059669);
+  border: 2px solid #f5c86b;
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28);
+  margin-bottom: 10px;
+}
+.auth-success-title {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #2c2118;
+  margin-bottom: 4px;
+}
+.auth-success-sub {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #6b5b4a;
+  margin: 0 0 12px;
+}
+.auth-success-card {
+  width: 100%;
+  text-align: left;
+  border-color: rgba(217, 155, 38, 0.45);
+  background: linear-gradient(180deg, #fffdf7, #fbf5e6);
+}
