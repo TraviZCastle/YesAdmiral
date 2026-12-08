@@ -303,28 +303,6 @@ export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
 export const HISTORICAL_BY_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.id, g]));
 export const HISTORICAL_BY_NAME = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
 
-// Concrete historical repair records for retired legacy cards already saved in player collections
-export const LEGACY_CARD_REPAIRS = new Map([
-  [853, {
-    id: 853,
-    historical: true,
-    name: '尼古拉斯·林德利·洛佩斯',
-    subName: '秘鲁 · 陆军总司令',
-    era: 'modern',
-    region: 'americas',
-    period: '现代美洲',
-    faction: '秘鲁',
-    branch: 'combined',
-    troopScale: '秘鲁陆军总司令 · 陆军中将',
-    battle: '1962年秘鲁军事政变',
-    quote: '以第一名毕业于乔里约斯军事学院与秘鲁高等战争学院，历任秘鲁陆军总司令；参与1962年秘鲁军事政变后执掌军政府，并如期主持大选还政于民。',
-    talents: ['战略纵深', '治军严明', '兵种协同'],
-  }],
-]);
-export const LEGACY_CARD_REPAIRS_BY_NAME = new Map(
-  Array.from(LEGACY_CARD_REPAIRS.values()).map((g) => [g.name, g])
-);
-
 export const HISTORICAL_BY_RARITY = { UR: [], SSR: [], SR: [], R: [] };
 function rebuildRarityBuckets() {
   HISTORICAL_BY_RARITY.UR.length = 0;
@@ -604,10 +582,9 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=24'],
-    ['SSR', './data/roster-ssr.json?v=24'],
-    ['SR',  './data/roster-sr.json?v=24'],
-    ['R',   './data/roster-r.json?v=24'],
+    ['UR',  './data/roster-ur.json?v=25'],
+    ['SSR', './data/roster-ssr.json?v=25'],
+    ['SR',  './data/roster-sr.json?v=25'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>

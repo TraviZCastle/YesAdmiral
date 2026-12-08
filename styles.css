@@ -917,14 +917,25 @@ html, body {
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
-.card-name-stack { min-width: 0; }
+.card-name-stack {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
 .card-name {
   margin: 0;
   font-size: 1.28rem;
   font-weight: 900;
   line-height: 1.15;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 }
 .card-subname {
   font-size: 0.74rem;
@@ -2234,17 +2245,21 @@ html, body {
 /* Collection Grid & Binder Cards */
 .collection-grid, .batch-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  width: 100%;
 }
 @media (min-width: 600px) {
-  .collection-grid { grid-template-columns: repeat(3, 1fr); }
+  .collection-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .binder-card {
   border-radius: 14px;
   padding: 4px;
   cursor: pointer;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
   box-shadow: 0 6px 16px rgba(34, 27, 37, 0.08);
 }
@@ -2317,9 +2332,16 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
 }
-.binder-text { min-width: 0; }
+.binder-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
 .binder-name {
+  display: block;
   font-size: 0.88rem;
   font-weight: 800;
   white-space: nowrap;
@@ -2327,6 +2349,7 @@ html, body {
   text-overflow: ellipsis;
 }
 .binder-sub {
+  display: block;
   font-size: 0.7rem;
   color: var(--muted);
   white-space: nowrap;

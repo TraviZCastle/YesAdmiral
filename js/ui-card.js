@@ -11,8 +11,8 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=24';
-import { formatSerial } from './engine.js?v=24';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=25';
+import { formatSerial } from './engine.js?v=25';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {
@@ -339,6 +339,11 @@ export function getSortedTalents(talents = [], card = null) {
   });
 }
 
+function truncateDisplayName(name, maxChars = 7) {
+  const s = String(name || '');
+  return s.length > maxChars ? `${s.slice(0, maxChars - 1)}...` : s;
+}
+
 // Build Full Card Element (used in Reveal and Card Detail)
 export function createFullCardElement(card, { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick } = {}) {
   const el = document.createElement('div');
@@ -405,7 +410,7 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
           <div class="card-name-group">
             <span class="rarity-badge rar-${card.rarity}">${card.rarity}</span>
             <div class="card-name-stack">
-              <h3 class="card-name">${card.name}</h3>
+              <h3 class="card-name" title="${card.name}">${truncateDisplayName(card.name, 11)}</h3>
               ${card.subName ? `<div class="card-subname">${card.subName}</div>` : ''}
             </div>
           </div>
@@ -515,8 +520,8 @@ export function createCompactCardElement(card, { onClick, onToggleFav, showNew =
     </div>
     <div class="binder-info">
       <div class="binder-text">
-        <div class="binder-name">${card.name}</div>
-        <div class="binder-sub">${card.faction} · ${branchLabel}</div>
+        <div class="binder-name" title="${card.name}">${truncateDisplayName(card.name, 7)}</div>
+        <div class="binder-sub" title="${card.faction} · ${branchLabel}">${card.faction} · ${branchLabel}</div>
       </div>
       ${
         onToggleFav

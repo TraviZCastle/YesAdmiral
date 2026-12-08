@@ -17,11 +17,12 @@ import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
   HISTORICAL_BY_NAME,
-  LEGACY_CARD_REPAIRS,
-  LEGACY_CARD_REPAIRS_BY_NAME,
+  HISTORICAL_BY_RARITY,
+  PROCEDURAL_POOLS,
+  PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=24';
+} from './data-generals.js?v=25';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -43,11 +44,11 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=24';
+} from './engine.js?v=25';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=24';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=25';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=24';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=25';
 import {
   getCloudSession,
   registerAccount,
@@ -1974,24 +1975,57 @@ function bindEvents() {
 let lastRepairedStateRef = null;
 let lastRepairedRosterSize = 0;
 
-// Auto-repair previously pulled historical cards so factual rank, branch, battle, era, region, and talents stay up to date!
+// Auto-repair previously pulled historical cards and replace any purged non-general cards (e.g. monarchs/politicians) with verified same-rarity generals!
 function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = {}) {
   if (!st || !Array.isArray(st.cards)) return false;
   if (!force && st === lastRepairedStateRef && HISTORICAL_BY_ID.size === lastRepairedRosterSize) {
     return false;
   }
+  const rosterLoaded = HISTORICAL_BY_ID.size > 134;
+  const ownedIds = new Set(st.cards.map((c) => Number(c?.id)).filter((n) => Number.isFinite(n)));
   let dirty = false;
-  const fields = ['troopScale', 'battle', 'subName', 'branch', 'quote', 'faction', 'period', 'era', 'region'];
+  const fields = ['name', 'troopScale', 'battle', 'subName', 'branch', 'quote', 'faction', 'period', 'era', 'region'];
+
   for (const card of st.cards) {
     if (!card) continue;
     if (!card.historical && card.rarity === 'N') continue;
+
+    // Clean any legacy R card that still carries old placeholder text
+    if (card.rarity === 'R') {
+      const hasOldPlaceholder = /战史|战争史/.test(String(card.battle || '')) || /史实档案：/.test(String(card.quote || ''));
+      if (hasOldPlaceholder) {
+        const pool = PROCEDURAL_POOLS[card.region] || PROCEDURAL_POOLS.china;
+        const seed = Math.abs(Number(card.id) || 1);
+        card.battle = pool.battles[seed % pool.battles.length];
+        card.quote = PROCEDURAL_QUOTES[seed % PROCEDURAL_QUOTES.length];
+        dirty = true;
+      }
+      continue;
+    }
+
     const numId = Number(card.id);
     let hist = (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))
-      ? (HISTORICAL_BY_ID.get(numId) || LEGACY_CARD_REPAIRS.get(numId) || null)
+      ? (HISTORICAL_BY_ID.get(numId) || null)
       : null;
     if (!hist && card.name) {
-      hist = HISTORICAL_BY_NAME.get(card.name) || LEGACY_CARD_REPAIRS_BY_NAME.get(card.name) || null;
+      hist = HISTORICAL_BY_NAME.get(card.name) || null;
     }
+
+    // If roster is loaded and this SR/SSR/UR card was purged (e.g. 朝鲜世祖, 尼古拉斯·林德利·洛佩斯, non-generals), replace it cleanly with a verified general of the same rarity!
+    if (!hist && rosterLoaded && (card.rarity === 'UR' || card.rarity === 'SSR' || card.rarity === 'SR')) {
+      const bucket = HISTORICAL_BY_RARITY[card.rarity] || HISTORICAL_GENERALS;
+      if (bucket.length > 0) {
+        const unowned = bucket.filter((g) => !ownedIds.has(g.id));
+        const sameRegion = (unowned.length ? unowned : bucket).filter((g) => g.region === card.region);
+        const pickFrom = sameRegion.length ? sameRegion : (unowned.length ? unowned : bucket);
+        let h = Math.abs(numId || 1) * 2654435761;
+        const uidStr = String(card.uid || card.name || '');
+        for (let i = 0; i < uidStr.length; i++) h = ((h << 5) - h + uidStr.charCodeAt(i)) >>> 0;
+        hist = pickFrom[h % pickFrom.length];
+        if (hist) ownedIds.add(hist.id);
+      }
+    }
+
     if (!hist) continue;
     if (!card.historical) {
       card.historical = true;

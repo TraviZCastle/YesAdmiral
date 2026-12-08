@@ -30,7 +30,7 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=24';
+} from './data-generals.js?v=25';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
 import { TROPHY_TRACKS } from './data-trophies.js';
 
@@ -424,10 +424,10 @@ function rollOneCard(state, packDef) {
   if (rIdx === 4) state.pity.urCount = 0;
   else state.pity.urCount++;
 
-  // IRONCLAD RULE: R, SR, SSR, and UR MUST ALWAYS be real historical generals from our 16,600 roster!
-  // Only N uses procedural 百万雄兵 commanders.
+  // IRONCLAD RULE: SR, SSR, and UR MUST ALWAYS be verified real historical generals (~5,000 SR+ pool)!
+  // R and N use procedural 百万雄兵 commanders.
   const filter = packDef.filter || {};
-  const isHistoricalTier = rarityKey !== 'N';
+  const isHistoricalTier = rarityKey === 'UR' || rarityKey === 'SSR' || rarityKey === 'SR';
   if (isHistoricalTier || filter.historicalOnly) {
     const tierBucket = HISTORICAL_BY_RARITY[rarityKey] || HISTORICAL_GENERALS;
     const matchFilter = (g) => {
