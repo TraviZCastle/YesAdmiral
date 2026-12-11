@@ -500,8 +500,8 @@ function getTruthfulFallbackRank(rarity, era, branch) {
 }
 
 function synthesizeRosterEntry(tuple, rarity) {
-  // tuple: [id, qid, name, era, region, faction, branch, isCurated, realRank, realBattle, realBio]
-  const [id, qid, name, era, region, faction, branch, _isCur, realRank, realBattle, realBio] = tuple;
+  // tuple: [id, qid, name, era, region, faction, branch, isCurated, realRank, realBattle, realBio, baseStats6]
+  const [id, qid, name, era, region, faction, branch, _isCur, realRank, realBattle, realBio, customStats] = tuple;
   const rng = seededRng(id * 2654435761 ^ rarity.charCodeAt(0) * 1597334677);
   const pool = PROCEDURAL_POOLS[region] || PROCEDURAL_POOLS.china;
   const period = pool.periods?.[era] || era;
@@ -524,25 +524,31 @@ function synthesizeRosterEntry(tuple, rarity) {
   }[branch] || '史实名将';
   const subName = cleanFaction ? `${cleanFaction} · ${branchTitle}` : branchTitle;
 
-  const ranges = {
-    R:   [68, 126],
-    SR:  [96, 146],
-    SSR: [124, 166],
-    UR:  [148, 184],
-  };
-  const [lo, hi] = ranges[rarity] || ranges.R;
   const keys = ['command', 'strategy', 'logistics', 'prestige', 'fortune', 'valor'];
   const baseStats = {};
-  for (const k of keys) {
-    baseStats[k] = Math.round(lo + (rng() * 0.65 + rng() * 0.35) * (hi - lo));
+  if (Array.isArray(customStats) && customStats.length === 6) {
+    for (let i = 0; i < 6; i++) {
+      baseStats[keys[i]] = Number(customStats[i]) || 100;
+    }
+  } else {
+    const ranges = {
+      R:   [68, 126],
+      SR:  [96, 146],
+      SSR: [124, 166],
+      UR:  [148, 184],
+    };
+    const [lo, hi] = ranges[rarity] || ranges.R;
+    for (const k of keys) {
+      baseStats[k] = Math.round(lo + (rng() * 0.65 + rng() * 0.35) * (hi - lo));
+    }
+    const boostKey =
+      branch === 'cavalry' ? 'valor' :
+      branch === 'navy' ? 'command' :
+      branch === 'artillery' ? 'logistics' :
+      branch === 'combined' ? 'strategy' :
+      keys[Math.floor(rng() * keys.length)];
+    baseStats[boostKey] = Math.min(194, Math.max(baseStats[boostKey], Math.round((lo + hi) * 0.56 + 18)));
   }
-  const boostKey =
-    branch === 'cavalry' ? 'valor' :
-    branch === 'navy' ? 'command' :
-    branch === 'artillery' ? 'logistics' :
-    branch === 'combined' ? 'strategy' :
-    keys[Math.floor(rng() * keys.length)];
-  baseStats[boostKey] = Math.min(194, Math.max(baseStats[boostKey], Math.round((lo + hi) * 0.56 + 18)));
 
   const tPool = (TALENTS_BY_RARITY[rarity] || TALENTS_BY_RARITY.R).filter((t) =>
     isTalentHistoricalMatch(t, era, branch)
@@ -582,9 +588,9 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=25'],
-    ['SSR', './data/roster-ssr.json?v=25'],
-    ['SR',  './data/roster-sr.json?v=25'],
+    ['UR',  './data/roster-ur.json?v=26'],
+    ['SSR', './data/roster-ssr.json?v=26'],
+    ['SR',  './data/roster-sr.json?v=26'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>
@@ -603,16 +609,6 @@ export function loadExtendedRoster() {
           if (qid && !existing.qid) existing.qid = qid;
           if (existing.baseRarity !== rar) {
             existing.baseRarity = rar;
-            if (rar === 'UR') {
-              // Ensure promoted UR generals carry UR-caliber peak stats
-              const vals = Object.values(existing.baseStats);
-              const maxVal = Math.max(...vals);
-              if (maxVal < 164) {
-                for (const k of Object.keys(existing.baseStats)) {
-                  existing.baseStats[k] = Math.min(188, existing.baseStats[k] + 10);
-                }
-              }
-            }
           }
         } else {
           const entry = synthesizeRosterEntry(tuple, rar);

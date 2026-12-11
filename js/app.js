@@ -22,7 +22,7 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=25';
+} from './data-generals.js?v=26';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -44,11 +44,12 @@ import {
   redeemShareCode,
   exportCardsCSV,
   formatSerial,
-} from './engine.js?v=25';
+  computeCardScore,
+} from './engine.js?v=26';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=25';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=26';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=25';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=26';
 import {
   getCloudSession,
   registerAccount,
@@ -2035,6 +2036,10 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
       card.id = hist.id;
       dirty = true;
     }
+    if (hist.baseRarity && card.rarity !== hist.baseRarity) {
+      card.rarity = hist.baseRarity;
+      dirty = true;
+    }
     for (const f of fields) {
       if (hist[f] && card[f] !== hist[f]) {
         card[f] = hist[f];
@@ -2046,6 +2051,16 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
       const b = JSON.stringify(hist.talents);
       if (a !== b) {
         card.talents = [...hist.talents];
+        dirty = true;
+      }
+    }
+    // Sync stats & score if this historical card's saved stats drifted significantly from the calibrated historical profile
+    if (hist.baseStats && card.stats) {
+      const statKeys = ['command', 'strategy', 'logistics', 'prestige', 'fortune', 'valor'];
+      const drifted = statKeys.some((k) => Math.abs((card.stats[k] || 0) - (hist.baseStats[k] || 0)) > 6);
+      if (drifted) {
+        for (const k of statKeys) card.stats[k] = hist.baseStats[k];
+        card.score = computeCardScore(card.stats, card.talents || []);
         dirty = true;
       }
     }
