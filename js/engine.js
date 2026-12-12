@@ -30,7 +30,7 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=30';
+} from './data-generals.js?v=35';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
 import { TROPHY_TRACKS } from './data-trophies.js';
 
@@ -152,11 +152,11 @@ export function buildProceduralCard(rarityKey, filter = {}, forcedId = null) {
 
   // Stat ranges tailored to rarity
   const ranges = {
-    N:   [32, 96],
-    R:   [68, 124],
-    SR:  [96, 145],
-    SSR: [122, 166],
-    UR:  [146, 188],
+    N:   [24, 54],
+    R:   [50, 68],
+    SR:  [58, 78],
+    SSR: [76, 90],
+    UR:  [88, 99],
   };
   const [lo, hi] = ranges[rarityKey] || ranges.N;
   const stats = {};

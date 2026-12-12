@@ -144,6 +144,11 @@
     .modal-title { font-size: 18px; font-weight: 800; margin: 0; }
     .modal-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
     .radar-box { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; margin: 14px 0; }
+    .th-sort-wrap { display: inline-flex; align-items: center; gap: 4px; }
+    .th-arrows { display: inline-flex; flex-direction: column; line-height: 0.72; gap: 1px; }
+    .th-arrow-btn { border: none; background: transparent; padding: 0 2px; font-size: 9px; line-height: 1; color: var(--muted); opacity: 0.45; cursor: pointer; }
+    .th-arrow-btn:hover { opacity: 0.9; color: var(--fg); }
+    .th-arrow-btn.active { opacity: 1; color: var(--primary); font-weight: 800; }
     .stat-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex: 1 1 200px; }
     .stat-item { background: var(--card-muted); padding: 7px 10px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 13px; }
     .review-box { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
@@ -213,18 +218,18 @@
         <table>
           <thead>
             <tr>
-              <th data-sort="rank" style="width:62px">排名</th>
+              <th data-sort="rank" style="width:74px"><span class="th-sort-wrap"><span>排名</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="rank" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="rank" data-sort-dir="desc">▼</button></span></span></th>
               <th style="width:62px">稀有度</th>
               <th style="min-width:150px">姓名</th>
               <th style="min-width:120px">势力 / 军衔</th>
               <th style="min-width:150px">代表战役</th>
-              <th data-sort="score" class="num" style="width:64px">战力</th>
-              <th data-sort="s0" class="num" style="width:48px">统</th>
-              <th data-sort="s1" class="num" style="width:48px">谋</th>
-              <th data-sort="s2" class="num" style="width:48px">后</th>
-              <th data-sort="s3" class="num" style="width:48px">威</th>
-              <th data-sort="s4" class="num" style="width:48px">运</th>
-              <th data-sort="s5" class="num" style="width:48px">武</th>
+              <th data-sort="score" class="num" style="width:74px"><span class="th-sort-wrap"><span>战力</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="score" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="score" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s0" class="num" style="width:58px"><span class="th-sort-wrap"><span>统</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s0" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s0" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s1" class="num" style="width:58px"><span class="th-sort-wrap"><span>谋</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s1" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s1" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s2" class="num" style="width:58px"><span class="th-sort-wrap"><span>后</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s2" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s2" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s3" class="num" style="width:58px"><span class="th-sort-wrap"><span>威</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s3" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s3" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s4" class="num" style="width:58px"><span class="th-sort-wrap"><span>运</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s4" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s4" data-sort-dir="desc">▼</button></span></span></th>
+              <th data-sort="s5" class="num" style="width:58px"><span class="th-sort-wrap"><span>武</span><span class="th-arrows"><button type="button" class="th-arrow-btn" data-sort-key="s5" data-sort-dir="asc">▲</button><button type="button" class="th-arrow-btn" data-sort-key="s5" data-sort-dir="desc">▼</button></span></span></th>
             </tr>
           </thead>
           <tbody id="tbody"></tbody>
@@ -299,10 +304,10 @@
     }
 
     function statCls(v) {
-      if (v >= 165) return 'stat-hi';
-      if (v >= 145) return 'stat-ssr';
-      if (v >= 125) return 'stat-sr';
-      if (v < 100) return 'stat-lo';
+      if (v >= 90) return 'stat-hi';
+      if (v >= 80) return 'stat-ssr';
+      if (v >= 68) return 'stat-sr';
+      if (v < 50) return 'stat-lo';
       return '';
     }
 
@@ -318,13 +323,16 @@
         }
         return true;
       });
+      const dir = (ui.dir || (ui.sort === 'rank' ? 'asc' : 'desc')) === 'asc' ? 1 : -1;
       list.sort((a, b) => {
-        if (ui.sort === 'rank') return a.rank - b.rank;
-        if (ui.sort === 'score') return b.score - a.score || a.rank - b.rank;
-        if (ui.sort.startsWith('s')) {
+        let va, vb;
+        if (ui.sort === 'rank') { va = a.rank; vb = b.rank; }
+        else if (ui.sort === 'score') { va = a.score; vb = b.score; }
+        else if (ui.sort.startsWith('s')) {
           const idx = Number(ui.sort.slice(1));
-          return b.stats[idx] - a.stats[idx] || a.rank - b.rank;
-        }
+          va = a.stats[idx]; vb = b.stats[idx];
+        } else { va = a.rank; vb = b.rank; }
+        if (va !== vb) return (va - vb) * dir;
         return a.rank - b.rank;
       });
       return list;
@@ -379,7 +387,7 @@
       }).join('');
       const spokes = angles.map((a) => `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`).join('');
       const pts = stats.map((v, i) => {
-        const norm = Math.max(0.15, Math.min(1, v / 190));
+        const norm = Math.max(0.15, Math.min(1, v / 100));
         return `${(cx + Math.cos(angles[i]) * maxR * norm).toFixed(1)},${(cy + Math.sin(angles[i]) * maxR * norm).toFixed(1)}`;
       }).join(' ');
       const labels = STAT_NAMES.map((lbl, i) => {
@@ -466,11 +474,35 @@
         render();
       };
     });
-    document.querySelectorAll('th[data-sort]').forEach((th) => {
-      th.onclick = () => {
-        ui.sort = th.dataset.sort;
+    function updateArrows() {
+      const dir = ui.dir || (ui.sort === 'rank' ? 'asc' : 'desc');
+      document.querySelectorAll('.th-arrow-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.sortKey === ui.sort && btn.dataset.sortDir === dir);
+      });
+    }
+    document.querySelectorAll('.th-arrow-btn').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        ui.sort = btn.dataset.sortKey;
+        ui.dir = btn.dataset.sortDir;
         document.getElementById('sort-by').value = ui.sort;
         ui.page = 1;
+        updateArrows();
+        render();
+      };
+    });
+    document.querySelectorAll('th[data-sort]').forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.sort;
+        if (ui.sort === k) {
+          ui.dir = (ui.dir || (k === 'rank' ? 'asc' : 'desc')) === 'asc' ? 'desc' : 'asc';
+        } else {
+          ui.sort = k;
+          ui.dir = k === 'rank' ? 'asc' : 'desc';
+        }
+        document.getElementById('sort-by').value = ui.sort;
+        ui.page = 1;
+        updateArrows();
         render();
       };
     });
@@ -495,10 +527,14 @@
       .then((txt) => {
         allRows = parseCSV(txt);
         document.getElementById('k-total').textContent = allRows.length;
-        document.getElementById('k-ur').textContent = allRows.filter((x) => x.rar === 'UR').length;
-        document.getElementById('k-ssr').textContent = allRows.filter((x) => x.rar === 'SSR').length;
-        document.getElementById('k-sr').textContent = allRows.filter((x) => x.rar === 'SR').length;
-        document.getElementById('subtitle').textContent = `已加载全部 ${allRows.length} 位史实名将（UR 100 / SSR 350 / SR 1,472）· 点击任意一行查看六维雷达图并做审阅标记`;
+        const urC = allRows.filter((x) => x.rar === 'UR').length;
+        const ssrC = allRows.filter((x) => x.rar === 'SSR').length;
+        const srC = allRows.filter((x) => x.rar === 'SR').length;
+        document.getElementById('k-ur').textContent = urC;
+        document.getElementById('k-ssr').textContent = ssrC;
+        document.getElementById('k-sr').textContent = srC;
+        document.getElementById('subtitle').textContent = `已加载全部 ${allRows.length} 位史实名将（UR ${urC} / SSR ${ssrC} / SR ${srC}，百分制满值 100）· 表头 ▲▼ 支持独立升降序`;
+        updateArrows();
         render();
       })
       .catch(() => {

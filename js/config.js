@@ -11,10 +11,10 @@ export const SAVE_KEY = 'baiwan_xiongbing_save_v1';
 
 export const RARITIES = [
   { key: 'N',   name: '普通', en: 'Common',     xp: 1,  scoreMin: 0,   poolShare: 1_000_000, color: '#6b6570' },
-  { key: 'R',   name: '精锐', en: 'Rare',       xp: 2,  scoreMin: 100, poolShare: 200_000,   color: '#2563eb' },
-  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 120, poolShare: 25_000,    color: '#7c3aed' },
-  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 140, poolShare: 2_500,     color: '#d97706' },
-  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 160, poolShare: 200,       color: '#db2777' },
+  { key: 'R',   name: '精锐', en: 'Rare',       xp: 2,  scoreMin: 50,  poolShare: 200_000,   color: '#2563eb' },
+  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 59,  poolShare: 25_000,    color: '#7c3aed' },
+  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 78,  poolShare: 2_500,     color: '#d97706' },
+  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 89,  poolShare: 200,       color: '#db2777' },
 ];
 
 export const RARITY_INDEX = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
@@ -123,30 +123,29 @@ export function weightsToProbs(weights) {
   return weights.map((w) => w / sum);
 }
 
-// Stat value -> rarity badge threshold
+// Stat value -> rarity badge threshold (100-point scale)
 export function getStatRarity(val) {
-  if (val >= 160) return 'UR';
-  if (val >= 140) return 'SSR';
-  if (val >= 120) return 'SR';
-  if (val >= 100) return 'R';
+  if (val >= 90) return 'UR';
+  if (val >= 80) return 'SSR';
+  if (val >= 68) return 'SR';
+  if (val >= 50) return 'R';
   return null;
 }
 
-// Approximate rank out of 1,000,000 for a given stat or composite score
+// Approximate rank out of 1,000,000 for a given stat or composite score (100-point scale)
 export function computeRankOutOfMillion(val) {
-  // Higher values map exponentially closer to #1
-  const clamped = Math.max(1, Math.min(199, val));
+  const clamped = Math.max(1, Math.min(100, val));
   let ratio;
-  if (clamped >= 160) {
-    ratio = 0.0002 * Math.pow(0.86, clamped - 160);
-  } else if (clamped >= 140) {
-    ratio = 0.0025 * Math.pow(0.88, clamped - 140);
-  } else if (clamped >= 120) {
-    ratio = 0.025 * Math.pow(0.89, clamped - 120);
-  } else if (clamped >= 100) {
-    ratio = 0.20 * Math.pow(0.90, clamped - 100);
+  if (clamped >= 90) {
+    ratio = 0.0002 * Math.pow(0.70, clamped - 90);
+  } else if (clamped >= 80) {
+    ratio = 0.0025 * Math.pow(0.78, clamped - 80);
+  } else if (clamped >= 68) {
+    ratio = 0.025 * Math.pow(0.83, clamped - 68);
+  } else if (clamped >= 50) {
+    ratio = 0.20 * Math.pow(0.88, clamped - 50);
   } else {
-    ratio = 0.20 + (100 - clamped) / 100 * 0.799;
+    ratio = 0.20 + (50 - clamped) / 50 * 0.799;
   }
   const rank = Math.max(1, Math.min(TOTAL_POOL, Math.round(TOTAL_POOL * ratio)));
   const percentile = ((TOTAL_POOL - rank) / TOTAL_POOL) * 100;

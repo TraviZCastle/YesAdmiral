@@ -11,8 +11,8 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
 } from './config.js';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=30';
-import { formatSerial } from './engine.js?v=30';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=35';
+import { formatSerial } from './engine.js?v=35';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {
@@ -45,8 +45,8 @@ function buildRadarHTML(card) {
     .join('');
 
   const dataPts = STATS.map((s, i) => {
-    const val = card.stats[s.key] || 50;
-    const norm = Math.max(0.12, Math.min(1, val / 185));
+    const val = card.stats[s.key] || 30;
+    const norm = Math.max(0.12, Math.min(1, val / 100));
     const x = cx + Math.cos(angles[i]) * maxR * norm;
     const y = cy + Math.sin(angles[i]) * maxR * norm;
     return { x, y, s, val, rar: getStatRarity(val) };
@@ -243,22 +243,22 @@ export function getCardTalentInfo(talentName, card, knownList = null) {
   let forceMaxR = false;
   if (idx >= origCount) {
     if (posRatio >= 0.72 && (cardRar === 'UR' || cardRar === 'SSR' || cardRar === 'SR')) {
-      decay = 48;
+      decay = 24;
       forceMaxR = true; // Guarantee foundational R-tier inclusion!
     } else if (posRatio >= 0.48) {
-      decay = 26;
-    } else if (posRatio >= 0.24) {
       decay = 13;
+    } else if (posRatio >= 0.24) {
+      decay = 7;
     }
   }
 
-  const adjustedStat = Math.max(70, rawStat - decay);
+  const adjustedStat = Math.max(42, rawStat - decay);
 
-  // Determine rarity from adjusted governing stat
+  // Determine rarity from adjusted governing stat (100-point scale)
   let statIdx = 1; // R
-  if (adjustedStat >= 160) statIdx = 4;      // UR
-  else if (adjustedStat >= 140) statIdx = 3; // SSR
-  else if (adjustedStat >= 120) statIdx = 2; // SR
+  if (adjustedStat >= 90) statIdx = 4;      // UR
+  else if (adjustedStat >= 80) statIdx = 3; // SSR
+  else if (adjustedStat >= 68) statIdx = 2; // SR
 
   // Signature slots preserve base catalog rarity floor
   const baseIdx = idx >= 0 && idx < origCount ? (RARITY_INDEX[base.rarity] || 1) : 1;
@@ -269,14 +269,14 @@ export function getCardTalentInfo(talentName, card, knownList = null) {
   } else if (cardRar === 'N') {
     effectiveIdx = 1;
   } else if (cardRar === 'R') {
-    effectiveIdx = Math.min(effectiveIdx, rawStat >= 130 && idx === 0 ? 2 : 1);
+    effectiveIdx = Math.min(effectiveIdx, rawStat >= 72 && idx === 0 ? 2 : 1);
   } else if (cardRar === 'SR') {
     if (effectiveIdx >= 3) {
-      effectiveIdx = (adjustedStat >= 150 && idx < Math.max(2, origCount)) ? 3 : 2;
+      effectiveIdx = (adjustedStat >= 84 && idx < Math.max(2, origCount)) ? 3 : 2;
     }
   } else if (cardRar === 'SSR') {
-    // Only iconic 170+ peak stats on top signature slots reach UR
-    if (effectiveIdx >= 4 && (adjustedStat < 170 || idx >= Math.max(2, origCount))) {
+    // Only iconic 94+ peak stats on top signature slots reach UR
+    if (effectiveIdx >= 4 && (adjustedStat < 94 || idx >= Math.max(2, origCount))) {
       effectiveIdx = 3;
     }
   } else if (cardRar === 'UR') {
@@ -290,12 +290,12 @@ export function getCardTalentInfo(talentName, card, knownList = null) {
 
   // Clamp effectiveStat into the rarity's band so rank strictly aligns with rarity tier
   const boundsByRar = {
-    R:   [100, 119],
-    SR:  [120, 139],
-    SSR: [140, 159],
-    UR:  [160, 198],
+    R:   [50, 67],
+    SR:  [68, 79],
+    SSR: [80, 89],
+    UR:  [90, 100],
   };
-  const [lo, hi] = boundsByRar[effectiveRarity] || [100, 119];
+  const [lo, hi] = boundsByRar[effectiveRarity] || [50, 67];
   const effectiveStat = Math.max(lo, Math.min(hi, adjustedStat));
   const { rank: baseRank } = computeRankOutOfMillion(effectiveStat);
 
@@ -630,7 +630,7 @@ export function exportCardToPng(card) {
         ctx.fillStyle = 'rgba(138,90,28,0.18)';
         ctx.fillRect(x + 124, y - 14, 118, 12);
         ctx.fillStyle = '#a7772f';
-        ctx.fillRect(x + 124, y - 14, Math.min(118, (card.stats[s.key] / 185) * 118), 12);
+        ctx.fillRect(x + 124, y - 14, Math.min(118, (card.stats[s.key] / 100) * 118), 12);
       });
 
       // Talents
