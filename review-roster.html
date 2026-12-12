@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《百万雄兵》1,922 位史实名将名单与数值审阅台</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --card-muted: #f2eee6;
+      --border: #e4ddd0;
+      --fg: #1f1a17;
+      --muted: #6c6258;
+      --primary: #9a5b13;
+      --primary-bg: rgba(154, 91, 19, 0.1);
+      --ur: #db2777;
+      --ssr: #d97706;
+      --sr: #7c3aed;
+      --r: #2563eb;
+      --danger: #dc2626;
+      --ok: #15803d;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141210;
+        --card: #1d1a17;
+        --card-muted: #26221e;
+        --border: #332d27;
+        --fg: #f3ede4;
+        --muted: #a69c90;
+        --primary: #e09f3e;
+        --primary-bg: rgba(224, 159, 62, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .page { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 14px;
+    }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+    .header p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { opacity: 0.92; color: #fff; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .kpi-lbl { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .toolbar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    }
+    .search {
+      flex: 1 1 220px; min-width: 180px;
+      padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 13px;
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pill {
+      padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    select.ctrl {
+      padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 12px; font-weight: 600;
+    }
+    .table-wrap {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 920px; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th {
+      background: var(--card-muted); color: var(--muted); font-size: 12px; font-weight: 700;
+      white-space: nowrap; user-select: none; cursor: pointer;
+    }
+    th:hover { color: var(--fg); }
+    tbody tr { cursor: pointer; transition: background 0.1s; }
+    tbody tr:hover { background: var(--primary-bg); }
+    tbody tr.flagged { background: rgba(217, 119, 6, 0.08); }
+    .num { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 5px;
+      font-size: 11px; font-weight: 800; color: #fff;
+    }
+    .b-UR { background: linear-gradient(135deg, #db2777, #7c3aed); }
+    .b-SSR { background: #d97706; }
+    .b-SR { background: #7c3aed; }
+    .src-tag {
+      display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 11px;
+      border: 1px solid var(--border); color: var(--muted); margin-left: 4px;
+    }
+    .src-cur { border-color: rgba(217, 119, 6, 0.4); color: var(--ssr); background: rgba(217, 119, 6, 0.08); }
+    .stat-hi { color: var(--ur); }
+    .stat-ssr { color: var(--ssr); }
+    .stat-sr { color: var(--sr); }
+    .stat-lo { color: var(--danger); opacity: 0.85; }
+    .flag-chip {
+      display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(217, 119, 6, 0.16); color: var(--ssr); margin-left: 4px;
+    }
+    .pager {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; font-size: 12px; color: var(--muted); background: var(--card-muted);
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: min(560px, 100%); max-height: 90vh; overflow-y: auto;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .modal-title { font-size: 18px; font-weight: 800; margin: 0; }
+    .modal-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .radar-box { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; margin: 14px 0; }
+    .stat-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex: 1 1 200px; }
+    .stat-item { background: var(--card-muted); padding: 7px 10px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 13px; }
+    .review-box { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+    .review-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .review-btns .pill.active { background: var(--ssr); border-color: var(--ssr); color: #fff; }
+    textarea.note {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 13px; resize: vertical; min-height: 60px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 90;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1>《百万雄兵》史实名将名单与数值审阅台</h1>
+        <p id="subtitle">正在加载全部 1,922 位史实名将数据...</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="btn-export-flags">📋 复制审阅意见 (<span id="flag-count-btn">0</span>)</button>
+        <button class="btn" id="btn-clear-flags">清空标记</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-lbl">史实名将总数</div><div class="kpi-val" id="k-total">-</div></div>
+      <div class="kpi"><div class="kpi-lbl">UR 传奇名将</div><div class="kpi-val" style="color:var(--ur)" id="k-ur">-</div></div>
+      <div class="kpi"><div class="kpi-lbl">SSR 顶级名将</div><div class="kpi-val" style="color:var(--ssr)" id="k-ssr">-</div></div>
+      <div class="kpi"><div class="kpi-lbl">SR 史实名将</div><div class="kpi-val" style="color:var(--sr)" id="k-sr">-</div></div>
+      <div class="kpi"><div class="kpi-lbl">已标记待调整</div><div class="kpi-val" style="color:var(--ok)" id="k-flags">0</div></div>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="q" class="search" placeholder="搜索姓名、势力、军衔、代表战役或编号..." />
+      <div class="pill-group" id="rar-pills">
+        <button class="pill active" data-rar="ALL">全部</button>
+        <button class="pill" data-rar="UR">UR</button>
+        <button class="pill" data-rar="SSR">SSR</button>
+        <button class="pill" data-rar="SR">SR</button>
+      </div>
+      <select id="src-filter" class="ctrl">
+        <option value="ALL">全部来源</option>
+        <option value="精选">仅看精选 (134)</option>
+        <option value="扩展">仅看扩展 (1,788)</option>
+        <option value="FLAGGED">仅看已标记</option>
+      </select>
+      <select id="sort-by" class="ctrl">
+        <option value="rank">按总排名 ↑</option>
+        <option value="score">按综合战力 ↓</option>
+        <option value="s0">按统帅 ↓</option>
+        <option value="s1">按谋略 ↓</option>
+        <option value="s2">按后勤 ↓</option>
+        <option value="s3">按威望 ↓</option>
+        <option value="s4">按天运 ↓</option>
+        <option value="s5">按武勇 ↓</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="rank" style="width:62px">排名</th>
+              <th style="width:62px">稀有度</th>
+              <th style="min-width:150px">姓名</th>
+              <th style="min-width:120px">势力 / 军衔</th>
+              <th style="min-width:150px">代表战役</th>
+              <th data-sort="score" class="num" style="width:64px">战力</th>
+              <th data-sort="s0" class="num" style="width:48px">统</th>
+              <th data-sort="s1" class="num" style="width:48px">谋</th>
+              <th data-sort="s2" class="num" style="width:48px">后</th>
+              <th data-sort="s3" class="num" style="width:48px">威</th>
+              <th data-sort="s4" class="num" style="width:48px">运</th>
+              <th data-sort="s5" class="num" style="width:48px">武</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="pager-info">-</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn" id="prev-btn">上一页</button>
+          <button class="btn" id="next-btn">下一页</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-bg">
+    <div class="modal" id="modal-body"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const FLAG_KEY = 'bwxb_roster_review_flags_v1';
+    const STAT_NAMES = ['统帅', '谋略', '后勤', '威望', '天运', '武勇'];
+    let allRows = [];
+    let flags = {};
+    try { flags = JSON.parse(localStorage.getItem(FLAG_KEY) || '{}'); } catch {}
+
+    const ui = { q: '', rar: 'ALL', src: 'ALL', sort: 'rank', page: 1, pageSize: 50 };
+
+    function saveFlags() {
+      try { localStorage.setItem(FLAG_KEY, JSON.stringify(flags)); } catch {}
+      const cnt = Object.keys(flags).length;
+      document.getElementById('k-flags').textContent = cnt;
+      document.getElementById('flag-count-btn').textContent = cnt;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function parseCSV(text) {
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+      const parseLine = (line) => {
+        const res = []; let cur = ''; let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = !inQ;
+          } else if (ch === ',' && !inQ) {
+            res.push(cur); cur = '';
+          } else cur += ch;
+        }
+        res.push(cur);
+        return res;
+      };
+      const out = [];
+      for (let i = 1; i < lines.length; i++) {
+        const c = parseLine(lines[i]);
+        if (c.length < 15) continue;
+        out.push({
+          rank: Number(c[0]), rar: c[1], id: c[2], name: c[3], faction: c[4],
+          title: c[5], battle: c[6], score: Number(c[7]),
+          stats: [Number(c[8]), Number(c[9]), Number(c[10]), Number(c[11]), Number(c[12]), Number(c[13])],
+          src: c[14],
+        });
+      }
+      return out;
+    }
+
+    function statCls(v) {
+      if (v >= 165) return 'stat-hi';
+      if (v >= 145) return 'stat-ssr';
+      if (v >= 125) return 'stat-sr';
+      if (v < 100) return 'stat-lo';
+      return '';
+    }
+
+    function getFiltered() {
+      const q = ui.q.trim().toLowerCase();
+      let list = allRows.filter((r) => {
+        if (ui.rar !== 'ALL' && r.rar !== ui.rar) return false;
+        if (ui.src === 'FLAGGED' && !flags[r.id]) return false;
+        if ((ui.src === '精选' || ui.src === '扩展') && r.src !== ui.src) return false;
+        if (q) {
+          const hay = `${r.name} ${r.faction} ${r.title} ${r.battle} ${r.id}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      list.sort((a, b) => {
+        if (ui.sort === 'rank') return a.rank - b.rank;
+        if (ui.sort === 'score') return b.score - a.score || a.rank - b.rank;
+        if (ui.sort.startsWith('s')) {
+          const idx = Number(ui.sort.slice(1));
+          return b.stats[idx] - a.stats[idx] || a.rank - b.rank;
+        }
+        return a.rank - b.rank;
+      });
+      return list;
+    }
+
+    function render() {
+      const list = getFiltered();
+      const totalPages = Math.max(1, Math.ceil(list.length / ui.pageSize));
+      if (ui.page > totalPages) ui.page = totalPages;
+      const start = (ui.page - 1) * ui.pageSize;
+      const slice = list.slice(start, start + ui.pageSize);
+
+      const tbody = document.getElementById('tbody');
+      tbody.innerHTML = slice.map((r) => {
+        const fl = flags[r.id];
+        return `
+          <tr data-id="${r.id}" class="${fl ? 'flagged' : ''}">
+            <td class="num" style="text-align:left;color:var(--muted)">#${r.rank}</td>
+            <td><span class="badge b-${r.rar}">${r.rar}</span></td>
+            <td>
+              <strong>${r.name}</strong>
+              <span class="src-tag ${r.src === '精选' ? 'src-cur' : ''}">${r.src}</span>
+              ${fl ? `<span class="flag-chip">${fl.action}</span>` : ''}
+            </td>
+            <td><div>${r.faction}</div><div style="font-size:11px;color:var(--muted)">${r.title}</div></td>
+            <td>${r.battle}</td>
+            <td class="num" style="font-size:14px">${r.score}</td>
+            ${r.stats.map((v) => `<td class="num ${statCls(v)}">${v}</td>`).join('')}
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('tr').forEach((tr) => {
+        tr.addEventListener('click', () => {
+          const row = allRows.find((x) => x.id === tr.dataset.id);
+          if (row) openDetail(row);
+        });
+      });
+
+      document.getElementById('pager-info').textContent = `显示第 ${list.length ? start + 1 : 0}–${Math.min(start + ui.pageSize, list.length)} 条，共 ${list.length} 条（第 ${ui.page}/${totalPages} 页）`;
+      document.getElementById('prev-btn').disabled = ui.page <= 1;
+      document.getElementById('next-btn').disabled = ui.page >= totalPages;
+      saveFlags();
+    }
+
+    function buildRadar(stats) {
+      const cx = 100, cy = 96, maxR = 66;
+      const angles = STAT_NAMES.map((_, i) => -Math.PI / 2 + (i * Math.PI * 2) / 6);
+      const rings = [0.25, 0.5, 0.75, 1].map((f) => {
+        const pts = angles.map((a) => `${(cx + Math.cos(a) * maxR * f).toFixed(1)},${(cy + Math.sin(a) * maxR * f).toFixed(1)}`).join(' ');
+        return `<polygon points="${pts}" fill="none" stroke="var(--border)" stroke-width="1"/>`;
+      }).join('');
+      const spokes = angles.map((a) => `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`).join('');
+      const pts = stats.map((v, i) => {
+        const norm = Math.max(0.15, Math.min(1, v / 190));
+        return `${(cx + Math.cos(angles[i]) * maxR * norm).toFixed(1)},${(cy + Math.sin(angles[i]) * maxR * norm).toFixed(1)}`;
+      }).join(' ');
+      const labels = STAT_NAMES.map((lbl, i) => {
+        const lx = cx + Math.cos(angles[i]) * (maxR + 17);
+        const ly = cy + Math.sin(angles[i]) * (maxR + 14) + 4;
+        return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--muted)">${lbl}</text>`;
+      }).join('');
+      return `<svg width="200" height="192" viewBox="0 0 200 192">${rings}${spokes}<polygon points="${pts}" fill="rgba(217,119,6,0.24)" stroke="var(--primary)" stroke-width="2"/>${labels}</svg>`;
+    }
+
+    function openDetail(r) {
+      const fl = flags[r.id] || { action: '', note: '' };
+      let selAction = fl.action;
+      const body = document.getElementById('modal-body');
+      body.innerHTML = `
+        <div class="modal-head">
+          <div>
+            <h2 class="modal-title"><span class="badge b-${r.rar}" style="vertical-align:middle;margin-right:6px">${r.rar}</span>${r.name}</h2>
+            <div class="modal-sub">总排名 #${r.rank} · 编号 ${r.id} · ${r.faction} · ${r.title} · 来源：${r.src}</div>
+          </div>
+          <button class="btn" id="m-close">✕</button>
+        </div>
+        <div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--card-muted);font-size:13px">
+          <strong>代表战役：</strong>${r.battle} &nbsp;|&nbsp; <strong>综合战力：</strong><span style="color:var(--primary);font-weight:800">${r.score}</span>
+        </div>
+        <div class="radar-box">
+          ${buildRadar(r.stats)}
+          <div class="stat-list">
+            ${STAT_NAMES.map((n, i) => `<div class="stat-item"><span style="color:var(--muted)">${n}</span><strong class="${statCls(r.stats[i])}">${r.stats[i]}</strong></div>`).join('')}
+          </div>
+        </div>
+        <div class="review-box">
+          <div style="font-size:12px;font-weight:700;color:var(--muted)">快速审阅标记（点击后可一键复制所有意见发给我批量调整）</div>
+          <div class="review-btns" id="m-actions">
+            ${['建议升档', '建议降档', '调整数值', '建议删除'].map((a) => `<button class="pill ${selAction === a ? 'active' : ''}" data-act="${a}">${a}</button>`).join('')}
+          </div>
+          <textarea class="note" id="m-note" placeholder="补充说明（例如：李广建议升到SSR，天运可保持86但统帅武勇提高）">${fl.note || ''}</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+            ${flags[r.id] ? `<button class="btn" id="m-unflag">取消标记</button>` : ''}
+            <button class="btn btn-primary" id="m-save">保存标记</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modal-bg').classList.add('open');
+      body.querySelector('#m-close').onclick = () => document.getElementById('modal-bg').classList.remove('open');
+      body.querySelectorAll('#m-actions .pill').forEach((btn) => {
+        btn.onclick = () => {
+          selAction = selAction === btn.dataset.act ? '' : btn.dataset.act;
+          body.querySelectorAll('#m-actions .pill').forEach((b) => b.classList.toggle('active', b.dataset.act === selAction));
+        };
+      });
+      const unflag = body.querySelector('#m-unflag');
+      if (unflag) {
+        unflag.onclick = () => {
+          delete flags[r.id];
+          document.getElementById('modal-bg').classList.remove('open');
+          render();
+          showToast(`已取消「${r.name}」的标记`);
+        };
+      }
+      body.querySelector('#m-save').onclick = () => {
+        const note = body.querySelector('#m-note').value.trim();
+        if (!selAction && !note) {
+          delete flags[r.id];
+        } else {
+          flags[r.id] = { action: selAction || '待调整', note, name: r.name, rank: r.rank, rar: r.rar, score: r.score };
+        }
+        document.getElementById('modal-bg').classList.remove('open');
+        render();
+        showToast(`已保存「${r.name}」审阅标记`);
+      };
+    }
+
+    document.getElementById('modal-bg').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-bg') e.target.classList.remove('open');
+    });
+    document.getElementById('q').addEventListener('input', (e) => { ui.q = e.target.value; ui.page = 1; render(); });
+    document.getElementById('src-filter').addEventListener('change', (e) => { ui.src = e.target.value; ui.page = 1; render(); });
+    document.getElementById('sort-by').addEventListener('change', (e) => { ui.sort = e.target.value; ui.page = 1; render(); });
+    document.querySelectorAll('#rar-pills .pill').forEach((p) => {
+      p.onclick = () => {
+        ui.rar = p.dataset.rar; ui.page = 1;
+        document.querySelectorAll('#rar-pills .pill').forEach((x) => x.classList.toggle('active', x === p));
+        render();
+      };
+    });
+    document.querySelectorAll('th[data-sort]').forEach((th) => {
+      th.onclick = () => {
+        ui.sort = th.dataset.sort;
+        document.getElementById('sort-by').value = ui.sort;
+        ui.page = 1;
+        render();
+      };
+    });
+    document.getElementById('prev-btn').onclick = () => { if (ui.page > 1) { ui.page--; render(); } };
+    document.getElementById('next-btn').onclick = () => { ui.page++; render(); };
+    document.getElementById('btn-clear-flags').onclick = () => {
+      if (!Object.keys(flags).length) return;
+      flags = {}; render(); showToast('已清空所有审阅标记');
+    };
+    document.getElementById('btn-export-flags').onclick = async () => {
+      const items = Object.entries(flags);
+      if (!items.length) { showToast('尚未标记任何将领，请先点击行内查看并标记'); return; }
+      const text = '【名将数值审阅意见】\n' + items.map(([id, f]) =>
+        `- #${f.rank} ${f.name} (${f.rar}, 战力${f.score}, ID:${id})：${f.action}${f.note ? ` —— ${f.note}` : ''}`
+      ).join('\n');
+      try { await navigator.clipboard.writeText(text); showToast(`已复制 ${items.length} 条审阅意见，可直接粘贴发送！`); }
+      catch { prompt('请复制以下审阅意见：', text); }
+    };
+
+    fetch('./data/generals-ranking-1922.csv?t=' + Date.now())
+      .then((r) => r.text())
+      .then((txt) => {
+        allRows = parseCSV(txt);
+        document.getElementById('k-total').textContent = allRows.length;
+        document.getElementById('k-ur').textContent = allRows.filter((x) => x.rar === 'UR').length;
+        document.getElementById('k-ssr').textContent = allRows.filter((x) => x.rar === 'SSR').length;
+        document.getElementById('k-sr').textContent = allRows.filter((x) => x.rar === 'SR').length;
+        document.getElementById('subtitle').textContent = `已加载全部 ${allRows.length} 位史实名将（UR 100 / SSR 350 / SR 1,472）· 点击任意一行查看六维雷达图并做审阅标记`;
+        render();
+      })
+      .catch(() => {
+        document.getElementById('subtitle').textContent = '加载 CSV 失败，请通过本地服务器打开 http://localhost:8765/review-roster.html';
+      });
+  </script>
+</body>
+</html>

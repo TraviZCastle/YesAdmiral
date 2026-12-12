@@ -22,7 +22,7 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=26';
+} from './data-generals.js?v=29';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -45,11 +45,11 @@ import {
   exportCardsCSV,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=26';
+} from './engine.js?v=29';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=26';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=29';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=26';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=29';
 import {
   getCloudSession,
   registerAccount,
