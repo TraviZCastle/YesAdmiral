@@ -99,6 +99,12 @@ if (typeof location !== 'undefined' && location.hostname.endsWith('.netlify.app'
 // DOM Shortcuts
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+const escapeHTML = (str) =>
+  String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
 function formatCountdown(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
