@@ -168,7 +168,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'bronze',
     icon: '🚩',
-    filter: { minStat: { key: 'command', val: 110 } },
+    filter: { minStat: { key: 'command', val: 105 } },
   },
   strategist: {
     id: 'strategist',
@@ -178,7 +178,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'emerald',
     icon: '📜',
-    filter: { minStat: { key: 'strategy', val: 110 } },
+    filter: { minStat: { key: 'strategy', val: 105 } },
   },
   logistics: {
     id: 'logistics',
@@ -188,7 +188,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'teal',
     icon: '⚙️',
-    filter: { minStat: { key: 'logistics', val: 110 } },
+    filter: { minStat: { key: 'logistics', val: 105 } },
   },
   prestige: {
     id: 'prestige',
@@ -198,7 +198,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'ochre',
     icon: '👑',
-    filter: { minStat: { key: 'prestige', val: 110 } },
+    filter: { minStat: { key: 'prestige', val: 105 } },
   },
   fortune: {
     id: 'fortune',
@@ -208,7 +208,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'ocean',
     icon: '✨',
-    filter: { minStat: { key: 'fortune', val: 110 } },
+    filter: { minStat: { key: 'fortune', val: 105 } },
   },
   valor: {
     id: 'valor',
@@ -218,7 +218,7 @@ export const PACK_KINDS = {
     tier: 'normal',
     theme: 'crimson',
     icon: '🔥',
-    filter: { minStat: { key: 'valor', val: 110 } },
+    filter: { minStat: { key: 'valor', val: 105 } },
   },
 };
 

@@ -304,10 +304,10 @@
     }
 
     function statCls(v) {
-      if (v >= 90) return 'stat-hi';
-      if (v >= 80) return 'stat-ssr';
-      if (v >= 68) return 'stat-sr';
-      if (v < 50) return 'stat-lo';
+      if (v >= 135) return 'stat-hi';
+      if (v >= 120) return 'stat-ssr';
+      if (v >= 102) return 'stat-sr';
+      if (v < 75) return 'stat-lo';
       return '';
     }
 
@@ -387,7 +387,7 @@
       }).join('');
       const spokes = angles.map((a) => `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`).join('');
       const pts = stats.map((v, i) => {
-        const norm = Math.max(0.15, Math.min(1, v / 100));
+        const norm = Math.max(0.15, Math.min(1, v / 150));
         return `${(cx + Math.cos(angles[i]) * maxR * norm).toFixed(1)},${(cy + Math.sin(angles[i]) * maxR * norm).toFixed(1)}`;
       }).join(' ');
       const labels = STAT_NAMES.map((lbl, i) => {
@@ -533,7 +533,7 @@
         document.getElementById('k-ur').textContent = urC;
         document.getElementById('k-ssr').textContent = ssrC;
         document.getElementById('k-sr').textContent = srC;
-        document.getElementById('subtitle').textContent = `已加载全部 ${allRows.length} 位史实名将（UR ${urC} / SSR ${ssrC} / SR ${srC}，百分制满值 100）· 表头 ▲▼ 支持独立升降序`;
+        document.getElementById('subtitle').textContent = `已加载全部 ${allRows.length} 位史实名将（UR ${urC} / SSR ${ssrC} / SR ${srC}，150 分制满值 150）· 表头 ▲▼ 支持独立升降序`;
         updateArrows();
         render();
       })

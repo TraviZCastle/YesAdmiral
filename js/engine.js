@@ -30,7 +30,7 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=35';
+} from './data-generals.js?v=39';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
 import { TROPHY_TRACKS } from './data-trophies.js';
 
@@ -70,31 +70,29 @@ export function formatSerial(id) {
   return String(id).padStart(6, '0');
 }
 
-export function computeCardScore(stats, talents = []) {
-  const vals = STATS.map((s) => stats[s.key] || 50);
-  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-  const maxStat = Math.max(...vals);
-  let talentBonus = 0;
-  for (const t of talents) {
-    const info = TALENT_CATALOG[t];
-    if (!info) continue;
-    if (info.rarity === 'UR') talentBonus += 9;
-    else if (info.rarity === 'SSR') talentBonus += 5.5;
-    else if (info.rarity === 'SR') talentBonus += 2.5;
-    else talentBonus += 1;
-  }
-  return Math.round(avg * 0.78 + maxStat * 0.16 + talentBonus);
+export function computeCardScore(stats, _talents = []) {
+  const c = stats.command ?? 60;
+  const s = stats.strategy ?? 60;
+  const l = stats.logistics ?? 60;
+  const p = stats.prestige ?? 60;
+  const f = stats.fortune ?? 60;
+  const v = stats.valor ?? 60;
+  return Math.max(1, Math.min(149, Math.round(c * 0.28 + s * 0.24 + l * 0.14 + p * 0.16 + f * 0.08 + v * 0.10)));
 }
 
 // Build a card from a curated historical general
 export function buildHistoricalCard(hist, uidSeed = Date.now()) {
   const rng = mulberry32((hist.id * 9973) ^ (uidSeed & 0xffff));
-  // Slight +/-2 natural variance on non-primary stats so each pull feels alive, while keeping base identity intact
+  // Slight +/-1 natural variance while strictly preserving 150-point cap (only base=150 reaches 150)
   const stats = {};
   for (const s of STATS) {
     const base = hist.baseStats[s.key];
-    const jitter = Math.round((rng() - 0.5) * 4);
-    stats[s.key] = Math.max(10, Math.min(198, base + jitter));
+    if (base >= 150) {
+      stats[s.key] = 150;
+    } else {
+      const jitter = Math.round((rng() - 0.5) * 2);
+      stats[s.key] = Math.max(20, Math.min(149, base + jitter));
+    }
   }
   const score = computeCardScore(stats, hist.talents);
   return {
@@ -150,31 +148,44 @@ export function buildProceduralCard(rarityKey, filter = {}, forcedId = null) {
   const scales = TROOP_SCALES_BY_RARITY[rarityKey] || TROOP_SCALES_BY_RARITY.N;
   const troopScale = scales[Math.floor(rng() * scales.length)];
 
-  // Stat ranges tailored to rarity
+  // Stat ranges strictly governed by real historical SR lower bound (94) on 150-point scale:
+  // N: 36-73 (cap 78, score <= 74) | R: 75-92 (cap 96, score 75-93) | SR+: real historical 94-146
   const ranges = {
-    N:   [24, 54],
-    R:   [50, 68],
-    SR:  [58, 78],
-    SSR: [76, 90],
-    UR:  [88, 99],
+    N:   [36, 73],
+    R:   [75, 92],
+    SR:  [92, 118],
+    SSR: [116, 134],
+    UR:  [132, 149],
   };
   const [lo, hi] = ranges[rarityKey] || ranges.N;
+  const tierStatCap = { N: 78, R: 96, SR: 126, SSR: 141, UR: 149 }[rarityKey] || 78;
+  const tierScoreCap = { N: 74, R: 93, SR: 121, SSR: 136, UR: 149 }[rarityKey] || 74;
   const stats = {};
   for (const s of STATS) {
     let val = Math.round(lo + rng() * (hi - lo));
-    // Branch affinity bonus
-    if (branchObj.id === 'cavalry' && s.key === 'valor') val += 10;
-    if (branchObj.id === 'strategist' && s.key === 'strategy') val += 12;
-    if (branchObj.id === 'navy' && s.key === 'logistics') val += 8;
-    if (branchObj.id === 'infantry' && s.key === 'command') val += 8;
-    if (branchObj.id === 'siege' && s.key === 'logistics') val += 10;
-    if (branchObj.id === 'combined' && s.key === 'command') val += 9;
-    stats[s.key] = Math.max(15, Math.min(195, val));
+    // Branch affinity bonus (150-point scale)
+    if (branchObj.id === 'cavalry' && s.key === 'valor') val += 5;
+    if (branchObj.id === 'strategist' && s.key === 'strategy') val += 6;
+    if (branchObj.id === 'navy' && s.key === 'logistics') val += 5;
+    if (branchObj.id === 'infantry' && s.key === 'command') val += 5;
+    if (branchObj.id === 'siege' && s.key === 'logistics') val += 5;
+    if (branchObj.id === 'combined' && s.key === 'command') val += 5;
+    stats[s.key] = Math.max(lo, Math.min(tierStatCap, val));
   }
 
-  // Honor minStat filter if present
+  // Honor minStat filter if present (clamped to rarity's 150-point cap!)
   if (filter.minStat) {
-    stats[filter.minStat.key] = Math.max(stats[filter.minStat.key], filter.minStat.val + Math.floor(rng() * 24));
+    const target = Math.min(tierStatCap, filter.minStat.val + Math.floor(rng() * 8));
+    stats[filter.minStat.key] = Math.max(stats[filter.minStat.key], target);
+  }
+
+  // Enforce strict score ceiling for N (<=74) and R (75-93) so procedural cards NEVER exceed real SR floor (94)
+  let rawScore = computeCardScore(stats);
+  if (rawScore > tierScoreCap) {
+    const scale = tierScoreCap / rawScore;
+    for (const s of STATS) {
+      stats[s.key] = Math.max(lo, Math.round(stats[s.key] * scale));
+    }
   }
 
   // Pick 1–3 talents suited to rarity
@@ -617,20 +628,23 @@ export function getMarketAvailability(state) {
   const basicRemainingMs = Math.max(0, BASIC_COOLDOWN_MS - (now - (state.market.lastBasicClaimAt || 0)));
   const basicReady = basicRemainingMs === 0;
 
-  const nextLegendsMilestone = (state.market.legendsClaimedMilestone || 0) + 10;
-  const legendsReady = state.level >= nextLegendsMilestone;
+  const claimedMilestone = state.market.legendsClaimedMilestone || 0;
+  const nextLegendsMilestone = claimedMilestone + 10;
+  const legendsPendingCount = Math.max(0, Math.floor((state.level - claimedMilestone) / 10));
+  const legendsReady = legendsPendingCount > 0;
 
   const unclaimedShelf = state.market.shelfOffers.filter(
     (o) => !state.market.claimedShelfIds.includes(o.slotId)
   );
 
-  const totalClaimable = (basicReady ? 1 : 0) + (legendsReady ? 1 : 0) + unclaimedShelf.length;
+  const totalClaimable = (basicReady ? 1 : 0) + legendsPendingCount + unclaimedShelf.length;
   const shelfResetMs = SHELF_INTERVAL_MS - (now % SHELF_INTERVAL_MS);
 
   return {
     basicReady,
     basicRemainingMs,
     legendsReady,
+    legendsPendingCount,
     nextLegendsMilestone,
     unclaimedShelf,
     totalClaimable,
@@ -676,11 +690,11 @@ export function claimShelfOffer(state, slotId) {
 export function claimAllMarket(state) {
   const claimed = [];
   const avail = getMarketAvailability(state);
-  if (avail.legendsReady && claimLegendsMilestone(state)) {
+  while (claimLegendsMilestone(state)) {
     claimed.push('goldLegends');
   }
   if (avail.basicReady && claimBasicSupply(state)) {
-    claimed.push('base×5');
+    claimed.push('base×3');
   }
   for (const offer of avail.unclaimedShelf) {
     if (claimShelfOffer(state, offer.slotId)) {

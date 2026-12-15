@@ -1,7 +1,7 @@
 // 3D WebGL Foil Booster Pack Mount + Mini Pack Renderer (Faithful to 100bcards-cloud.pages.dev)
 
 import { PACK_KINDS } from './data-packs.js';
-import { Pack3DRenderer, TearRibbonsFX } from './pack3d.js';
+import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=44';
 
 let activeRenderer = null;
 let ribbonsFX = null;
@@ -40,29 +40,10 @@ function getPackEmblemSVG(packId) {
 
 export function createPackVisualHTML(packId, { mini = false } = {}) {
   const def = PACK_KINDS[packId] || PACK_KINDS.base;
+  const artUrl = getPackMiniArtworkUrl(def.id);
   return `
-    <div class="foil-pack theme-${def.theme} ${mini ? 'foil-pack-mini' : ''}" data-pack-id="${def.id}">
-      <div class="pack-crimp pack-crimp-top"></div>
-      <div class="pack-body">
-        <div class="pack-pillow-sheen"></div>
-        <div class="pack-top-meta">
-          <span class="pack-cards-pill">${def.cards} 张卡</span>
-        </div>
-        <div class="pack-emblem">
-          <div class="pack-emblem-ring">${getPackEmblemSVG(def.id)}</div>
-        </div>
-        <div class="pack-bottom-meta">
-          <div class="pack-name-banner">${def.name}</div>
-          <div class="pack-rarity-strip">
-            <span class="pr-chip rar-N">N</span>
-            <span class="pr-chip rar-R">R</span>
-            <span class="pr-chip rar-SR">SR</span>
-            <span class="pr-chip rar-SSR">SSR</span>
-            <span class="pr-chip rar-UR">UR</span>
-          </div>
-        </div>
-      </div>
-      <div class="pack-crimp pack-crimp-bottom"></div>
+    <div class="foil-pack-art ${mini ? 'foil-pack-mini' : ''}" data-pack-id="${def.id}">
+      <img class="pack-art-img" src="${artUrl}" alt="${def.name}" draggable="false" />
     </div>
   `;
 }

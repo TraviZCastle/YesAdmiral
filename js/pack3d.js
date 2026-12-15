@@ -451,6 +451,109 @@ function buildPackTextureCanvas(packId) {
   return c;
 }
 
+const miniArtworkUrlCache = new Map();
+
+// Generates a static 2D foil pack image matching the exact 3D pack artwork & sawtooth silhouette
+// Pure static color shading for metallic material (no animation, matte crimp seal bars)
+export function getPackMiniArtworkUrl(packId) {
+  if (miniArtworkUrlCache.has(packId)) return miniArtworkUrlCache.get(packId);
+
+  const src = buildPackTextureCanvas(packId);
+  const W = 256;
+  const H = 370;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Exact 26-tooth sawtooth serrated silhouette matching the 3D WebGL shader
+  const teeth = 26;
+  const toothH = H * 0.0115;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, toothH);
+  for (let i = 0; i < teeth; i++) {
+    const xMid = ((i + 0.5) / teeth) * W;
+    const xEnd = ((i + 1) / teeth) * W;
+    ctx.lineTo(xMid, 0);
+    ctx.lineTo(xEnd, toothH);
+  }
+  ctx.lineTo(W, H - toothH);
+  for (let i = teeth - 1; i >= 0; i--) {
+    const xMid = ((i + 0.5) / teeth) * W;
+    const xStart = (i / teeth) * W;
+    ctx.lineTo(xMid, H);
+    ctx.lineTo(xStart, H - toothH);
+  }
+  ctx.closePath();
+  ctx.clip();
+
+  // 1. Identical pack artwork from the 3D pack
+  ctx.drawImage(src, 0, 0, W, H);
+
+  // 2. Matte vertical crimp ribs on top & bottom seals (no metallic reflection)
+  const sealH = Math.round(H * (64 / 740));
+  const drawMatteSeal = (y0) => {
+    for (let i = 0; i < 44; i++) {
+      const rx = (i / 44) * W;
+      const rw = W / 88;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(rx, y0, rw, sealH);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.fillRect(rx + rw, y0, rw, sealH);
+    }
+  };
+  drawMatteSeal(0);
+  drawMatteSeal(H - sealH);
+
+  // 3. Static metallic pillow color shading on pack body ONLY (strictly excludes top/bottom crimp seals)
+  const bodyY = sealH;
+  const bodyH = H - sealH * 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, bodyY, W, bodyH);
+  ctx.clip();
+
+  // Horizontal pillow curvature + brushed metallic tonal band (static color only)
+  const horiz = ctx.createLinearGradient(0, 0, W, 0);
+  horiz.addColorStop(0.00, 'rgba(8, 6, 18, 0.36)');
+  horiz.addColorStop(0.11, 'rgba(255, 250, 238, 0.16)');
+  horiz.addColorStop(0.24, 'rgba(255, 255, 255, 0.03)');
+  horiz.addColorStop(0.46, 'rgba(255, 248, 228, 0.14)');
+  horiz.addColorStop(0.70, 'rgba(10, 8, 22, 0.06)');
+  horiz.addColorStop(0.88, 'rgba(255, 248, 232, 0.11)');
+  horiz.addColorStop(1.00, 'rgba(8, 6, 18, 0.42)');
+  ctx.fillStyle = horiz;
+  ctx.fillRect(0, bodyY, W, bodyH);
+
+  // Diagonal static metallic sheen (no animation)
+  const diag = ctx.createLinearGradient(0, bodyY, W, bodyY + bodyH);
+  diag.addColorStop(0.00, 'rgba(255, 255, 255, 0.08)');
+  diag.addColorStop(0.26, 'rgba(255, 250, 235, 0.20)');
+  diag.addColorStop(0.42, 'rgba(255, 255, 255, 0.00)');
+  diag.addColorStop(0.78, 'rgba(0, 0, 0, 0.08)');
+  diag.addColorStop(1.00, 'rgba(0, 0, 0, 0.26)');
+  ctx.fillStyle = diag;
+  ctx.fillRect(0, bodyY, W, bodyH);
+
+  // Soft pillow top/bottom tuck shading near seals
+  const vert = ctx.createLinearGradient(0, bodyY, 0, bodyY + bodyH);
+  vert.addColorStop(0.00, 'rgba(0, 0, 0, 0.20)');
+  vert.addColorStop(0.09, 'rgba(255, 255, 255, 0.10)');
+  vert.addColorStop(0.22, 'rgba(255, 255, 255, 0.00)');
+  vert.addColorStop(0.85, 'rgba(0, 0, 0, 0.00)');
+  vert.addColorStop(1.00, 'rgba(0, 0, 0, 0.26)');
+  ctx.fillStyle = vert;
+  ctx.fillRect(0, bodyY, W, bodyH);
+
+  ctx.restore();
+  ctx.restore();
+
+  const url = c.toDataURL('image/png');
+  miniArtworkUrlCache.set(packId, url);
+  return url;
+}
+
 export class Pack3DRenderer {
   constructor(canvas) {
     this.canvas = canvas;

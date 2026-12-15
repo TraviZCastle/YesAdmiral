@@ -1,7 +1,7 @@
 // Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
 import { BRANCHES, STATS } from './config.js';
-import { formatSerial } from './engine.js?v=35';
+import { formatSerial } from './engine.js?v=39';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 export const MAX_DECKS = 5;
@@ -36,7 +36,7 @@ function buildDeckRadarSVG(sumStats) {
   const cx = 110;
   const cy = 92;
   const maxR = 58;
-  const maxScale = 500; // 5 generals * 100 max stat
+  const maxScale = 750; // 5 generals * 150 max stat
   const angles = STATS.map((_, i) => -Math.PI / 2 + (i * Math.PI * 2) / 6);
 
   const rings = [0.25, 0.5, 0.75, 1]
@@ -448,7 +448,7 @@ export async function exportDeckToPng(state, deck) {
 
       ctx.fillStyle = 'rgba(138, 90, 28, 0.16)';
       ctx.fillRect(px + 34, sy - 9, pw - 66, 8);
-      ctx.fillStyle = val >= 80 ? '#d97706' : val >= 68 ? '#7c3aed' : '#a7772f';
+      ctx.fillStyle = val >= 120 ? '#d97706' : val >= 102 ? '#7c3aed' : '#a7772f';
       ctx.fillRect(px + 34, sy - 9, Math.min(pw - 66, (val / 185) * (pw - 66)), 8);
 
       ctx.fillStyle = '#221b25';

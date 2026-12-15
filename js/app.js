@@ -22,7 +22,7 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=35';
+} from './data-generals.js?v=39';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -42,14 +42,13 @@ import {
   claimAllMarket,
   encodeShareCode,
   redeemShareCode,
-  exportCardsCSV,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=35';
+} from './engine.js?v=39';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=35';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=35';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=39';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
+import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
 import {
   getCloudSession,
   registerAccount,
@@ -87,6 +86,7 @@ const ui = {
   detailReturnTab: 'collection',
   revealQueue: [],
   revealIndex: 0,
+  revealSeen: new Set(),
   revealMeta: null,
   openingBusy: false,
 };
@@ -241,8 +241,7 @@ function renderChrome() {
 
   $('#level-bar-wrap').classList.toggle('hidden', !unlockedCore);
   $('#shared-dock').classList.toggle('hidden', !unlockedCore || Boolean(ui.detailCardUid));
-  $('#footer-opened').classList.toggle('hidden', !unlockedCore);
-  $('#btn-gifts').classList.toggle('hidden', !unlockedCore);
+  $('#btn-settings').classList.toggle('hidden', Boolean(ui.detailCardUid));
   $('#nav-market-btn').classList.toggle('hidden', !unlockedMarket);
 
   // Exact 100bcards 10-segment XP bar (1 XP = 1 cell, tinted by the rarity of the card that filled it!)
@@ -281,9 +280,7 @@ function renderChrome() {
     }
   }
 
-  // Footer
-  $('#footer-opened').innerHTML = `已开 <strong>${state.stats.packsOpened}</strong> 包`;
-  $('#btn-sound').textContent = sound.enabled ? '🔊 音效开' : '🔇 静音';
+  // Settings indicator
   renderCloudBtn();
 
   // Active nav button
@@ -293,16 +290,11 @@ function renderChrome() {
 }
 
 function renderCloudBtn() {
-  const btn = $('#btn-cloud-auth');
-  if (!btn) return;
+  const settingsBtn = $('#btn-settings');
+  if (!settingsBtn) return;
   const session = getCloudSession();
-  if (session?.username) {
-    btn.classList.add('logged-in');
-    btn.textContent = `☁️ ${session.username}`;
-  } else {
-    btn.classList.remove('logged-in');
-    btn.textContent = '☁️ 云账号';
-  }
+  settingsBtn.classList.toggle('logged-in', Boolean(session?.username));
+  settingsBtn.title = session?.username ? `设置（已登录：${session.username}）` : '设置';
 }
 
 function switchTab(tab) {
@@ -314,8 +306,12 @@ function switchTab(tab) {
   ui.tab = tab;
   ui.detailCardUid = null;
   $$('.view').forEach((v) => v.classList.remove('active'));
-  $(`#view-${tab}`).classList.add('active');
+  const targetView = $(`#view-${tab}`);
+  targetView.classList.add('active');
   renderAll();
+  targetView.scrollTop = 0;
+  const listMode = $('#collection-list-mode');
+  if (listMode) listMode.scrollTop = 0;
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -517,6 +513,7 @@ function completePackOpen(pending) {
   }
   ui.revealQueue = pending.res.cards;
   ui.revealIndex = 0;
+  ui.revealSeen = new Set();
   ui.revealMeta = pending.res;
   renderChrome();
   showRevealCard(0);
@@ -535,6 +532,7 @@ function handleOpenPack(packId, qty = 1) {
 
   ui.revealQueue = res.cards;
   ui.revealIndex = 0;
+  ui.revealSeen = new Set();
   ui.revealMeta = res;
 
   renderChrome();
@@ -609,28 +607,46 @@ function spawnCeremonyFX(rarity, layer) {
   }
 }
 
-function showRevealCard(idx) {
+function showRevealCard(idx, { dir = 0 } = {}) {
   const overlay = $('#reveal-overlay');
   overlay.classList.remove('hidden');
 
   const card = ui.revealQueue[idx];
+  if (!card) return;
+  ui.revealIndex = idx;
+  const alreadySeen = ui.revealSeen.has(idx);
+  ui.revealSeen.add(idx);
+
   const total = ui.revealQueue.length;
   const counter = $('#reveal-counter');
   const dotsWrap = $('#reveal-dots');
   const skipBtn = $('#btn-reveal-skip');
   const nextBtn = $('#btn-reveal-next');
   const slot = $('#reveal-card-slot');
+  slot.classList.toggle('swipeable', total > 1);
+  slot.style.transform = '';
+  slot.style.transition = '';
 
   if (total > 1) {
-    counter.textContent = `${idx + 1} / ${total}`;
+    counter.textContent = `${idx + 1} / ${total} · 左右滑动切换`;
     counter.classList.remove('hidden');
     skipBtn.classList.remove('hidden');
     nextBtn.textContent = idx < total - 1 ? '下一张' : '查看汇总';
     const dotCount = Math.min(total, 16);
+    const currentDot = total <= 16 ? idx : Math.min(dotCount - 1, Math.round((idx / (total - 1)) * (dotCount - 1)));
     dotsWrap.innerHTML = Array.from({ length: dotCount }, (_, i) => {
-      const mapped = Math.floor((idx / total) * dotCount);
-      return `<span class="rdot ${i <= mapped ? 'active' : ''}"></span>`;
+      const targetIdx = total <= 16 ? i : Math.round((i / (dotCount - 1)) * (total - 1));
+      const cls = i === currentDot ? 'rdot active current' : (i < currentDot ? 'rdot active' : 'rdot');
+      return `<button type="button" class="${cls}" data-reveal-idx="${targetIdx}" aria-label="第 ${targetIdx + 1} 张"></button>`;
     }).join('');
+    dotsWrap.querySelectorAll('.rdot').forEach((dotBtn) => {
+      dotBtn.addEventListener('click', () => {
+        const target = Number(dotBtn.dataset.revealIdx);
+        if (!Number.isNaN(target) && target !== ui.revealIndex) {
+          showRevealCard(target, { dir: target > ui.revealIndex ? 1 : -1 });
+        }
+      });
+    });
     dotsWrap.classList.remove('hidden');
   } else {
     counter.classList.add('hidden');
@@ -702,6 +718,31 @@ function showRevealCard(idx) {
 
   const dimAlpha = { N: 0.45, R: 0.56, SR: 0.70, SSR: 0.80, UR: 0.90 }[card.rarity] || 0.55;
   if (backdrop) backdrop.style.background = `rgba(16, 11, 24, ${dimAlpha})`;
+
+  if (alreadySeen) {
+    sound.playClick();
+    front.style.visibility = 'visible';
+    back.style.visibility = 'hidden';
+    if (gsap) {
+      gsap.set(flipper, { rotateY: 180, rotateX: 0 });
+      const slideX = dir !== 0 ? dir * 56 : 0;
+      gsap.fromTo(
+        flipper,
+        { x: slideX, opacity: 0.4, scale: 0.96 },
+        {
+          x: 0,
+          opacity: 1,
+          scale: 1,
+          duration: 0.22,
+          ease: 'power2.out',
+          onComplete: () => flipper.classList.add('settled-sway'),
+        }
+      );
+    } else {
+      flipper.classList.add('flipped');
+    }
+    return;
+  }
 
   sound.playFlip();
   if (gsap) {
@@ -1369,6 +1410,10 @@ function renderTrophies() {
     completedRungs += claimed + 1;
   }
   $('#trophies-summary').textContent = `${completedRungs} / ${TOTAL_TROPHY_RUNGS}`;
+  const trophiesMeta = $('#trophies-meta');
+  if (trophiesMeta) {
+    trophiesMeta.textContent = `达成各阶军功 · 累计已开 ${state.stats.packsOpened} 包`;
+  }
 
   const list = $('#trophies-list');
   list.innerHTML = '';
@@ -1432,8 +1477,11 @@ function renderTrophies() {
 // ============================================================
 // MARKET VIEW
 // ============================================================
+let lastMarketRenderKey = '';
+
 function renderMarket() {
   const avail = getMarketAvailability(state);
+  lastMarketRenderKey = `${state.market.shelfBucket}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
   $('#shelf-countdown').textContent = formatCountdown(avail.shelfResetMs);
 
   const claimAllBtn = $('#btn-claim-all');
@@ -1444,16 +1492,17 @@ function renderMarket() {
     claimAllBtn.classList.add('hidden');
   }
 
-  // Featured top banners: Golden Legends Pack + Basic Pack ×5
+  // Featured top banners: Golden Legends Pack + Basic Pack ×3
   const featured = $('#market-featured');
   featured.innerHTML = `
     <div class="market-banner banner-gold">
       <div class="mb-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>
       <div class="mb-info">
-        <h3>传奇名将金包</h3>
-        <p>${avail.legendsReady ? `已达 Lv ${avail.nextLegendsMilestone}，可免费领取！` : `达到 Lv ${avail.nextLegendsMilestone} 免费领取`}</p>
+        <h3>传奇名将金包${avail.legendsPendingCount > 1 ? ` <span class="mb-qty">×${avail.legendsPendingCount}</span>` : ''}</h3>
+        <p>${avail.legendsReady ? `已达 Lv ${avail.nextLegendsMilestone}，可免费领取${avail.legendsPendingCount > 1 ? ` ${avail.legendsPendingCount} 个` : ''}！` : `达到 Lv ${avail.nextLegendsMilestone} 免费领取`}</p>
         <button type="button" id="btn-claim-legends" class="mb-action-btn ${avail.legendsReady ? 'ready' : 'locked'}" ${avail.legendsReady ? '' : 'disabled'}>
           ${avail.legendsReady ? '免费领取' : `Lv ${avail.nextLegendsMilestone} 解锁`}
+          ${avail.legendsPendingCount > 0 ? `<span class="badge-red btn-corner-badge">${avail.legendsPendingCount}</span>` : ''}
         </button>
       </div>
     </div>
@@ -1462,9 +1511,9 @@ function renderMarket() {
       <div class="mb-pack">${createPackVisualHTML('base', { mini: true })}</div>
       <div class="mb-info">
         <h3>基础军需包 <span class="mb-qty">×3</span></h3>
-        <p>${avail.basicReady ? '每 10 分钟免费补给一次' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
+        <p id="basic-cooldown-desc">${avail.basicReady ? '每 10 分钟免费补给一次' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
         <button type="button" id="btn-claim-basic" class="mb-action-btn ${avail.basicReady ? 'ready-dark' : 'locked-light'}" ${avail.basicReady ? '' : 'disabled'}>
-          ${avail.basicReady ? '免费领取' : formatCountdown(avail.basicRemainingMs)}
+          <span id="basic-cooldown-btn-text">${avail.basicReady ? '免费领取' : formatCountdown(avail.basicRemainingMs)}</span>
           ${avail.basicReady ? `<span class="badge-red btn-corner-badge">1</span>` : ''}
         </button>
       </div>
@@ -1472,10 +1521,12 @@ function renderMarket() {
   `;
 
   featured.querySelector('#btn-claim-legends')?.addEventListener('click', () => {
-    if (claimLegendsMilestone(state)) {
+    let count = 0;
+    while (claimLegendsMilestone(state)) count += 1;
+    if (count > 0) {
       persistState();
       sound.playChest();
-      showToast('获得 传奇名将金包 ×1！', 'gold');
+      showToast(`获得 传奇名将金包 ×${count}！`, 'gold');
       renderAll();
     }
   });
@@ -1517,90 +1568,74 @@ function renderMarket() {
 }
 
 // ============================================================
-// FOOTER MODALS: ABOUT/SAVE & GIFTS
+// SETTINGS & GIFTS MODALS
 // ============================================================
-function openAboutSaveModal() {
+function openSettingsModal() {
   sound.playClick();
+  const session = getCloudSession();
+  const unlockedCore = state.stats.packsOpened > 0 || state.cards.length > 0;
   const wrap = document.createElement('div');
-  wrap.className = 'save-modal';
+  wrap.className = 'settings-modal';
   wrap.innerHTML = `
-    <p class="modal-lead"><strong>《百万雄兵》</strong>是一款古今中外军事将领集换卡游戏。所有进度自动保存在浏览器本地。</p>
-    <div class="save-actions-grid">
-      <button type="button" id="btn-export-json" class="pill-btn-white">💾 备份存档 (JSON)</button>
-      <button type="button" id="btn-import-json" class="pill-btn-white">📂 导入存档 (JSON)</button>
-      <button type="button" id="btn-export-csv" class="pill-btn-white">📊 导出图鉴 (CSV)</button>
-      <button type="button" id="btn-reset-save" class="pill-btn-danger">🗑️ 重置存档</button>
+    <div class="settings-summary-strip">
+      <div class="settings-stat-box">
+        <div class="settings-stat-val">${state.stats.packsOpened}</div>
+        <div class="settings-stat-lbl">已开卡包</div>
+      </div>
+      <div class="settings-stat-box">
+        <div class="settings-stat-val">${state.cards.length}</div>
+        <div class="settings-stat-lbl">收录名将</div>
+      </div>
+      <div class="settings-stat-box">
+        <div class="settings-stat-val">Lv ${state.level}</div>
+        <div class="settings-stat-lbl">统帅等级</div>
+      </div>
     </div>
-    <input type="file" id="import-file-input" accept=".json" class="hidden" />
+    <div class="settings-list">
+      <button type="button" id="btn-settings-cloud" class="settings-row-btn ${session?.username ? 'logged-in' : ''}">
+        <span>☁️ 云账号</span>
+        <span class="settings-row-sub">${session?.username ? escapeHTML(session.username) + ' · 已同步' : '未登录 · 点击登录/注册'}</span>
+      </button>
+      ${
+        unlockedCore
+          ? `<button type="button" id="btn-settings-gifts" class="settings-row-btn">
+              <span>🎁 赠礼兑换</span>
+              <span class="settings-row-sub">兑换好友分享码</span>
+            </button>`
+          : ''
+      }
+      <button type="button" id="btn-settings-sound" class="settings-row-btn">
+        <span>${sound.enabled ? '🔊 音效' : '🔇 音效'}</span>
+        <span class="settings-row-sub">${sound.enabled ? '已开启' : '已静音'}</span>
+      </button>
+    </div>
   `;
 
-  wrap.querySelector('#btn-export-json').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `baiwan-xiongbing-save-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('已导出本地存档 JSON');
+  wrap.querySelector('#btn-settings-cloud').addEventListener('click', () => {
+    openCloudAuthModal();
   });
 
-  const fileInput = wrap.querySelector('#import-file-input');
-  wrap.querySelector('#btn-import-json').addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!parsed || typeof parsed.level !== 'number' || !Array.isArray(parsed.cards)) {
-          throw new Error('invalid');
-        }
-        state = { ...createInitialState(), ...parsed };
-        refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
-        saveState(state);
-        closeModal();
-        renderAll();
-        showToast('存档导入成功！');
-        loadExtendedRoster()
-          .then(() => {
-            if (refreshHistoricalSavedCards(state, { syncCloud: true, force: true })) renderAll();
-          })
-          .catch(() => {});
-      } catch {
-        showToast('存档文件格式无效', 'error');
-      }
-    };
-    reader.readAsText(f);
-  });
+  const giftsBtn = wrap.querySelector('#btn-settings-gifts');
+  if (giftsBtn) {
+    giftsBtn.addEventListener('click', () => {
+      openGiftsModal();
+    });
+  }
 
-  wrap.querySelector('#btn-export-csv').addEventListener('click', () => {
-    const csv = '\uFEFF' + exportCardsCSV(state);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `百万雄兵_图鉴_${state.cards.length}张.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('已导出图鉴 CSV');
-  });
-
-  wrap.querySelector('#btn-reset-save').addEventListener('click', () => {
-    if (!confirm('确定要清空所有卡牌和进度，重新开始《百万雄兵》吗？')) return;
-    state = createInitialState();
+  const soundBtn = wrap.querySelector('#btn-settings-sound');
+  soundBtn.addEventListener('click', () => {
+    sound.enabled = !sound.enabled;
+    state.settings.sound = sound.enabled;
     saveState(state);
-    ui.tab = 'home';
-    ui.detailCardUid = null;
-    closeModal();
-    $$('.view').forEach((v) => v.classList.remove('active'));
-    $('#view-home').classList.add('active');
-    renderAll();
-    showToast('存档已重置，重新获得 10 个基础军需包！');
+    if (sound.enabled) sound.playClick();
+    soundBtn.innerHTML = `
+      <span>${sound.enabled ? '🔊 音效' : '🔇 音效'}</span>
+      <span class="settings-row-sub">${sound.enabled ? '已开启' : '已静音'}</span>
+    `;
+    renderChrome();
   });
 
-  openModal('关于与存档管理', wrap);
+  openModal('设置', wrap);
 }
 
 function openGiftsModal() {
@@ -1830,8 +1865,7 @@ function bindEvents() {
   // Reveal overlay
   $('#btn-reveal-next').addEventListener('click', () => {
     if (ui.revealIndex < ui.revealQueue.length - 1) {
-      ui.revealIndex += 1;
-      showRevealCard(ui.revealIndex);
+      showRevealCard(ui.revealIndex + 1, { dir: 1 });
     } else {
       finishReveal(ui.revealQueue.length > 1);
     }
@@ -1839,6 +1873,96 @@ function bindEvents() {
   $('#btn-reveal-skip').addEventListener('click', () => {
     sound.playClick();
     finishReveal(true);
+  });
+
+  // Multi-card reveal horizontal swipe (touch & mouse drag) + keyboard arrows
+  const revealSlot = $('#reveal-card-slot');
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  let swipeDx = 0;
+  let swipeTracking = false;
+  let swipeAxis = null; // 'x' | 'y' | null
+  let suppressNextClick = false;
+
+  const onSwipeStart = (x, y) => {
+    if (ui.revealQueue.length <= 1) return;
+    swipeStartX = x;
+    swipeStartY = y;
+    swipeDx = 0;
+    swipeTracking = true;
+    swipeAxis = null;
+    revealSlot.style.transition = 'none';
+  };
+  const onSwipeMove = (x, y) => {
+    if (!swipeTracking) return;
+    const dx = x - swipeStartX;
+    const dy = y - swipeStartY;
+    if (!swipeAxis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      swipeAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    }
+    if (swipeAxis === 'x') {
+      swipeDx = dx;
+      const atEdge = (dx > 0 && ui.revealIndex === 0) || (dx < 0 && ui.revealIndex === ui.revealQueue.length - 1);
+      const damped = atEdge ? dx * 0.28 : dx * 0.65;
+      revealSlot.style.transform = `translate3d(${damped}px, 0, 0)`;
+    }
+  };
+  const onSwipeEnd = () => {
+    if (!swipeTracking) return;
+    swipeTracking = false;
+    const threshold = 42;
+    if (swipeAxis === 'x' && Math.abs(swipeDx) > 12) {
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 120);
+    }
+    if (swipeAxis === 'x' && swipeDx <= -threshold && ui.revealIndex < ui.revealQueue.length - 1) {
+      showRevealCard(ui.revealIndex + 1, { dir: 1 });
+      return;
+    }
+    if (swipeAxis === 'x' && swipeDx >= threshold && ui.revealIndex > 0) {
+      showRevealCard(ui.revealIndex - 1, { dir: -1 });
+      return;
+    }
+    revealSlot.style.transition = 'transform 0.2s ease';
+    revealSlot.style.transform = 'translate3d(0, 0, 0)';
+  };
+
+  revealSlot.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) onSwipeStart(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  revealSlot.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) onSwipeMove(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  revealSlot.addEventListener('touchend', onSwipeEnd, { passive: true });
+  revealSlot.addEventListener('touchcancel', onSwipeEnd, { passive: true });
+
+  revealSlot.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    onSwipeStart(e.clientX, e.clientY);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !swipeTracking) return;
+    onSwipeMove(e.clientX, e.clientY);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch' || !swipeTracking) return;
+    onSwipeEnd();
+  });
+  revealSlot.addEventListener('click', (e) => {
+    if (suppressNextClick) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  window.addEventListener('keydown', (e) => {
+    const overlay = $('#reveal-overlay');
+    if (!overlay || overlay.classList.contains('hidden') || ui.revealQueue.length <= 1) return;
+    if (e.key === 'ArrowRight' && ui.revealIndex < ui.revealQueue.length - 1) {
+      showRevealCard(ui.revealIndex + 1, { dir: 1 });
+    } else if (e.key === 'ArrowLeft' && ui.revealIndex > 0) {
+      showRevealCard(ui.revealIndex - 1, { dir: -1 });
+    }
   });
 
   // Collection filters
@@ -1945,17 +2069,8 @@ function bindEvents() {
     }
   });
 
-  // Footer
-  $('#btn-about').addEventListener('click', openAboutSaveModal);
-  $('#btn-cloud-auth').addEventListener('click', openCloudAuthModal);
-  $('#btn-gifts').addEventListener('click', openGiftsModal);
-  $('#btn-sound').addEventListener('click', () => {
-    sound.enabled = !sound.enabled;
-    state.settings.sound = sound.enabled;
-    saveState(state);
-    if (sound.enabled) sound.playClick();
-    renderChrome();
-  });
+  // Top-right Settings button
+  $('#btn-settings').addEventListener('click', openSettingsModal);
 
   // Modal close
   $('#btn-modal-close').addEventListener('click', closeModal);
@@ -1964,11 +2079,26 @@ function bindEvents() {
     if (e.key === 'Escape') closeModal();
   });
 
-  // Live 1-second timer for Market cooldowns & shelf reset
+  // Live 1-second timer for Market cooldowns & shelf reset (text-only tick; full re-render only on state change!)
   setInterval(() => {
     if (state.level >= 2) {
       renderChrome();
-      if (ui.tab === 'market') renderMarket();
+      if (ui.tab === 'market') {
+        const avail = getMarketAvailability(state);
+        const key = `${state.market.shelfBucket}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
+        if (key !== lastMarketRenderKey) {
+          renderMarket();
+        } else {
+          const sc = $('#shelf-countdown');
+          if (sc) sc.textContent = formatCountdown(avail.shelfResetMs);
+          if (!avail.basicReady) {
+            const desc = $('#basic-cooldown-desc');
+            const btnTxt = $('#basic-cooldown-btn-text');
+            if (desc) desc.textContent = `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`;
+            if (btnTxt) btnTxt.textContent = formatCountdown(avail.basicRemainingMs);
+          }
+        }
+      }
     }
   }, 1000);
 }
@@ -1989,17 +2119,43 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
 
   for (const card of st.cards) {
     if (!card) continue;
-    if (!card.historical && card.rarity === 'N') continue;
 
-    // Clean any legacy R card that still carries old placeholder text
-    if (card.rarity === 'R') {
-      const hasOldPlaceholder = /战史|战争史/.test(String(card.battle || '')) || /史实档案：/.test(String(card.quote || ''));
-      if (hasOldPlaceholder) {
-        const pool = PROCEDURAL_POOLS[card.region] || PROCEDURAL_POOLS.china;
-        const seed = Math.abs(Number(card.id) || 1);
-        card.battle = pool.battles[seed % pool.battles.length];
-        card.quote = PROCEDURAL_QUOTES[seed % PROCEDURAL_QUOTES.length];
-        dirty = true;
+    // Migrate saved R & N cards strictly into the 150-point scale governed by SR floor (94):
+    // R: stats 75-96, score 75-93 | N: stats 36-78, score 36-74
+    if (card.rarity === 'N' || card.rarity === 'R') {
+      const isR = card.rarity === 'R';
+      const maxCap = isR ? 96 : 78;
+      const maxScore = isR ? 93 : 74;
+      const minFloor = isR ? 75 : 36;
+      if (card.stats) {
+        const vals = STATS.map((s) => Number(card.stats[s.key]) || 0);
+        const maxV = Math.max(...vals);
+        const minV = Math.min(...vals);
+        const curScore = Number(card.score) || 0;
+        const needsScale = maxV > maxCap || minV < minFloor || curScore > maxScore || curScore < minFloor;
+        if (needsScale) {
+          const oldHi = Math.max(maxV, isR ? 136 : 108);
+          const oldLo = Math.min(minV, isR ? 50 : 24);
+          const span = Math.max(1, oldHi - oldLo);
+          const targetHi = isR ? 92 : 73;
+          for (const s of STATS) {
+            const oldV = Number(card.stats[s.key]) || oldLo;
+            const norm = (oldV - oldLo) / span;
+            card.stats[s.key] = Math.max(minFloor, Math.min(maxCap, Math.round(minFloor + norm * (targetHi - minFloor))));
+          }
+          card.score = computeCardScore(card.stats, card.talents);
+          dirty = true;
+        }
+      }
+      if (isR) {
+        const hasOldPlaceholder = /战史|战争史/.test(String(card.battle || '')) || /史实档案：/.test(String(card.quote || ''));
+        if (hasOldPlaceholder) {
+          const pool = PROCEDURAL_POOLS[card.region] || PROCEDURAL_POOLS.china;
+          const seed = Math.abs(Number(card.id) || 1);
+          card.battle = pool.battles[seed % pool.battles.length];
+          card.quote = PROCEDURAL_QUOTES[seed % PROCEDURAL_QUOTES.length];
+          dirty = true;
+        }
       }
       continue;
     }
