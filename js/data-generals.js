@@ -468,6 +468,7 @@ const RAW_HISTORICAL = [
 
 export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
   id: r[0],
+  rawId: r[0],
   historical: true,
   name: r[1],
   subName: r[2],
@@ -491,10 +492,52 @@ export const HISTORICAL_GENERALS = RAW_HISTORICAL.map((r) => ({
   talents: r[13],
 }));
 
-export const HISTORICAL_BY_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.id, g]));
+const HISTORICAL_BY_RAW_ID = new Map(HISTORICAL_GENERALS.map((g) => [g.rawId, g]));
+export const HISTORICAL_BY_ID = new Map();
 export const HISTORICAL_BY_NAME = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
 
 export const HISTORICAL_BY_RARITY = { UR: [], SSR: [], SR: [], R: [] };
+const RARITY_SORT_RANK = { UR: 4, SSR: 3, SR: 2, R: 1, N: 0 };
+
+function computeBasePowerRaw(bs) {
+  if (!bs) return 0;
+  return (
+    (bs.command ?? 60) * 0.28 +
+    (bs.strategy ?? 60) * 0.24 +
+    (bs.logistics ?? 60) * 0.14 +
+    (bs.prestige ?? 60) * 0.16 +
+    (bs.fortune ?? 60) * 0.08 +
+    (bs.valor ?? 60) * 0.10
+  );
+}
+
+function assignPowerRankSerials() {
+  HISTORICAL_GENERALS.sort((a, b) => {
+    const rawA = computeBasePowerRaw(a.baseStats);
+    const rawB = computeBasePowerRaw(b.baseStats);
+    const scoreDiff = Math.round(rawB) - Math.round(rawA);
+    if (scoreDiff !== 0) return scoreDiff;
+    if (Math.abs(rawB - rawA) > 1e-9) return rawB - rawA;
+    const rarDiff = (RARITY_SORT_RANK[b.baseRarity] || 0) - (RARITY_SORT_RANK[a.baseRarity] || 0);
+    if (rarDiff !== 0) return rarDiff;
+    const cmdDiff = (b.baseStats?.command || 0) - (a.baseStats?.command || 0);
+    if (cmdDiff !== 0) return cmdDiff;
+    const strDiff = (b.baseStats?.strategy || 0) - (a.baseStats?.strategy || 0);
+    if (strDiff !== 0) return strDiff;
+    const preDiff = (b.baseStats?.prestige || 0) - (a.baseStats?.prestige || 0);
+    if (preDiff !== 0) return preDiff;
+    return (a.rawId || 0) - (b.rawId || 0);
+  });
+
+  HISTORICAL_BY_ID.clear();
+  for (let i = 0; i < HISTORICAL_GENERALS.length; i++) {
+    const g = HISTORICAL_GENERALS[i];
+    g.id = i + 1;
+    HISTORICAL_BY_ID.set(g.id, g);
+  }
+  rebuildRarityBuckets();
+}
+
 function rebuildRarityBuckets() {
   HISTORICAL_BY_RARITY.UR.length = 0;
   HISTORICAL_BY_RARITY.SSR.length = 0;
@@ -506,7 +549,7 @@ function rebuildRarityBuckets() {
     }
   }
 }
-rebuildRarityBuckets();
+assignPowerRankSerials();
 
 // Procedural pools for the remaining slots in the 1,000,000 roster (百万雄兵)
 export const PROCEDURAL_POOLS = {
@@ -757,6 +800,7 @@ function synthesizeRosterEntry(tuple, rarity) {
 
   return {
     id,
+    rawId: id,
     qid,
     historical: true,
     name,
@@ -794,8 +838,8 @@ export function loadExtendedRoster() {
     for (const { rar, rows } of shards) {
       if (!Array.isArray(rows)) continue;
       for (const tuple of rows) {
-        const [id, qid] = tuple;
-        const existing = HISTORICAL_BY_ID.get(id);
+        const [rawId, qid, name] = tuple;
+        const existing = HISTORICAL_BY_RAW_ID.get(rawId) || HISTORICAL_BY_NAME.get(name);
         if (existing) {
           if (qid && !existing.qid) existing.qid = qid;
           if (existing.baseRarity !== rar) {
@@ -804,12 +848,12 @@ export function loadExtendedRoster() {
         } else {
           const entry = synthesizeRosterEntry(tuple, rar);
           HISTORICAL_GENERALS.push(entry);
-          HISTORICAL_BY_ID.set(id, entry);
+          HISTORICAL_BY_RAW_ID.set(rawId, entry);
           HISTORICAL_BY_NAME.set(entry.name, entry);
         }
       }
     }
-    rebuildRarityBuckets();
+    assignPowerRankSerials();
     return HISTORICAL_GENERALS.length;
   });
   return extendedRosterPromise;

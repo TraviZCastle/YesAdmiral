@@ -22,7 +22,7 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=39';
+} from './data-generals.js?v=45';
 import { PACK_KINDS } from './data-packs.js';
 import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
 import {
@@ -44,9 +44,9 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=39';
+} from './engine.js?v=45';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=39';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=45';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
 import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
 import {
@@ -90,6 +90,11 @@ const ui = {
   revealMeta: null,
   openingBusy: false,
 };
+
+// Apply bottom safe offset ONLY on Netlify Free-tier domains where the Powered by Netlify floating badge renders
+if (typeof location !== 'undefined' && location.hostname.endsWith('.netlify.app')) {
+  document.body.classList.add('on-netlify');
+}
 
 // DOM Shortcuts
 const $ = (sel) => document.querySelector(sel);
@@ -2161,11 +2166,10 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
     }
 
     const numId = Number(card.id);
-    let hist = (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))
-      ? (HISTORICAL_BY_ID.get(numId) || null)
-      : null;
-    if (!hist && card.name) {
-      hist = HISTORICAL_BY_NAME.get(card.name) || null;
+    // Match by general name FIRST so power-ranked serial renumbering never swaps identities!
+    let hist = card.name ? (HISTORICAL_BY_NAME.get(card.name) || null) : null;
+    if (!hist && (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))) {
+      hist = HISTORICAL_BY_ID.get(numId) || null;
     }
 
     // If roster is loaded and this SR/SSR/UR card was purged (e.g. 朝鲜世祖, 尼古拉斯·林德利·洛佩斯, non-generals), replace it cleanly with a verified general of the same rarity!

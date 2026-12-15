@@ -14,6 +14,12 @@
   --shadow-card: 0 18px 42px rgba(34, 27, 37, 0.22);
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --netlify-safe-bottom: 0px;
+}
+@media (max-width: 960px) {
+  body.on-netlify {
+    --netlify-safe-bottom: 64px;
+  }
 }
 
 * {
@@ -50,7 +56,7 @@ html, body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 10px 14px calc(68px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 14px calc(68px + var(--netlify-safe-bottom) + env(safe-area-inset-bottom, 0px));
   position: relative;
 }
 
@@ -103,8 +109,8 @@ html, body {
 .view-home .pack-stage {
   flex: 1;
   min-height: 0;
-  gap: 24px;
-  padding: 6px 0 4px;
+  gap: 18px;
+  padding: 4px 0 2px;
 }
 
 /* Scrollable views: Collection (list), Formation, Trophies, Market */
@@ -145,12 +151,12 @@ html, body {
 }
 
 @media (max-width: 520px), (max-height: 760px) {
-  .app { padding: 10px 14px calc(68px + env(safe-area-inset-bottom, 0px)); }
-  .top-settings-btn { top: 10px; right: 14px; width: 34px; height: 34px; font-size: 0.96rem; }
-  .hero-header { margin-top: 4px; margin-bottom: 4px; }
-  .brand-title { font-size: clamp(1.78rem, 6vw, 2.2rem); }
-  .brand-sub { margin-top: 4px; font-size: 0.78rem; }
-  .level-bar-wrap { margin-top: 8px; padding: 4px 12px; gap: 7px; }
+  .app { padding: 8px 14px calc(66px + var(--netlify-safe-bottom) + env(safe-area-inset-bottom, 0px)); }
+  .top-settings-btn { top: 8px; right: 14px; width: 34px; height: 34px; font-size: 0.96rem; }
+  .hero-header { margin-top: 2px; margin-bottom: 2px; }
+  .brand-title { font-size: clamp(1.7rem, 5.8vw, 2.15rem); }
+  .brand-sub { margin-top: 3px; font-size: 0.76rem; }
+  .level-bar-wrap { margin-top: 6px; padding: 4px 12px; gap: 7px; }
   .section-header { margin-bottom: 8px; padding-right: 42px; }
   .section-title { font-size: 1.28rem; }
 }
@@ -341,7 +347,7 @@ html, body {
   --glow: rgba(255, 245, 215, 0.9);
   --glow2: rgba(235, 220, 180, 0.5);
   position: relative;
-  width: clamp(160px, min(48vw, 25dvh), 218px);
+  width: clamp(144px, min(44vw, 22dvh), 208px);
   aspect-ratio: 104 / 150;
   animation: packFloat3d 5.2s ease-in-out infinite;
   z-index: 4;
@@ -806,7 +812,7 @@ html, body {
 /* My Packs Tray */
 .my-packs-wrap {
   margin-top: 0;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   display: flex;
   justify-content: center;
   flex-shrink: 0;
@@ -1414,7 +1420,7 @@ html, body {
     gap: 8px;
     max-height: 98dvh;
     overflow: hidden;
-    padding: 4px 0;
+    padding: 4px 0 calc(8px + var(--netlify-safe-bottom));
   }
 }
 
@@ -2903,7 +2909,7 @@ html, body {
 .shared-dock {
   position: fixed;
   left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  bottom: calc(10px + var(--netlify-safe-bottom) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 40;
   display: inline-flex;
