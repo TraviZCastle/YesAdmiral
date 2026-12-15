@@ -12,7 +12,7 @@ import {
   computeRankOutOfMillion,
 } from './config.js';
 import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=39';
-import { formatSerial } from './engine.js?v=45';
+import { formatSerial } from './engine.js?v=48';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {
@@ -516,6 +516,7 @@ export function createCompactCardElement(card, { onClick, onToggleFav, showNew =
       <span class="binder-serial">NO. ${formatSerial(card.id)}</span>
       <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}</span>
       ${showNew && card._isNew ? `<span class="binder-new-tag">NEW</span>` : ''}
+      ${(card.copies || 1) > 1 ? `<span class="binder-copies-tag">×${card.copies}</span>` : ''}
       ${card.historical ? `<span class="binder-hist-dot" title="史实名将">🏛</span>` : ''}
     </div>
     <div class="binder-info">

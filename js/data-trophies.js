@@ -1,83 +1,178 @@
 // Multi-tier achievement tracks (军功成就) with 5 color-coded rungs (TW, TB, TP, TO, TX)
-// Completing each rung automatically awards a themed military pack!
+// 53 tracks across 5 categories: 征战生涯 / 珍稀六维 / 战区时代 / 兵种专精 / 历史羁绊
 
 export const TROPHY_TIERS = ['TW', 'TB', 'TP', 'TO', 'TX']; // White, Blue, Purple, Orange, Rainbow
 
+export const TROPHY_CATEGORIES = [
+  { id: 'all', label: '全部', icon: '🏆' },
+  { id: 'bonds', label: '历史羁绊', icon: '🏛️' },
+  { id: 'career', label: '征战生涯', icon: '🎖️' },
+  { id: 'rarity_stats', label: '珍稀六维', icon: '💎' },
+  { id: 'world', label: '战区时代', icon: '🌍' },
+  { id: 'branches', label: '兵种专精', icon: '⚔️' },
+];
+
+export const HONOR_RANKS = [
+  { minPct: 0,  title: '新晋校尉', badge: '🥉' },
+  { minPct: 12, title: '讨逆将军', badge: '⚔️' },
+  { minPct: 26, title: '征西将军', badge: '🛡️' },
+  { minPct: 42, title: '骠骑大将军', badge: '🐎' },
+  { minPct: 58, title: '大司马', badge: '👑' },
+  { minPct: 75, title: '柱国大元帅', badge: '🌟' },
+  { minPct: 90, title: '百万雄兵之主', badge: '🏆' },
+];
+
+export function getHonorRank(completedRungs, totalRungs) {
+  const pct = totalRungs > 0 ? (completedRungs / totalRungs) * 100 : 0;
+  let current = HONOR_RANKS[0];
+  for (const r of HONOR_RANKS) {
+    if (pct >= r.minPct) current = r;
+  }
+  return { ...current, pct };
+}
+
+// Helpers for clean, fast metric evaluation
+function ownedNameSet(s) {
+  const set = new Set();
+  for (const c of s.cards || []) {
+    if (c && c.name) set.add(c.name);
+  }
+  return set;
+}
+
+function uniqueHistoricalCount(s, predicate = null) {
+  const set = new Set();
+  for (const c of s.cards || []) {
+    if (!c || !c.historical) continue;
+    if (predicate && !predicate(c)) continue;
+    set.add(c.name || c.id);
+  }
+  return set.size;
+}
+
+function uniqueStatMasterCount(s, statKey, threshold = 135) {
+  const set = new Set();
+  for (const c of s.cards || []) {
+    if (!c || !c.stats) continue;
+    if ((c.stats[statKey] || 0) >= threshold) {
+      set.add(c.name || c.id);
+    }
+  }
+  return set.size;
+}
+
+function fullDecksCount(s) {
+  const decks = Array.isArray(s.decks) ? s.decks : [];
+  let count = 0;
+  for (const d of decks) {
+    const slots = d?.slots || {};
+    const filled = Object.values(slots).filter(Boolean).length;
+    if (filled >= 5) count += 1;
+  }
+  return count;
+}
+
+function bestFullDeckPower(s) {
+  const decks = Array.isArray(s.decks) ? s.decks : [];
+  if (!decks.length) return 0;
+  const byUid = new Map((s.cards || []).map((c) => [c.uid, c]));
+  let best = 0;
+  for (const d of decks) {
+    const uids = Object.values(d?.slots || {}).filter(Boolean);
+    if (uids.length < 5) continue;
+    let sum = 0;
+    let valid = 0;
+    for (const uid of uids) {
+      const card = byUid.get(uid);
+      if (card) {
+        sum += Number(card.score) || 0;
+        valid += 1;
+      }
+    }
+    if (valid >= 5 && sum > best) best = sum;
+  }
+  return best;
+}
+
+function makeBondTrack(id, title, subtitle, members) {
+  const half = Math.max(1, Math.floor(members.length / 2));
+  const targets = members.length <= 2
+    ? [members.length]
+    : members.length <= 4
+      ? [half, members.length]
+      : [2, Math.ceil(members.length * 0.6), members.length];
+  const rewards = targets.map((_, idx) => (idx === targets.length - 1 ? 'goldLegends' : 'historical'));
+  return {
+    id,
+    category: 'bonds',
+    title,
+    bondMembers: members,
+    desc: (t) => (t >= members.length ? `${subtitle}（集齐全部 ${members.length} 位）` : `${subtitle}（集齐 ${t} / ${members.length} 位）`),
+    targets,
+    rewards,
+    metric: (s) => {
+      const owned = ownedNameSet(s);
+      let n = 0;
+      for (const m of members) {
+        if (owned.has(m)) n += 1;
+      }
+      return n;
+    },
+  };
+}
+
 export const TROPHY_TRACKS = [
+  // ============================================================
+  // 1. 征战生涯 (career) — 10 tracks
+  // ============================================================
   {
     id: 'packs_opened',
+    category: 'career',
     title: '开疆拓土',
     desc: (t) => `累计开启 ${t} 个卡包`,
-    targets: [10, 30, 80, 200, 500],
+    targets: [10, 50, 200, 500, 1000],
     rewards: ['rare', 'chinaRare', 'historical', 'mega', 'goldLegends'],
-    metric: (s) => s.stats.packsOpened,
+    metric: (s) => s.stats.packsOpened || 0,
   },
   {
     id: 'collection_size',
+    category: 'career',
     title: '点将成军',
-    desc: (t) => `图鉴收录 ${t} 名不同将领`,
-    targets: [10, 30, 75, 150, 300],
+    desc: (t) => `图鉴收录 ${t} 张将领卡牌`,
+    targets: [10, 50, 200, 600, 1500],
     rewards: ['china', 'rare', 'historical', 'mega', 'gold'],
-    metric: (s) => s.cards.length,
+    metric: (s) => (s.cards || []).length,
   },
   {
     id: 'player_level',
+    category: 'career',
     title: '登坛拜将',
     desc: (t) => `统帅等级达到 Lv ${t}`,
-    targets: [3, 8, 15, 30, 50],
+    targets: [5, 20, 80, 200, 500],
     rewards: ['rare', 'europeRare', 'superRare', 'mega', 'goldLegends'],
-    metric: (s) => s.level,
+    metric: (s) => s.level || 1,
   },
   {
     id: 'historical_count',
+    category: 'career',
     title: '青史留名',
-    desc: (t) => `收集 ${t} 位史实名将`,
-    targets: [3, 10, 25, 50, 80],
+    desc: (t) => `收集 ${t} 位不同史实名将`,
+    targets: [5, 30, 120, 400, 1000],
     rewards: ['historical', 'historical', 'goldLegends', 'goldLegends', 'goldLegends'],
-    metric: (s) => new Set(s.cards.filter((c) => c.historical).map((c) => c.id)).size,
+    metric: (s) => uniqueHistoricalCount(s),
   },
   {
-    id: 'full_house',
-    title: '五阶齐备',
-    desc: (t) => `集齐 ${t} 种不同稀有度卡牌`,
-    targets: [2, 3, 4, 5],
-    rewards: ['base', 'rare', 'superRare', 'goldLegends'],
-    metric: (s) => new Set(s.cards.map((c) => c.rarity)).size,
-  },
-  {
-    id: 'rarity_R',
-    title: '精锐云集',
-    desc: (t) => `拥有 ${t} 张 R 或以上卡牌`,
-    targets: [5, 20, 50, 120, 250],
-    rewards: ['rare', 'chinaRare', 'superRare', 'mega', 'gold'],
-    metric: (s) => s.cards.filter((c) => ['R', 'SR', 'SSR', 'UR'].includes(c.rarity)).length,
-  },
-  {
-    id: 'rarity_SR',
-    title: '名将如云',
-    desc: (t) => `拥有 ${t} 张 SR 或以上卡牌`,
-    targets: [2, 8, 20, 50, 100],
-    rewards: ['superRare', 'historical', 'mega', 'gold', 'goldLegends'],
-    metric: (s) => s.cards.filter((c) => ['SR', 'SSR', 'UR'].includes(c.rarity)).length,
-  },
-  {
-    id: 'rarity_SSR',
-    title: '统帅辈出',
-    desc: (t) => `拥有 ${t} 张 SSR 或以上卡牌`,
-    targets: [1, 3, 8, 20, 40],
-    rewards: ['historical', 'gold', 'goldLegends', 'goldLegends', 'goldLegends'],
-    metric: (s) => s.cards.filter((c) => ['SSR', 'UR'].includes(c.rarity)).length,
-  },
-  {
-    id: 'rarity_UR',
-    title: '兵圣降世',
-    desc: (t) => `拥有 ${t} 张 UR 兵圣卡牌`,
-    targets: [1, 3, 6, 12],
-    rewards: ['goldLegends', 'goldLegends', 'goldLegends', 'goldLegends'],
-    metric: (s) => s.cards.filter((c) => c.rarity === 'UR').length,
+    id: 'market_claims',
+    category: 'career',
+    title: '兵马未动',
+    desc: (t) => `在军需处累计领取 ${t} 次补给`,
+    targets: [5, 20, 60, 150, 400],
+    rewards: ['cavalry', 'rare', 'historical', 'mega', 'gold'],
+    metric: (s) => s.stats.marketClaims || 0,
   },
   {
     id: 'pack_taster',
+    category: 'career',
     title: '博采众长',
     desc: (t) => `开启过 ${t} 种不同类型的卡包`,
     targets: [3, 6, 10, 15, 20],
@@ -85,57 +180,349 @@ export const TROPHY_TRACKS = [
     metric: (s) => Object.keys(s.stats.packKindsOpened || {}).length,
   },
   {
-    id: 'all_regions',
-    title: '横扫六合',
-    desc: (t) => `收集来自 ${t} 个不同战区的将领`,
-    targets: [2, 4, 6],
-    rewards: ['rare', 'historical', 'gold'],
-    metric: (s) => new Set(s.cards.map((c) => c.region)).size,
+    id: 'hot_streak',
+    category: 'career',
+    title: '势如破竹',
+    desc: (t) => `连续 ${t} 包开出 R 及以上将领`,
+    targets: [3, 5, 8, 12, 20],
+    rewards: ['rare', 'superRare', 'mega', 'gold', 'goldLegends'],
+    metric: (s) => s.stats.bestHotStreak || 0,
   },
   {
-    id: 'all_eras',
-    title: '纵贯古今',
-    desc: (t) => `收集跨越 ${t} 个不同时代的将领`,
-    targets: [2, 3, 5],
-    rewards: ['rare', 'superRare', 'gold'],
-    metric: (s) => new Set(s.cards.map((c) => c.era)).size,
+    id: 'favorites_count',
+    category: 'career',
+    title: '帐下亲信',
+    desc: () => '收藏 1 位心仪将领',
+    targets: [1],
+    rewards: ['base'],
+    metric: (s) => (s.cards || []).filter((c) => c.favorite).length,
+  },
+  {
+    id: 'formations_built',
+    category: 'career',
+    title: '排兵布阵',
+    desc: () => '编成 1 支满编五将阵容',
+    targets: [1],
+    rewards: ['rare'],
+    metric: (s) => fullDecksCount(s),
+  },
+  {
+    id: 'elite_legion_power',
+    category: 'career',
+    title: '王牌军团',
+    desc: (t) => `单支满编阵容总战力达到 ${t}`,
+    targets: [500, 600, 660, 700, 720],
+    rewards: ['rare', 'superRare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => bestFullDeckPower(s),
+  },
+
+  // ============================================================
+  // 2. 珍稀与六维 (rarity_stats) — 12 tracks
+  // ============================================================
+  {
+    id: 'full_house',
+    category: 'rarity_stats',
+    title: '五阶齐备',
+    desc: (t) => `集齐 ${t} 种不同稀有度卡牌`,
+    targets: [2, 3, 4, 5],
+    rewards: ['base', 'rare', 'superRare', 'goldLegends'],
+    metric: (s) => new Set((s.cards || []).map((c) => c.rarity)).size,
+  },
+  {
+    id: 'rarity_R',
+    category: 'rarity_stats',
+    title: '精锐云集',
+    desc: (t) => `拥有 ${t} 张 R 或以上卡牌`,
+    targets: [10, 50, 150, 400, 1000],
+    rewards: ['rare', 'chinaRare', 'superRare', 'mega', 'gold'],
+    metric: (s) => (s.cards || []).filter((c) => ['R', 'SR', 'SSR', 'UR'].includes(c.rarity)).length,
+  },
+  {
+    id: 'rarity_SR',
+    category: 'rarity_stats',
+    title: '名将如云',
+    desc: (t) => `拥有 ${t} 张 SR 或以上卡牌`,
+    targets: [5, 30, 100, 300, 800],
+    rewards: ['superRare', 'historical', 'mega', 'gold', 'goldLegends'],
+    metric: (s) => (s.cards || []).filter((c) => ['SR', 'SSR', 'UR'].includes(c.rarity)).length,
+  },
+  {
+    id: 'rarity_SSR',
+    category: 'rarity_stats',
+    title: '统帅辈出',
+    desc: (t) => `拥有 ${t} 张 SSR 或以上卡牌`,
+    targets: [1, 10, 40, 100, 200],
+    rewards: ['historical', 'gold', 'goldLegends', 'goldLegends', 'goldLegends'],
+    metric: (s) => (s.cards || []).filter((c) => ['SSR', 'UR'].includes(c.rarity)).length,
+  },
+  {
+    id: 'rarity_UR',
+    category: 'rarity_stats',
+    title: '兵圣降世',
+    desc: (t) => `收集 ${t} 位不同 UR 兵圣将领`,
+    targets: [1, 5, 15, 40, 80],
+    rewards: ['goldLegends', 'goldLegends', 'goldLegends', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.rarity === 'UR'),
   },
   {
     id: 'talents_collected',
+    category: 'rarity_stats',
     title: '百战奇谋',
     desc: (t) => `解锁 ${t} 种不同的将星天赋`,
-    targets: [8, 18, 30, 45],
-    rewards: ['strategist', 'rare', 'historical', 'gold'],
+    targets: [10, 25, 45, 70, 100],
+    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
     metric: (s) => {
       const set = new Set();
-      s.cards.forEach((c) => (c.talents || []).forEach((tl) => set.add(tl)));
+      (s.cards || []).forEach((c) => (c.talents || []).forEach((tl) => set.add(tl)));
       return set.size;
     },
   },
   {
-    id: 'hot_streak',
-    title: '势如破竹',
-    desc: (t) => `连续 ${t} 包开出 R 及以上将领`,
-    targets: [3, 5, 8, 12],
-    rewards: ['rare', 'superRare', 'mega', 'gold'],
-    metric: (s) => s.stats.bestHotStreak || 0,
+    id: 'stat_master_command',
+    category: 'rarity_stats',
+    title: '统御天下',
+    desc: (t) => `拥有 ${t} 位统帅 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['command', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'command', 135),
   },
   {
-    id: 'market_claims',
-    title: '兵马未动',
-    desc: (t) => `在军需处累计领取 ${t} 次补给`,
-    targets: [3, 12, 30, 60, 120],
-    rewards: ['cavalry', 'rare', 'historical', 'mega', 'gold'],
-    metric: (s) => s.stats.marketClaims || 0,
+    id: 'stat_master_strategy',
+    category: 'rarity_stats',
+    title: '神机妙算',
+    desc: (t) => `拥有 ${t} 位谋略 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'strategy', 135),
   },
   {
-    id: 'favorites_count',
-    title: '帐下亲信',
-    desc: (t) => `收藏 ${t} 位心仪将领`,
-    targets: [1, 5, 15, 30],
-    rewards: ['base', 'rare', 'historical', 'superRare'],
-    metric: (s) => s.cards.filter((c) => c.favorite).length,
+    id: 'stat_master_logistics',
+    category: 'rarity_stats',
+    title: '萧何转饷',
+    desc: (t) => `拥有 ${t} 位后勤 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['logistics', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'logistics', 135),
   },
+  {
+    id: 'stat_master_prestige',
+    category: 'rarity_stats',
+    title: '威震四海',
+    desc: (t) => `拥有 ${t} 位威望 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['prestige', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'prestige', 135),
+  },
+  {
+    id: 'stat_master_fortune',
+    category: 'rarity_stats',
+    title: '天命所归',
+    desc: (t) => `拥有 ${t} 位天运 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['fortune', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'fortune', 135),
+  },
+  {
+    id: 'stat_master_valor',
+    category: 'rarity_stats',
+    title: '万人之敌',
+    desc: (t) => `拥有 ${t} 位武勇 ≥ 135 的名将`,
+    targets: [1, 5, 15, 35, 60],
+    rewards: ['valor', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueStatMasterCount(s, 'valor', 135),
+  },
+
+  // ============================================================
+  // 3. 战区与时代 (world) — 11 tracks
+  // ============================================================
+  {
+    id: 'all_regions',
+    category: 'world',
+    title: '横扫六合',
+    desc: (t) => `收集来自 ${t} 个不同战区的将领`,
+    targets: [2, 4, 6],
+    rewards: ['rare', 'historical', 'gold'],
+    metric: (s) => new Set((s.cards || []).map((c) => c.region)).size,
+  },
+  {
+    id: 'all_eras',
+    category: 'world',
+    title: '纵贯古今',
+    desc: (t) => `收集跨越 ${t} 个不同时代的将领`,
+    targets: [2, 3, 5],
+    rewards: ['rare', 'superRare', 'gold'],
+    metric: (s) => new Set((s.cards || []).map((c) => c.era)).size,
+  },
+  {
+    id: 'region_china',
+    category: 'world',
+    title: '华夏柱石',
+    desc: (t) => `收集 ${t} 位华夏战区史实名将`,
+    targets: [5, 25, 80, 180, 300],
+    rewards: ['china', 'chinaRare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'china'),
+  },
+  {
+    id: 'region_europe',
+    category: 'world',
+    title: '欧陆雄狮',
+    desc: (t) => `收集 ${t} 位欧洲战区史实名将`,
+    targets: [5, 25, 80, 180, 300],
+    rewards: ['europe', 'europeRare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'europe'),
+  },
+  {
+    id: 'region_med',
+    category: 'world',
+    title: '地中海霸主',
+    desc: (t) => `收集 ${t} 位地中海与中东史实名将`,
+    targets: [3, 15, 45, 90, 150],
+    rewards: ['med', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'med'),
+  },
+  {
+    id: 'region_steppe',
+    category: 'world',
+    title: '草原苍狼',
+    desc: (t) => `收集 ${t} 位草原与中亚史实名将`,
+    targets: [3, 10, 25, 45, 70],
+    rewards: ['steppe', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'steppe'),
+  },
+  {
+    id: 'region_eastasia',
+    category: 'world',
+    title: '东亚风云',
+    desc: (t) => `收集 ${t} 位东亚战区史实名将`,
+    targets: [3, 10, 25, 50, 80],
+    rewards: ['eastasia', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'eastasia'),
+  },
+  {
+    id: 'region_americas',
+    category: 'world',
+    title: '新大陆星火',
+    desc: (t) => `收集 ${t} 位美洲战区史实名将`,
+    targets: [3, 10, 25, 50, 80],
+    rewards: ['americas', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'americas'),
+  },
+  {
+    id: 'era_ancient_classical',
+    category: 'world',
+    title: '上古先声',
+    desc: (t) => `收集 ${t} 位上古/古典时代史实名将`,
+    targets: [5, 25, 75, 150, 250],
+    rewards: ['ancient', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'ancient' || c.era === 'classical'),
+  },
+  {
+    id: 'era_medieval_earlymodern',
+    category: 'world',
+    title: '中古铁血',
+    desc: (t) => `收集 ${t} 位中古/近代时代史实名将`,
+    targets: [5, 30, 100, 220, 400],
+    rewards: ['medieval', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'medieval' || c.era === 'earlymodern'),
+  },
+  {
+    id: 'era_modern',
+    category: 'world',
+    title: '现代雷霆',
+    desc: (t) => `收集 ${t} 位现代史实名将`,
+    targets: [5, 25, 80, 180, 320],
+    rewards: ['modern', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'modern'),
+  },
+
+  // ============================================================
+  // 4. 兵种专精 (branches) — 6 tracks
+  // ============================================================
+  {
+    id: 'branch_cavalry',
+    category: 'branches',
+    title: '铁骑纵横',
+    desc: (t) => `收集 ${t} 位骑兵系史实名将`,
+    targets: [5, 20, 60, 130, 220],
+    rewards: ['cavalry', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'cavalry'),
+  },
+  {
+    id: 'branch_infantry',
+    category: 'branches',
+    title: '步阵如山',
+    desc: (t) => `收集 ${t} 位步兵系史实名将`,
+    targets: [5, 25, 75, 160, 280],
+    rewards: ['infantry', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'infantry'),
+  },
+  {
+    id: 'branch_navy',
+    category: 'branches',
+    title: '碧海舰魂',
+    desc: (t) => `收集 ${t} 位海军系史实名将`,
+    targets: [3, 10, 25, 50, 85],
+    rewards: ['navy', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'navy'),
+  },
+  {
+    id: 'branch_strategist',
+    category: 'branches',
+    title: '运筹帷幄',
+    desc: (t) => `收集 ${t} 位谋略系史实名将`,
+    targets: [3, 10, 25, 50, 80],
+    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'strategist'),
+  },
+  {
+    id: 'branch_siege',
+    category: 'branches',
+    title: '破城先锋',
+    desc: (t) => `收集 ${t} 位攻城/炮兵系史实名将`,
+    targets: [2, 6, 15, 28, 45],
+    rewards: ['siege', 'rare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'siege'),
+  },
+  {
+    id: 'branch_combined',
+    category: 'branches',
+    title: '诸兵协同',
+    desc: (t) => `收集 ${t} 位合成/全能系史实名将`,
+    targets: [5, 30, 100, 220, 400],
+    rewards: ['rare', 'superRare', 'historical', 'gold', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'combined'),
+  },
+
+  // ============================================================
+  // 5. 历史名将羁绊 (bonds) — 27 iconic historical set-collections
+  // ============================================================
+  makeBondTrack('bond_six_peaks', '六维登峰', '六维唯一满分传奇', ['拿破仑·波拿巴', '孙武', '艾森豪威尔', '成吉思汗', '刘秀', '项羽']),
+  makeBondTrack('bond_warring_four', '战国四大名将', '千古兵家四柱', ['白起', '王翦', '廉颇', '李牧']),
+  makeBondTrack('bond_han_twins', '帝国双璧', '封狼居胥、漠北扬威', ['卫青', '霍去病']),
+  makeBondTrack('bond_han_founding', '大汉肇基', '运筹决胜、暗度陈仓', ['刘邦', '韩信', '张良']),
+  makeBondTrack('bond_three_kingdoms', '三国争雄', '赤壁官渡、名帅辈出', ['曹操', '诸葛亮', '周瑜', '司马懿', '关羽', '张辽']),
+  makeBondTrack('bond_jin_north_south', '魏晋南北朝', '淝水之战与府兵开宗', ['谢玄', '刘裕', '拓跋焘', '宇文泰', '陈庆之']),
+  makeBondTrack('bond_tang_pillars', '大唐军神', '贞观盛世与再造唐室', ['李世民', '李靖', '苏定方', '郭子仪']),
+  makeBondTrack('bond_tang_lingyan', '盛唐凌烟', '大唐开国与开边群英', ['李世民', '李靖', '尉迟恭', '秦琼', '李勣', '薛仁贵']),
+  makeBondTrack('bond_five_dynasties', '五代雄主', '乱世亲征、终结藩镇', ['李存勖', '柴荣', '赵匡胤']),
+  makeBondTrack('bond_song_heroes', '抗金中流', '精忠报国、力挽狂澜', ['岳飞', '韩世忠', '虞允文', '吴玠']),
+  makeBondTrack('bond_song_loyal', '两宋忠勇', '平定四方与保境安民', ['狄青', '曹彬', '宗泽', '岳飞', '韩世忠']),
+  makeBondTrack('bond_ming_founding', '大明龙兴', '北伐元都、五出漠北', ['朱元璋', '徐达', '常遇春', '朱棣']),
+  makeBondTrack('bond_coastal_defense', '抗倭海防', '东南御倭与海疆铁壁', ['戚继光', '俞大猷', '郑成功', '李舜臣']),
+  makeBondTrack('bond_qing_founders', '大清雄主', '萨尔浒松锦与三征噶尔丹', ['努尔哈赤', '皇太极', '多尔衮', '康熙']),
+  makeBondTrack('bond_late_qing', '晚清砥柱', '收复新疆与镇南关大捷', ['曾国藩', '左宗棠', '冯子材']),
+  makeBondTrack('bond_ten_marshals', '开国十大元帅', '共和国十位开国元帅', ['朱德', '彭德怀', '林彪', '刘伯承', '贺龙', '陈毅', '罗荣桓', '徐向前', '聂荣臻', '叶剑英']),
+  makeBondTrack('bond_western_four', '西洋四大名帅', '西方军事史四座丰碑', ['亚历山大大帝', '汉尼拔·巴卡', '尤利乌斯·凯撒', '拿破仑·波拿巴']),
+  makeBondTrack('bond_roman_pillars', '罗马帝国柱石', '从共和国到拜占庭的军团脊梁', ['尤利乌斯·凯撒', '大西庇阿', '奥勒良', '君士坦丁大帝', '贝利撒留']),
+  makeBondTrack('bond_steppe_conquerors', '草原天骄', '横扫欧亚的铁骑统帅', ['成吉思汗', '速不台', '拔都', '帖木儿']),
+  makeBondTrack('bond_crescent_cross', '新月与十字', '地中海与近东百年争锋', ['萨拉丁', '狮心王理查', '拜巴尔一世', '穆罕默德二世', '苏莱曼大帝']),
+  makeBondTrack('bond_napoleon_marshals', '法兰西雄鹰', '拿破仑帝国元帅团', ['拿破仑·波拿巴', '安德烈·马塞纳', '米歇尔·内伊', '若阿尚·缪拉']),
+  makeBondTrack('bond_europe_earlymodern', '欧陆近代名帅', '三十年战争至拿破仑时代名将', ['古斯塔夫二世', '腓特烈大帝', '欧根亲王', '苏沃洛夫', '威灵顿公爵', '约翰·丘吉尔']),
+  makeBondTrack('bond_ww2_allies', '二战盟军名帅', '反法西斯战场决胜统帅', ['格奥尔基·朱可夫', '艾森豪威尔', '切斯特·尼米兹', '罗科索夫斯基', '华西列夫斯基']),
+  makeBondTrack('bond_armor_blitz', '装甲闪电', '二战机动装甲战代表将领', ['埃里希·曼施坦因', '海因茨·古德里安', '埃尔温·隆美尔']),
+  makeBondTrack('bond_sea_lords', '天下海权', '决胜大洋的传奇海军统帅', ['霍雷肖·纳尔逊', '李舜臣', '切斯特·尼米兹', '郑成功']),
+  makeBondTrack('bond_americas_legends', '新大陆名帅', '南北美洲独立与内战统帅', ['乔治·华盛顿', '尤利西斯·格兰特', '罗伯特·李', '西蒙·玻利瓦尔']),
+  makeBondTrack('bond_sengoku_lords', '东亚战国雄主', '川中岛与关原群雄', ['织田信长', '丰臣秀吉', '德川家康', '武田信玄', '上杉谦信']),
 ];
 
 export const TOTAL_TROPHY_RUNGS = TROPHY_TRACKS.reduce((sum, tr) => sum + tr.targets.length, 0);

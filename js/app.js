@@ -22,9 +22,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=45';
+} from './data-generals.js?v=48';
 import { PACK_KINDS } from './data-packs.js';
-import { TROPHY_TRACKS, TROPHY_TIERS, TOTAL_TROPHY_RUNGS } from './data-trophies.js';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=48';
 import {
   loadState,
   saveState,
@@ -33,6 +33,7 @@ import {
   getTotalPackCount,
   getOwnedPackTypes,
   openPacks,
+  dedupeAndMergeCards,
   openAllChests,
   checkAndAwardTrophies,
   getMarketAvailability,
@@ -44,9 +45,9 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=45';
+} from './engine.js?v=48';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=45';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=48';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
 import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
 import {
@@ -82,6 +83,7 @@ const ui = {
   collectionSearch: '',
   collectionSort: 'newest',
   collectionStatsOpen: false,
+  trophiesCategory: 'all',
   detailCardUid: null,
   detailReturnTab: 'collection',
   revealQueue: [],
@@ -1415,21 +1417,74 @@ async function copyDeckTextSummary(deckIdx) {
 // TROPHIES VIEW
 // ============================================================
 function renderTrophies() {
+  // Auto-evaluate newly added tracks (e.g. historical bonds & high-level milestones) for existing accounts
+  const newlyUnlocked = checkAndAwardTrophies(state);
+  if (newlyUnlocked.length > 0) {
+    persistState();
+  }
+
   let completedRungs = 0;
   for (const track of TROPHY_TRACKS) {
     const claimed = typeof state.trophies[track.id] === 'number' ? state.trophies[track.id] : -1;
-    completedRungs += claimed + 1;
+    completedRungs += Math.min(claimed + 1, track.targets.length);
   }
   $('#trophies-summary').textContent = `${completedRungs} / ${TOTAL_TROPHY_RUNGS}`;
   const trophiesMeta = $('#trophies-meta');
   if (trophiesMeta) {
-    trophiesMeta.textContent = `达成各阶军功 · 累计已开 ${state.stats.packsOpened} 包`;
+    trophiesMeta.textContent = `共 ${TROPHY_TRACKS.length} 项军功 · 累计已开 ${state.stats.packsOpened} 包`;
+  }
+
+  // Honor Rank Banner
+  const honorEl = $('#trophies-honor-banner');
+  if (honorEl) {
+    const rank = getHonorRank(completedRungs, TOTAL_TROPHY_RUNGS);
+    honorEl.innerHTML = `
+      <div class="honor-left">
+        <span class="honor-badge" aria-hidden="true">${rank.badge}</span>
+        <div>
+          <div class="honor-label">当前统帅勋衔</div>
+          <div class="honor-title">${rank.title}</div>
+        </div>
+      </div>
+      <div class="honor-right">
+        <div class="honor-pct">${rank.pct.toFixed(0)}%</div>
+        <div class="honor-bar"><div class="honor-bar-fill" style="width:${rank.pct.toFixed(1)}%"></div></div>
+      </div>
+    `;
+  }
+
+  // Category filter pills
+  const catRow = $('#trophies-cat-row');
+  if (catRow) {
+    catRow.innerHTML = '';
+    for (const cat of TROPHY_CATEGORIES) {
+      const catTracks = cat.id === 'all' ? TROPHY_TRACKS : TROPHY_TRACKS.filter((t) => t.category === cat.id);
+      const catDone = catTracks.filter((t) => {
+        const cl = typeof state.trophies[t.id] === 'number' ? state.trophies[t.id] : -1;
+        return cl >= t.targets.length - 1;
+      }).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `trophy-cat-pill ${ui.trophiesCategory === cat.id ? 'active' : ''}`;
+      btn.innerHTML = `<span>${cat.icon} ${cat.label}</span><span class="tcp-cnt">${catDone}/${catTracks.length}</span>`;
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        ui.trophiesCategory = cat.id;
+        renderTrophies();
+      });
+      catRow.appendChild(btn);
+    }
   }
 
   const list = $('#trophies-list');
   list.innerHTML = '';
 
-  const sorted = [...TROPHY_TRACKS].sort((a, b) => {
+  const ownedNames = new Set((state.cards || []).map((c) => c?.name).filter(Boolean));
+  const filteredTracks = ui.trophiesCategory === 'all'
+    ? TROPHY_TRACKS
+    : TROPHY_TRACKS.filter((t) => t.category === ui.trophiesCategory);
+
+  const sorted = [...filteredTracks].sort((a, b) => {
     const aClaimed = typeof state.trophies[a.id] === 'number' ? state.trophies[a.id] : -1;
     const bClaimed = typeof state.trophies[b.id] === 'number' ? state.trophies[b.id] : -1;
     const aDone = aClaimed >= a.targets.length - 1;
@@ -1447,7 +1502,6 @@ function renderTrophies() {
     const nextIdx = Math.min(claimed + 1, track.targets.length - 1);
     const target = track.targets[nextIdx];
     const pct = Math.min(100, (val / target) * 100);
-    const rewardName = PACK_KINDS[track.rewards[nextIdx]]?.name || '精锐卡包';
 
     const dots = track.targets
       .map((_, i) => {
@@ -1467,8 +1521,17 @@ function renderTrophies() {
       </svg>
     `;
 
+    const bondHtml = Array.isArray(track.bondMembers)
+      ? `<div class="bond-members-row">${track.bondMembers
+          .map((m) => {
+            const has = ownedNames.has(m);
+            return `<span class="bond-chip ${has ? 'owned' : 'missing'}">${has ? '✓ ' : ''}${escapeHTML(m)}</span>`;
+          })
+          .join('')}</div>`
+      : '';
+
     const card = document.createElement('div');
-    card.className = `trophy-row ${allDone ? 'completed' : ''}`;
+    card.className = `trophy-row ${allDone ? 'completed' : ''} ${track.bondMembers ? 'is-bond' : ''}`;
     card.innerHTML = `
       <div class="trophy-cup-wrap cup-bg-${tierKey}">${cupSvg}</div>
       <div class="trophy-main">
@@ -1478,6 +1541,7 @@ function renderTrophies() {
         </div>
         <div class="trophy-desc">${track.desc(target)}</div>
         <div class="trophy-bar"><div class="trophy-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+        ${bondHtml}
       </div>
       <div class="trophy-count">${allDone ? '<span class="trophy-done-pill">✓ 已满阶</span>' : `${Math.min(val, target)}/${target}`}</div>
     `;
@@ -2223,13 +2287,16 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
     // Sync stats & score if this historical card's saved stats drifted significantly from the calibrated historical profile
     if (hist.baseStats && card.stats) {
       const statKeys = ['command', 'strategy', 'logistics', 'prestige', 'fortune', 'valor'];
-      const drifted = statKeys.some((k) => Math.abs((card.stats[k] || 0) - (hist.baseStats[k] || 0)) > 6);
+      const drifted = statKeys.some((k) => Math.abs((card.stats[k] || 0) - (hist.baseStats[k] || 0)) > 4);
       if (drifted) {
         for (const k of statKeys) card.stats[k] = hist.baseStats[k];
         card.score = computeCardScore(card.stats, card.talents || []);
         dirty = true;
       }
     }
+  }
+  if (dedupeAndMergeCards(st)) {
+    dirty = true;
   }
   lastRepairedStateRef = st;
   lastRepairedRosterSize = HISTORICAL_BY_ID.size;

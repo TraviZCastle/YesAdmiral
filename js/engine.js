@@ -30,9 +30,9 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=45';
+} from './data-generals.js?v=48';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
-import { TROPHY_TRACKS } from './data-trophies.js';
+import { TROPHY_TRACKS } from './data-trophies.js?v=48';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -463,10 +463,11 @@ function rollOneCard(state, packDef) {
       pool = tierBucket.length > 0 ? tierBucket : HISTORICAL_GENERALS;
     }
 
-    // Prefer uncollected historical generals (~72% weight toward new generals)
+    // 100% prioritize uncollected historical generals until the filtered pool is exhausted!
+    const ownedHistNames = new Set(state.cards.filter((c) => c.historical && c.name).map((c) => c.name));
     const ownedHistIds = new Set(state.cards.filter((c) => c.historical).map((c) => c.id));
-    const unowned = pool.filter((g) => !ownedHistIds.has(g.id));
-    const pickFrom = (unowned.length > 0 && Math.random() < 0.72) ? unowned : pool;
+    const unowned = pool.filter((g) => !ownedHistNames.has(g.name) && !ownedHistIds.has(g.id));
+    const pickFrom = unowned.length > 0 ? unowned : pool;
     const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
     return buildHistoricalCard(chosen, Date.now() + Math.floor(Math.random() * 99999));
   }
@@ -495,6 +496,60 @@ export function gainExp(state, tierIdx) {
   return { xpAdded: amt, chestsGained };
 }
 
+// Merge duplicate historical generals into a single binder entry with copies counter (keeps best stats & preserves deck slots)
+export function dedupeAndMergeCards(state) {
+  if (!state || !Array.isArray(state.cards) || state.cards.length <= 1) return false;
+  const byName = new Map();
+  const uidRemap = new Map();
+  const kept = [];
+  let changed = false;
+
+  for (const card of state.cards) {
+    if (!card) continue;
+    if (!card.historical || !card.name) {
+      kept.push(card);
+      continue;
+    }
+    const existing = byName.get(card.name);
+    if (!existing) {
+      if (!card.copies || card.copies < 1) card.copies = 1;
+      byName.set(card.name, card);
+      kept.push(card);
+    } else {
+      changed = true;
+      const addCopies = Math.max(1, Number(card.copies) || 1);
+      existing.copies = Math.max(1, Number(existing.copies) || 1) + addCopies;
+      existing.favorite = Boolean(existing.favorite || card.favorite);
+      if ((card.score || 0) > (existing.score || 0) && card.stats) {
+        existing.stats = { ...card.stats };
+        existing.score = card.score;
+      }
+      if (card.obtainedAt && (!existing.obtainedAt || card.obtainedAt < existing.obtainedAt)) {
+        existing.obtainedAt = card.obtainedAt;
+      }
+      if (card.uid && existing.uid && card.uid !== existing.uid) {
+        uidRemap.set(card.uid, existing.uid);
+      }
+    }
+  }
+
+  if (changed) {
+    state.cards = kept;
+    if (uidRemap.size > 0 && Array.isArray(state.decks)) {
+      for (const deck of state.decks) {
+        if (!deck?.slots) continue;
+        for (const roleKey of Object.keys(deck.slots)) {
+          const oldUid = deck.slots[roleKey];
+          if (oldUid && uidRemap.has(oldUid)) {
+            deck.slots[roleKey] = uidRemap.get(oldUid);
+          }
+        }
+      }
+    }
+  }
+  return changed;
+}
+
 // Open N packs of packId; returns { cards, xpGained, leveledUp, chestsGained, newlyUnlockedTrophies }
 export function openPacks(state, packId, qty = 1) {
   const packDef = PACK_KINDS[packId];
@@ -509,6 +564,7 @@ export function openPacks(state, packId, qty = 1) {
     state.activePack = remaining.length > 0 ? remaining[0].id : 'base';
   }
 
+  const prevNames = new Set(state.cards.filter((c) => c.historical && c.name).map((c) => c.name));
   const prevIds = new Set(state.cards.map((c) => c.id));
   const drawn = [];
   const prevLevel = state.level;
@@ -522,11 +578,28 @@ export function openPacks(state, packId, qty = 1) {
     let packBestRarity = 0;
     for (let c = 0; c < packDef.cards; c++) {
       const card = rollOneCard(state, packDef);
-      const isNew = !prevIds.has(card.id);
+      const isNew = card.historical ? !prevNames.has(card.name) : !prevIds.has(card.id);
+      if (card.historical && card.name) prevNames.add(card.name);
       prevIds.add(card.id);
       card._isNew = isNew;
       drawn.push(card);
-      state.cards.unshift(card);
+
+      if (card.historical && card.name) {
+        const existing = state.cards.find((x) => x.historical && x.name === card.name);
+        if (existing) {
+          existing.copies = Math.max(1, Number(existing.copies) || 1) + 1;
+          if ((card.score || 0) > (existing.score || 0)) {
+            existing.stats = { ...card.stats };
+            existing.score = card.score;
+          }
+          card.copies = existing.copies;
+        } else {
+          card.copies = 1;
+          state.cards.unshift(card);
+        }
+      } else {
+        state.cards.unshift(card);
+      }
 
       const rIdx = RARITY_INDEX[card.rarity] || 0;
       if (rIdx > packBestRarity) packBestRarity = rIdx;
@@ -749,8 +822,25 @@ export function redeemShareCode(state, rawCode) {
     } else {
       return { ok: false, error: '分享码内的将领编号无效' };
     }
-    card._isNew = !state.cards.some((c) => c.id === card.id);
-    state.cards.unshift(card);
+    card._isNew = card.historical
+      ? !state.cards.some((c) => c.historical && c.name === card.name)
+      : !state.cards.some((c) => c.id === card.id);
+    if (card.historical && card.name) {
+      const existing = state.cards.find((x) => x.historical && x.name === card.name);
+      if (existing) {
+        existing.copies = Math.max(1, Number(existing.copies) || 1) + 1;
+        if ((card.score || 0) > (existing.score || 0)) {
+          existing.stats = { ...card.stats };
+          existing.score = card.score;
+        }
+        card.copies = existing.copies;
+      } else {
+        card.copies = 1;
+        state.cards.unshift(card);
+      }
+    } else {
+      state.cards.unshift(card);
+    }
     state.gifts.count += 1;
     state.gifts.redeemedCodes.push(code);
     checkAndAwardTrophies(state);
