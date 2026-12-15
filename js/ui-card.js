@@ -12,7 +12,7 @@ import {
   computeRankOutOfMillion,
 } from './config.js';
 import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=39';
-import { formatSerial } from './engine.js?v=48';
+import { formatSerial } from './engine.js?v=49';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 function getLabel(list, id) {

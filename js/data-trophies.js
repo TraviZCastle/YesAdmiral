@@ -512,6 +512,7 @@ export const TROPHY_TRACKS = [
   makeBondTrack('bond_qing_founders', '大清雄主', '萨尔浒松锦与三征噶尔丹', ['努尔哈赤', '皇太极', '多尔衮', '康熙']),
   makeBondTrack('bond_late_qing', '晚清砥柱', '收复新疆与镇南关大捷', ['曾国藩', '左宗棠', '冯子材']),
   makeBondTrack('bond_ten_marshals', '开国十大元帅', '共和国十位开国元帅', ['朱德', '彭德怀', '林彪', '刘伯承', '贺龙', '陈毅', '罗荣桓', '徐向前', '聂荣臻', '叶剑英']),
+  makeBondTrack('bond_ten_senior_generals', '开国十大将', '共和国十位开国大将', ['粟裕', '徐海东', '黄克诚', '陈赓', '谭政', '萧劲光', '张云逸', '罗瑞卿', '王树声', '许光达']),
   makeBondTrack('bond_western_four', '西洋四大名帅', '西方军事史四座丰碑', ['亚历山大大帝', '汉尼拔·巴卡', '尤利乌斯·凯撒', '拿破仑·波拿巴']),
   makeBondTrack('bond_roman_pillars', '罗马帝国柱石', '从共和国到拜占庭的军团脊梁', ['尤利乌斯·凯撒', '大西庇阿', '奥勒良', '君士坦丁大帝', '贝利撒留']),
   makeBondTrack('bond_steppe_conquerors', '草原天骄', '横扫欧亚的铁骑统帅', ['成吉思汗', '速不台', '拔都', '帖木儿']),
