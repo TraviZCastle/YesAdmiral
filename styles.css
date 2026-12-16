@@ -3742,6 +3742,28 @@ button:disabled {
     border-color: rgba(245, 205, 121, 0.5);
     color: #ffe58f;
   }
+  .talent-more-btn {
+    background: rgba(223, 176, 92, 0.18);
+    color: #ffe58f;
+    border-color: rgba(245, 205, 121, 0.48);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  }
+  .talent-more-btn:hover {
+    background: rgba(223, 176, 92, 0.28);
+  }
+  .tp-more-count {
+    background: #dfb05c;
+    color: #1c1522;
+  }
+  .trm-box,
+  .trm-R,
+  .trm-SR,
+  .trm-SSR,
+  .trm-UR {
+    background: #2a2336;
+    border-color: rgba(245, 205, 121, 0.42);
+    color: var(--ink);
+  }
 
   /* Formation View */
   .deck-panel,
