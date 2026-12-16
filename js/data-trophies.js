@@ -101,7 +101,7 @@ function makeBondTrack(id, title, subtitle, members) {
     : members.length <= 4
       ? [half, members.length]
       : [2, Math.ceil(members.length * 0.6), members.length];
-  const rewards = targets.map((_, idx) => (idx === targets.length - 1 ? 'goldLegends' : 'historical'));
+  const rewards = targets.map((_, idx) => (idx === targets.length - 1 ? 'goldLegends' : 'superRare'));
   return {
     id,
     category: 'bonds',
@@ -131,7 +131,7 @@ export const TROPHY_TRACKS = [
     title: '开疆拓土',
     desc: (t) => `累计开启 ${t} 个卡包`,
     targets: [10, 50, 200, 500, 1000],
-    rewards: ['rare', 'chinaRare', 'historical', 'mega', 'goldLegends'],
+    rewards: ['rare', 'china', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => s.stats.packsOpened || 0,
   },
   {
@@ -140,7 +140,7 @@ export const TROPHY_TRACKS = [
     title: '点将成军',
     desc: (t) => `图鉴收录 ${t} 张将领卡牌`,
     targets: [10, 50, 200, 600, 1400],
-    rewards: ['china', 'rare', 'historical', 'mega', 'gold'],
+    rewards: ['china', 'rare', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => (s.cards || []).length,
   },
   {
@@ -149,7 +149,7 @@ export const TROPHY_TRACKS = [
     title: '登坛拜将',
     desc: (t) => `统帅等级达到 Lv ${t}`,
     targets: [5, 20, 80, 200, 500],
-    rewards: ['rare', 'europeRare', 'superRare', 'mega', 'goldLegends'],
+    rewards: ['rare', 'europe', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => s.level || 1,
   },
   {
@@ -158,7 +158,7 @@ export const TROPHY_TRACKS = [
     title: '青史留名',
     desc: (t) => `收集 ${t} 位不同史实名将`,
     targets: [5, 30, 120, 400, 1000],
-    rewards: ['historical', 'historical', 'goldLegends', 'goldLegends', 'goldLegends'],
+    rewards: ['superRare', 'superRare', 'goldLegends', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s),
   },
   {
@@ -167,7 +167,7 @@ export const TROPHY_TRACKS = [
     title: '兵马未动',
     desc: (t) => `在军需处累计领取 ${t} 次补给`,
     targets: [5, 20, 60, 150, 400],
-    rewards: ['cavalry', 'rare', 'historical', 'mega', 'gold'],
+    rewards: ['steppe', 'rare', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => s.stats.marketClaims || 0,
   },
   {
@@ -176,7 +176,7 @@ export const TROPHY_TRACKS = [
     title: '博采众长',
     desc: (t) => `开启过 ${t} 种不同类型的卡包`,
     targets: [3, 6, 10, 15, 20],
-    rewards: ['rare', 'historical', 'superRare', 'mega', 'gold'],
+    rewards: ['rare', 'superRare', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => Object.keys(s.stats.packKindsOpened || {}).length,
   },
   {
@@ -185,7 +185,7 @@ export const TROPHY_TRACKS = [
     title: '势如破竹',
     desc: (t) => `连续 ${t} 包开出 R 及以上将领`,
     targets: [3, 5, 8, 12, 20],
-    rewards: ['rare', 'superRare', 'mega', 'gold', 'goldLegends'],
+    rewards: ['rare', 'superRare', 'mega', 'goldLegends', 'goldLegends'],
     metric: (s) => s.stats.bestHotStreak || 0,
   },
   {
@@ -212,7 +212,7 @@ export const TROPHY_TRACKS = [
     title: '王牌军团',
     desc: (t) => `单支满编阵容总战力达到 ${t}`,
     targets: [500, 600, 660, 695, 715],
-    rewards: ['rare', 'superRare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['rare', 'superRare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => bestFullDeckPower(s),
   },
 
@@ -234,7 +234,7 @@ export const TROPHY_TRACKS = [
     title: '精锐云集',
     desc: (t) => `拥有 ${t} 张 R 或以上卡牌`,
     targets: [10, 50, 150, 400, 1000],
-    rewards: ['rare', 'chinaRare', 'superRare', 'mega', 'gold'],
+    rewards: ['rare', 'china', 'superRare', 'mega', 'goldLegends'],
     metric: (s) => (s.cards || []).filter((c) => ['R', 'SR', 'SSR', 'UR'].includes(c.rarity)).length,
   },
   {
@@ -243,7 +243,7 @@ export const TROPHY_TRACKS = [
     title: '名将如云',
     desc: (t) => `拥有 ${t} 张 SR 或以上卡牌`,
     targets: [5, 30, 100, 300, 800],
-    rewards: ['superRare', 'historical', 'mega', 'gold', 'goldLegends'],
+    rewards: ['superRare', 'superRare', 'mega', 'goldLegends', 'goldLegends'],
     metric: (s) => (s.cards || []).filter((c) => ['SR', 'SSR', 'UR'].includes(c.rarity)).length,
   },
   {
@@ -252,7 +252,7 @@ export const TROPHY_TRACKS = [
     title: '统帅辈出',
     desc: (t) => `拥有 ${t} 张 SSR 或以上卡牌`,
     targets: [1, 10, 40, 100, 200],
-    rewards: ['historical', 'gold', 'goldLegends', 'goldLegends', 'goldLegends'],
+    rewards: ['superRare', 'goldLegends', 'goldLegends', 'goldLegends', 'goldLegends'],
     metric: (s) => (s.cards || []).filter((c) => ['SSR', 'UR'].includes(c.rarity)).length,
   },
   {
@@ -270,7 +270,7 @@ export const TROPHY_TRACKS = [
     title: '百战奇谋',
     desc: (t) => `解锁 ${t} 种不同的将星天赋`,
     targets: [10, 25, 45, 70, 90],
-    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['strategist', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => {
       const set = new Set();
       (s.cards || []).forEach((c) => (c.talents || []).forEach((tl) => set.add(tl)));
@@ -283,7 +283,7 @@ export const TROPHY_TRACKS = [
     title: '统御天下',
     desc: (t) => `拥有 ${t} 位统帅 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['command', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['command', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'command', 135),
   },
   {
@@ -292,7 +292,7 @@ export const TROPHY_TRACKS = [
     title: '神机妙算',
     desc: (t) => `拥有 ${t} 位谋略 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['strategist', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'strategy', 135),
   },
   {
@@ -301,7 +301,7 @@ export const TROPHY_TRACKS = [
     title: '萧何转饷',
     desc: (t) => `拥有 ${t} 位后勤 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['logistics', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['logistics', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'logistics', 135),
   },
   {
@@ -310,7 +310,7 @@ export const TROPHY_TRACKS = [
     title: '威震四海',
     desc: (t) => `拥有 ${t} 位威望 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['prestige', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['prestige', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'prestige', 135),
   },
   {
@@ -319,7 +319,7 @@ export const TROPHY_TRACKS = [
     title: '天命所归',
     desc: (t) => `拥有 ${t} 位天运 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['fortune', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['fortune', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'fortune', 135),
   },
   {
@@ -328,7 +328,7 @@ export const TROPHY_TRACKS = [
     title: '万人之敌',
     desc: (t) => `拥有 ${t} 位武勇 ≥ 135 的名将`,
     targets: [1, 5, 15, 35, 60],
-    rewards: ['valor', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['valor', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueStatMasterCount(s, 'valor', 135),
   },
 
@@ -341,7 +341,7 @@ export const TROPHY_TRACKS = [
     title: '横扫六合',
     desc: (t) => `收集来自 ${t} 个不同战区的将领`,
     targets: [2, 4, 6],
-    rewards: ['rare', 'historical', 'gold'],
+    rewards: ['rare', 'superRare', 'goldLegends'],
     metric: (s) => new Set((s.cards || []).map((c) => c.region)).size,
   },
   {
@@ -350,7 +350,7 @@ export const TROPHY_TRACKS = [
     title: '纵贯古今',
     desc: (t) => `收集跨越 ${t} 个不同时代的将领`,
     targets: [2, 3, 5],
-    rewards: ['rare', 'superRare', 'gold'],
+    rewards: ['rare', 'superRare', 'goldLegends'],
     metric: (s) => new Set((s.cards || []).map((c) => c.era)).size,
   },
   {
@@ -359,7 +359,7 @@ export const TROPHY_TRACKS = [
     title: '华夏柱石',
     desc: (t) => `收集 ${t} 位华夏战区史实名将`,
     targets: [5, 25, 75, 160, 260],
-    rewards: ['china', 'chinaRare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['china', 'china', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'china'),
   },
   {
@@ -368,7 +368,7 @@ export const TROPHY_TRACKS = [
     title: '欧陆雄狮',
     desc: (t) => `收集 ${t} 位欧洲战区史实名将`,
     targets: [5, 25, 80, 180, 300],
-    rewards: ['europe', 'europeRare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['europe', 'europe', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'europe'),
   },
   {
@@ -377,7 +377,7 @@ export const TROPHY_TRACKS = [
     title: '地中海霸主',
     desc: (t) => `收集 ${t} 位地中海与中东史实名将`,
     targets: [3, 15, 45, 90, 140],
-    rewards: ['med', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['med', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'med'),
   },
   {
@@ -386,7 +386,7 @@ export const TROPHY_TRACKS = [
     title: '草原苍狼',
     desc: (t) => `收集 ${t} 位草原与中亚史实名将`,
     targets: [2, 5, 10, 14, 18],
-    rewards: ['steppe', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['steppe', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'steppe'),
   },
   {
@@ -395,7 +395,7 @@ export const TROPHY_TRACKS = [
     title: '东亚风云',
     desc: (t) => `收集 ${t} 位东亚战区史实名将`,
     targets: [3, 10, 25, 50, 80],
-    rewards: ['eastasia', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['eastasia', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'eastasia'),
   },
   {
@@ -404,7 +404,7 @@ export const TROPHY_TRACKS = [
     title: '新大陆星火',
     desc: (t) => `收集 ${t} 位美洲战区史实名将`,
     targets: [3, 10, 25, 50, 80],
-    rewards: ['americas', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['americas', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.region === 'americas'),
   },
   {
@@ -413,8 +413,8 @@ export const TROPHY_TRACKS = [
     title: '上古先声',
     desc: (t) => `收集 ${t} 位上古/古典时代史实名将`,
     targets: [5, 25, 65, 120, 170],
-    rewards: ['ancient', 'rare', 'historical', 'gold', 'goldLegends'],
-    metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'ancient' || c.era === 'classical'),
+    rewards: ['classical', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'classical' || c.era === 'classical'),
   },
   {
     id: 'era_medieval_earlymodern',
@@ -422,7 +422,7 @@ export const TROPHY_TRACKS = [
     title: '中古铁血',
     desc: (t) => `收集 ${t} 位中古/近代时代史实名将`,
     targets: [5, 30, 100, 220, 400],
-    rewards: ['medieval', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['medieval', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'medieval' || c.era === 'earlymodern'),
   },
   {
@@ -431,7 +431,7 @@ export const TROPHY_TRACKS = [
     title: '现代雷霆',
     desc: (t) => `收集 ${t} 位现代史实名将`,
     targets: [5, 25, 80, 180, 320],
-    rewards: ['modern', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['modern', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.era === 'modern'),
   },
 
@@ -444,8 +444,8 @@ export const TROPHY_TRACKS = [
     title: '铁骑纵横',
     desc: (t) => `收集 ${t} 位骑兵系史实名将`,
     targets: [5, 20, 55, 110, 160],
-    rewards: ['cavalry', 'rare', 'historical', 'gold', 'goldLegends'],
-    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'cavalry'),
+    rewards: ['steppe', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'steppe'),
   },
   {
     id: 'branch_infantry',
@@ -453,8 +453,8 @@ export const TROPHY_TRACKS = [
     title: '步阵如山',
     desc: (t) => `收集 ${t} 位步兵系史实名将`,
     targets: [5, 25, 75, 160, 280],
-    rewards: ['infantry', 'rare', 'historical', 'gold', 'goldLegends'],
-    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'infantry'),
+    rewards: ['command', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'command'),
   },
   {
     id: 'branch_navy',
@@ -462,8 +462,8 @@ export const TROPHY_TRACKS = [
     title: '碧海舰魂',
     desc: (t) => `收集 ${t} 位海军系史实名将`,
     targets: [3, 10, 25, 50, 85],
-    rewards: ['navy', 'rare', 'historical', 'gold', 'goldLegends'],
-    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'navy'),
+    rewards: ['med', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'med'),
   },
   {
     id: 'branch_strategist',
@@ -471,7 +471,7 @@ export const TROPHY_TRACKS = [
     title: '运筹帷幄',
     desc: (t) => `收集 ${t} 位谋略系史实名将`,
     targets: [3, 8, 16, 26, 36],
-    rewards: ['strategist', 'rare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['strategist', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'strategist'),
   },
   {
@@ -480,8 +480,8 @@ export const TROPHY_TRACKS = [
     title: '破城先锋',
     desc: (t) => `收集 ${t} 位攻城/炮兵系史实名将`,
     targets: [2, 6, 12, 18, 25],
-    rewards: ['siege', 'rare', 'historical', 'gold', 'goldLegends'],
-    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'siege' || c.branch === 'artillery'),
+    rewards: ['logistics', 'rare', 'superRare', 'goldLegends', 'goldLegends'],
+    metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'logistics' || c.branch === 'artillery'),
   },
   {
     id: 'branch_combined',
@@ -489,7 +489,7 @@ export const TROPHY_TRACKS = [
     title: '诸兵协同',
     desc: (t) => `收集 ${t} 位合成/全能系史实名将`,
     targets: [5, 30, 90, 180, 280],
-    rewards: ['rare', 'superRare', 'historical', 'gold', 'goldLegends'],
+    rewards: ['rare', 'superRare', 'superRare', 'goldLegends', 'goldLegends'],
     metric: (s) => uniqueHistoricalCount(s, (c) => c.branch === 'combined'),
   },
 

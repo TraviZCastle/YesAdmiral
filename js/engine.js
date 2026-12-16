@@ -30,9 +30,9 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=51';
+} from './data-generals.js?v=52';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
-import { TROPHY_TRACKS } from './data-trophies.js?v=51';
+import { TROPHY_TRACKS } from './data-trophies.js?v=52';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -695,6 +695,25 @@ export function checkAndAwardTrophies(state) {
   return unlocked;
 }
 
+const LEGACY_PACK_REMAP = {
+  historical: 'superRare',
+  gold: 'goldLegends',
+  chinaRare: 'china',
+  europeRare: 'europe',
+  ancient: 'classical',
+  cavalry: 'steppe',
+  infantry: 'command',
+  navy: 'med',
+  siege: 'logistics',
+};
+
+export function resolveRewardPackId(packId) {
+  if (packId && PACK_KINDS[packId]) return packId;
+  const mapped = LEGACY_PACK_REMAP[packId];
+  if (mapped && PACK_KINDS[mapped]) return mapped;
+  return 'superRare';
+}
+
 export function getTrophyClaimStatus(state, track) {
   if (!state.trophyRewardsClaimed || typeof state.trophyRewardsClaimed !== 'object') {
     state.trophyRewardsClaimed = {};
@@ -709,9 +728,10 @@ export function getTrophyClaimStatus(state, track) {
     ? Math.min(state.trophyRewardsClaimed[track.id], unlocked)
     : -1;
   const pendingCount = Math.max(0, unlocked - claimed);
-  const nextRewardPackId = pendingCount > 0
+  const rawNextPackId = pendingCount > 0
     ? (track.rewards[claimed + 1] || 'rare')
     : (track.rewards[Math.min(unlocked + 1, track.rewards.length - 1)] || 'rare');
+  const nextRewardPackId = resolveRewardPackId(rawNextPackId);
   return { val, unlocked, claimed, pendingCount, nextRewardPackId };
 }
 
@@ -734,7 +754,7 @@ export function claimTrophyReward(state, trackId) {
 
   const packCounts = {};
   for (let i = status.claimed + 1; i <= status.unlocked; i++) {
-    const packId = track.rewards[i] || track.rewards[track.rewards.length - 1] || 'rare';
+    const packId = resolveRewardPackId(track.rewards[i] || track.rewards[track.rewards.length - 1] || 'rare');
     addPacks(state, packId, 1);
     packCounts[packId] = (packCounts[packId] || 0) + 1;
   }
@@ -742,6 +762,74 @@ export function claimTrophyReward(state, trackId) {
   state.trophyRewardsClaimed[track.id] = status.unlocked;
   saveState(state);
   return { track, packCounts, totalPacks: status.pendingCount };
+}
+
+// One-time compensation for players who clicked claim on v50/v51 when 9 invalid pack IDs were silently dropped
+const LEGACY_DROPPED_RUNGS = {
+  packs_opened: [1, 2],
+  collection_size: [2, 4],
+  player_level: [1],
+  historical_count: [0, 1],
+  market_claims: [0, 2, 4],
+  pack_taster: [1, 4],
+  hot_streak: [3],
+  favorites_count: [],
+  formations_built: [],
+  elite_legion_power: [2, 3],
+  rarity_R: [1, 4],
+  rarity_SR: [1, 3],
+  rarity_SSR: [0],
+  talents_collected: [2, 3],
+  stat_master_command: [2, 3],
+  stat_master_strategy: [2, 3],
+  stat_master_logistics: [2, 3],
+  stat_master_prestige: [2, 3],
+  stat_master_fortune: [2, 3],
+  stat_master_valor: [2, 3],
+  all_regions: [1, 2],
+  all_eras: [2],
+  region_china: [1, 2, 3],
+  region_europe: [1, 2, 3],
+  region_med: [2, 3],
+  region_steppe: [2, 3],
+  region_eastasia: [2, 3],
+  region_americas: [2, 3],
+  era_ancient_classical: [0, 2, 3],
+  era_medieval_earlymodern: [2, 3],
+  era_modern: [2, 3],
+  branch_cavalry: [0, 2, 3],
+  branch_infantry: [0, 2, 3],
+  branch_navy: [0, 2, 3],
+  branch_strategist: [2, 3],
+  branch_siege: [0, 2, 3],
+  branch_combined: [2, 3],
+};
+
+export function compensateDroppedTrophyPacks(state) {
+  if (!state || state.trophyBugCompensatedV52) return 0;
+  const claimedMap = state.trophyRewardsClaimed;
+  if (!claimedMap || typeof claimedMap !== 'object' || Object.keys(claimedMap).length === 0) {
+    state.trophyBugCompensatedV52 = true;
+    return 0;
+  }
+  let granted = 0;
+  for (const track of TROPHY_TRACKS) {
+    const cl = claimedMap[track.id];
+    if (typeof cl !== 'number' || cl < 0) continue;
+    const droppedIdxs = track.category === 'bonds'
+      ? Array.from({ length: Math.max(0, track.targets.length - 1) }, (_, idx) => idx)
+      : (LEGACY_DROPPED_RUNGS[track.id] || []);
+    for (const idx of droppedIdxs) {
+      if (idx <= cl && idx < track.rewards.length) {
+        const pid = resolveRewardPackId(track.rewards[idx]);
+        addPacks(state, pid, 1);
+        granted += 1;
+      }
+    }
+  }
+  state.trophyBugCompensatedV52 = true;
+  if (granted > 0) saveState(state);
+  return granted;
 }
 
 export function claimAllTrophyRewards(state) {

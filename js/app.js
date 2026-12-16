@@ -22,9 +22,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=51';
+} from './data-generals.js?v=52';
 import { PACK_KINDS } from './data-packs.js';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=51';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=52';
 import {
   loadState,
   saveState,
@@ -40,6 +40,7 @@ import {
   getTotalClaimableTrophies,
   claimTrophyReward,
   claimAllTrophyRewards,
+  compensateDroppedTrophyPacks,
   getMarketAvailability,
   claimBasicSupply,
   claimLegendsMilestone,
@@ -49,9 +50,9 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=51';
+} from './engine.js?v=52';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=51';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=52';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
 import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
 import {
@@ -1418,7 +1419,7 @@ async function copyDeckTextSummary(deckIdx) {
     ...slots
       .map((c, i) => (c ? `${DECK_ROLES[i].icon} ${DECK_ROLES[i].label}：${c.name} [${c.rarity} ${c.score}]（${c.faction} · ${c.battle}）` : null))
       .filter(Boolean),
-    `👉 在线抽卡布阵：https://yesadmiral.netlify.app`,
+    `👉 在线抽卡布阵：https://yesadmiral.vercel.app`,
   ];
   const text = lines.join('\n');
   try {
@@ -1433,6 +1434,12 @@ async function copyDeckTextSummary(deckIdx) {
 // TROPHIES VIEW
 // ============================================================
 function renderTrophies() {
+  // Compensate any packs silently dropped on v50/v51 due to legacy invalid reward pack IDs
+  const compensated = compensateDroppedTrophyPacks(state);
+  if (compensated > 0) {
+    persistState();
+    showToast(`🎁 已自动补发此前漏发的 ${compensated} 个成就卡包！`, 'gold');
+  }
   // Auto-evaluate newly added tracks (e.g. historical bonds & high-level milestones) for existing accounts
   const newlyUnlocked = checkAndAwardTrophies(state);
   if (newlyUnlocked.length > 0) {
