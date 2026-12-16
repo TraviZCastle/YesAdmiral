@@ -3889,3 +3889,256 @@ button:disabled {
     border-color: rgba(223, 176, 92, 0.45);
   }
 }
+
+
+/* ============================================================
+   LINGYAN PAVILION — 凌烟阁 · 六维榜 (Hall of Fame on Formation Tab)
+   ============================================================ */
+.hof-panel {
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+.hof-card {
+  background: var(--paper-soft);
+  border: 1.5px solid rgba(167, 119, 47, 0.28);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: var(--shadow-soft);
+}
+.hof-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hof-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hof-crown {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2e2236, #1b1322);
+  border: 1px solid rgba(245, 205, 121, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+.hof-title {
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+}
+.hof-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.hof-all-btn {
+  border: 1px solid rgba(167, 119, 47, 0.35);
+  background: rgba(167, 119, 47, 0.1);
+  color: var(--gold-deep);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hof-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.hof-tile {
+  background: #fff;
+  border: 1px solid rgba(34, 27, 37, 0.09);
+  border-radius: 12px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hof-tile.expanded {
+  border-color: rgba(167, 119, 47, 0.38);
+}
+.hof-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.hof-stat-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.hof-stat-val {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--gold-deep);
+}
+.hof-stat-val.is-max {
+  color: #d97706;
+  text-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
+}
+.hof-top1-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hof-top1-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+.hof-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(167, 119, 47, 0.3);
+}
+.hof-top1-info {
+  min-width: 0;
+  flex: 1;
+}
+.hof-top1-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hof-top1-sub {
+  font-size: 0.64rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+}
+.hof-rar-pill {
+  font-size: 0.56rem;
+  font-weight: 900;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #fff;
+}
+.hof-toggle-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(34, 27, 37, 0.12);
+  background: rgba(34, 27, 37, 0.04);
+  color: var(--muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.hof-runners {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(34, 27, 37, 0.1);
+}
+.hof-runner-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  padding: 3px 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+}
+.hof-runner-row:hover {
+  background: rgba(167, 119, 47, 0.08);
+}
+.hof-rank-num {
+  width: 13px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-align: center;
+  flex-shrink: 0;
+}
+.hof-rar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.hof-runner-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hof-runner-val {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.hof-empty-txt {
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding: 6px 0;
+  text-align: center;
+}
+
+@media (prefers-color-scheme: dark) {
+  .hof-card {
+    background: var(--paper-soft);
+    border-color: rgba(223, 176, 92, 0.3);
+  }
+  .hof-all-btn {
+    background: rgba(223, 176, 92, 0.16);
+    border-color: rgba(245, 205, 121, 0.4);
+    color: #ffe58f;
+  }
+  .hof-tile {
+    background: #1c1726;
+    border-color: rgba(255, 232, 180, 0.12);
+  }
+  .hof-tile.expanded {
+    border-color: rgba(245, 205, 121, 0.42);
+  }
+  .hof-stat-val.is-max { color: #fde047; }
+  .hof-toggle-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--muted);
+  }
+  .hof-runners { border-top-color: rgba(255, 232, 180, 0.12); }
+  .hof-runner-row:hover { background: rgba(223, 176, 92, 0.14); }
+}

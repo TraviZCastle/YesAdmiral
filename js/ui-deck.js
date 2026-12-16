@@ -1,7 +1,7 @@
 // Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
 import { BRANCHES, STATS } from './config.js';
-import { formatSerial } from './engine.js?v=39';
+import { formatSerial } from './engine.js?v=53';
 import { renderPortraitDataUrl } from './pixel-art.js';
 
 export const MAX_DECKS = 5;
@@ -21,6 +21,150 @@ function getBranchLabel(id) {
 export function getDeckCards(state, deck) {
   const slots = Array.isArray(deck?.slots) ? deck.slots : [null, null, null, null, null];
   return slots.map((uid) => (uid ? state.cards.find((c) => c.uid === uid) || null : null));
+}
+
+const HOF_STAT_TITLES = {
+  command:   { badge: '👑', role: '统帅绝巅' },
+  strategy:  { badge: '📜', role: '谋略绝巅' },
+  logistics: { badge: '🌾', role: '后勤绝巅' },
+  prestige:  { badge: '🚩', role: '威望绝巅' },
+  fortune:   { badge: '✨', role: '天运绝巅' },
+  valor:     { badge: '⚔️', role: '武勇绝巅' },
+};
+
+function truncateHofName(name, maxLen = 6) {
+  const s = String(name || '');
+  return s.length > maxLen ? `${s.slice(0, maxLen)}…` : s;
+}
+
+// Render "凌烟阁 · 六维榜" (Auto-ranked Top 5 per stat; shows #1 by default, expandable/collapsible)
+export function renderHallOfFame(container, state, { expandedStats, onToggleStat, onToggleAll, onInspectCard }) {
+  if (!container) return;
+  const cards = Array.isArray(state.cards) ? state.cards : [];
+  const allExpanded = STATS.every((st) => expandedStats.has(st.key));
+
+  // Deduplicate by general name for historical cards (keep highest stat per dimension dynamically)
+  const topByStat = {};
+  for (const st of STATS) {
+    const sorted = [...cards].sort((a, b) => {
+      const diff = (b.stats?.[st.key] || 0) - (a.stats?.[st.key] || 0);
+      if (diff !== 0) return diff;
+      const scDiff = (b.score || 0) - (a.score || 0);
+      if (scDiff !== 0) return scDiff;
+      return (a.id || 0) - (b.id || 0);
+    });
+    const uniqueTop = [];
+    const seen = new Set();
+    for (const c of sorted) {
+      const key = c.historical && c.name ? `h:${c.name}` : `u:${c.uid}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniqueTop.push(c);
+      if (uniqueTop.length >= 5) break;
+    }
+    topByStat[st.key] = uniqueTop;
+  }
+
+  const tilesHtml = STATS.map((st) => {
+    const meta = HOF_STAT_TITLES[st.key] || { badge: '⭐', role: st.label };
+    const list = topByStat[st.key] || [];
+    const top1 = list[0] || null;
+    const runners = list.slice(1, 5);
+    const isOpen = expandedStats.has(st.key);
+
+    if (!top1) {
+      return `
+        <div class="hof-tile hof-empty">
+          <div class="hof-tile-head">
+            <span class="hof-stat-tag">${meta.badge} ${st.label}</span>
+            <span class="hof-stat-val muted">--</span>
+          </div>
+          <div class="hof-empty-txt">暂无将领</div>
+        </div>
+      `;
+    }
+
+    const pUrl = renderPortraitDataUrl(top1);
+    const topVal = top1.stats?.[st.key] || 0;
+    const runnersHtml = runners.length > 0
+      ? `<div class="hof-runners ${isOpen ? '' : 'hidden'}">
+          ${runners
+            .map((c, idx) => {
+              const v = c.stats?.[st.key] || 0;
+              return `
+                <button type="button" class="hof-runner-row" data-hof-uid="${c.uid}" title="${c.name}">
+                  <span class="hof-rank-num">${idx + 2}</span>
+                  <span class="hof-rar-dot rar-${c.rarity}"></span>
+                  <span class="hof-runner-name">${truncateHofName(c.name, 6)}</span>
+                  <span class="hof-runner-val">${v}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>`
+      : '';
+
+    return `
+      <div class="hof-tile ${isOpen ? 'expanded' : ''}" data-stat-key="${st.key}">
+        <div class="hof-tile-head">
+          <span class="hof-stat-tag">${meta.badge} ${st.label}</span>
+          <span class="hof-stat-val ${topVal >= 150 ? 'is-max' : ''}">${topVal}</span>
+        </div>
+        <div class="hof-top1-row">
+          <button type="button" class="hof-top1-btn" data-hof-uid="${top1.uid}" title="查看 ${top1.name}">
+            <img class="hof-avatar" src="${pUrl}" alt="${top1.name}" />
+            <div class="hof-top1-info">
+              <div class="hof-top1-name">${truncateHofName(top1.name, 6)}</div>
+              <div class="hof-top1-sub"><span class="hof-rar-pill rar-${top1.rarity}">${top1.rarity}</span> 总${top1.score}</div>
+            </div>
+          </button>
+          ${
+            runners.length > 0
+              ? `<button type="button" class="hof-toggle-btn" data-toggle-stat="${st.key}" aria-expanded="${isOpen}" title="${isOpen ? '收起' : '展开前五'}">${isOpen ? '▴' : '▾'}</button>`
+              : ''
+          }
+        </div>
+        ${runnersHtml}
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="hof-card">
+      <div class="hof-header">
+        <div class="hof-title-wrap">
+          <span class="hof-crown" aria-hidden="true">🏛️</span>
+          <div>
+            <div class="hof-title">凌烟阁 · 六维榜</div>
+            <div class="hof-sub">自动收录麾下各维单项前五名将</div>
+          </div>
+        </div>
+        ${
+          cards.length > 1
+            ? `<button type="button" id="btn-hof-toggle-all" class="hof-all-btn">${allExpanded ? '收起全部 ▴' : '展开前五 ▾'}</button>`
+            : ''
+        }
+      </div>
+      <div class="hof-grid">${tilesHtml}</div>
+    </div>
+  `;
+
+  const allBtn = container.querySelector('#btn-hof-toggle-all');
+  if (allBtn) {
+    allBtn.addEventListener('click', () => onToggleAll(!allExpanded));
+  }
+  container.querySelectorAll('[data-toggle-stat]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onToggleStat(btn.dataset.toggleStat);
+    });
+  });
+  container.querySelectorAll('[data-hof-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.hofUid;
+      if (uid && onInspectCard) onInspectCard(uid);
+    });
+  });
 }
 
 export function computeDeckSumStats(filledCards) {

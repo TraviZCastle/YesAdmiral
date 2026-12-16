@@ -50,11 +50,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=52';
+} from './engine.js?v=53';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=52';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=53';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
-import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=53';
 import {
   getCloudSession,
   registerAccount,
@@ -89,6 +89,7 @@ const ui = {
   collectionSort: 'newest',
   collectionStatsOpen: false,
   trophiesCategory: 'all',
+  hofExpanded: new Set(),
   detailCardUid: null,
   detailReturnTab: 'collection',
   revealQueue: [],
@@ -1225,6 +1226,31 @@ function renderFormation() {
     state.decks = [{ id: 'deck_1', name: '我的百万雄兵', slots: [null, null, null, null, null] }];
   }
   $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
+
+  const hofContainer = $('#formation-hof-panel');
+  if (hofContainer) {
+    renderHallOfFame(hofContainer, state, {
+      expandedStats: ui.hofExpanded,
+      onToggleStat: (statKey) => {
+        sound.playClick();
+        if (ui.hofExpanded.has(statKey)) ui.hofExpanded.delete(statKey);
+        else ui.hofExpanded.add(statKey);
+        renderFormation();
+      },
+      onToggleAll: (expand) => {
+        sound.playClick();
+        ui.hofExpanded.clear();
+        if (expand) {
+          STATS.forEach((st) => ui.hofExpanded.add(st.key));
+        }
+        renderFormation();
+      },
+      onInspectCard: (uid) => {
+        const card = state.cards.find((c) => c.uid === uid);
+        if (card) openCardDetail(card, 'formation');
+      },
+    });
+  }
 
   renderFormationsView($('#formation-deck-panel'), state, {
     onPickSlot: (deckIdx, slotIdx) => openDeckPickerModal(deckIdx, slotIdx),
