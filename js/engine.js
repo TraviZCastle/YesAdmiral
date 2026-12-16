@@ -32,7 +32,7 @@ import {
   TALENT_CATALOG,
 } from './data-generals.js?v=49';
 import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
-import { TROPHY_TRACKS } from './data-trophies.js?v=49';
+import { TROPHY_TRACKS } from './data-trophies.js?v=50';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -263,7 +263,8 @@ export function createInitialState() {
       shelfOffers: generateShelfOffers(Math.floor(now / SHELF_INTERVAL_MS)),
       claimedShelfIds: [],
     },
-    trophies: {}, // trackId -> highest rung index claimed (-1 or undefined = none)
+    trophies: {}, // trackId -> highest unlocked rung index (-1 or undefined = none)
+    trophyRewardsClaimed: {}, // trackId -> highest manually claimed reward rung index (-1 = none)
     gifts: {
       date: todayKey(),
       count: 0,
@@ -692,6 +693,73 @@ export function checkAndAwardTrophies(state) {
     }
   }
   return unlocked;
+}
+
+export function getTrophyClaimStatus(state, track) {
+  if (!state.trophyRewardsClaimed || typeof state.trophyRewardsClaimed !== 'object') {
+    state.trophyRewardsClaimed = {};
+  }
+  const val = track.metric(state);
+  let unlocked = typeof state.trophies?.[track.id] === 'number' ? state.trophies[track.id] : -1;
+  for (let i = unlocked + 1; i < track.targets.length; i++) {
+    if (val >= track.targets[i]) unlocked = i;
+  }
+  unlocked = Math.min(unlocked, track.targets.length - 1);
+  const claimed = typeof state.trophyRewardsClaimed[track.id] === 'number'
+    ? Math.min(state.trophyRewardsClaimed[track.id], unlocked)
+    : -1;
+  const pendingCount = Math.max(0, unlocked - claimed);
+  const nextRewardPackId = pendingCount > 0
+    ? (track.rewards[claimed + 1] || 'rare')
+    : (track.rewards[Math.min(unlocked + 1, track.rewards.length - 1)] || 'rare');
+  return { val, unlocked, claimed, pendingCount, nextRewardPackId };
+}
+
+export function getTotalClaimableTrophies(state) {
+  let total = 0;
+  for (const track of TROPHY_TRACKS) {
+    total += getTrophyClaimStatus(state, track).pendingCount;
+  }
+  return total;
+}
+
+export function claimTrophyReward(state, trackId) {
+  const track = TROPHY_TRACKS.find((t) => t.id === trackId);
+  if (!track) return null;
+  if (!state.trophyRewardsClaimed || typeof state.trophyRewardsClaimed !== 'object') {
+    state.trophyRewardsClaimed = {};
+  }
+  const status = getTrophyClaimStatus(state, track);
+  if (status.pendingCount <= 0) return null;
+
+  const packCounts = {};
+  for (let i = status.claimed + 1; i <= status.unlocked; i++) {
+    const packId = track.rewards[i] || track.rewards[track.rewards.length - 1] || 'rare';
+    addPacks(state, packId, 1);
+    packCounts[packId] = (packCounts[packId] || 0) + 1;
+  }
+  state.trophies[track.id] = status.unlocked;
+  state.trophyRewardsClaimed[track.id] = status.unlocked;
+  saveState(state);
+  return { track, packCounts, totalPacks: status.pendingCount };
+}
+
+export function claimAllTrophyRewards(state) {
+  const packCounts = {};
+  let totalPacks = 0;
+  let trackCount = 0;
+  for (const track of TROPHY_TRACKS) {
+    const res = claimTrophyReward(state, track.id);
+    if (res && res.totalPacks > 0) {
+      trackCount += 1;
+      totalPacks += res.totalPacks;
+      for (const [pid, qty] of Object.entries(res.packCounts)) {
+        packCounts[pid] = (packCounts[pid] || 0) + qty;
+      }
+    }
+  }
+  if (totalPacks > 0) saveState(state);
+  return { packCounts, totalPacks, trackCount };
 }
 
 // Market helpers

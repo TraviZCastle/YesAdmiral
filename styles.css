@@ -3537,3 +3537,355 @@ button:disabled {
   border-color: rgba(217, 155, 38, 0.45);
   background: linear-gradient(180deg, #fffdf7, #fbf5e6);
 }
+
+
+/* ============================================================
+   TROPHY MANUAL PACK CLAIM BUTTONS & REWARD HINTS
+   ============================================================ */
+.trophy-row.claimable {
+  border-color: rgba(217, 155, 38, 0.55);
+  box-shadow: 0 6px 18px rgba(180, 120, 24, 0.16);
+}
+.trophy-claim-btn {
+  border: 1.5px solid #c9994a;
+  background: linear-gradient(180deg, #ffe89e, #e5a93c);
+  color: #2b1a07;
+  font-size: 0.74rem;
+  font-weight: 900;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(180, 120, 24, 0.28);
+  transition: transform 0.15s ease;
+}
+.trophy-claim-btn:hover { transform: translateY(-1px); }
+.trophy-claim-all-btn {
+  border: 1.5px solid #f5c86b;
+  background: linear-gradient(180deg, #ffe58f, #d99326);
+  color: #2b1a07;
+  font-size: 0.78rem;
+  font-weight: 900;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(245, 200, 107, 0.35);
+}
+.trophy-progress-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.trophy-reward-hint {
+  font-size: 0.62rem;
+  color: var(--gold);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   SAFARI / SYSTEM DARK MODE (prefers-color-scheme: dark)
+   Warm Obsidian Archival Aesthetic
+   ============================================================ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14111a;
+    --paper: #1f1a28;
+    --paper-soft: #262031;
+    --ink: #f3ece0;
+    --muted: #a69bb2;
+    --gold: #dfb05c;
+    --gold-deep: #f5cd79;
+    --nav-bg: #1c1624;
+    --nav-border: rgba(255, 224, 150, 0.28);
+    --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.45);
+    --shadow-card: 0 18px 42px rgba(0, 0, 0, 0.6);
+  }
+
+  html, body {
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, rgba(255, 232, 180, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 232, 180, 0.04) 1px, transparent 1px);
+    color: var(--ink);
+  }
+
+  /* Top-right settings & Home chrome */
+  .top-settings-btn {
+    background: rgba(38, 32, 49, 0.88);
+    border-color: rgba(255, 232, 180, 0.2);
+    color: var(--ink);
+  }
+  .top-settings-btn:hover { background: #312940; }
+
+  .level-bar-wrap {
+    background: rgba(38, 32, 49, 0.84);
+    border-color: rgba(255, 232, 180, 0.16);
+  }
+  .xp-cell { background: rgba(255, 255, 255, 0.14); }
+
+  .pack-hint {
+    background: rgba(38, 32, 49, 0.78);
+    border-color: rgba(255, 232, 180, 0.14);
+    color: var(--muted);
+  }
+  .my-packs-bar {
+    background: rgba(38, 32, 49, 0.82);
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .tray-pack-item {
+    background: #1b1623;
+    border-color: rgba(255, 255, 255, 0.06);
+  }
+  .tray-pack-item.selected {
+    background: #2f2538;
+    border-color: var(--gold);
+  }
+  .all-packs-btn,
+  .empty-pack-card {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+
+  /* Section Headers & Collection Controls */
+  .section-rule { background: rgba(255, 232, 180, 0.16); }
+  .segmented-toggle {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .seg-btn { color: var(--muted); }
+  .seg-btn.active {
+    background: #332b42;
+    color: var(--ink);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .search-box,
+  .sort-trigger-btn,
+  .util-pill,
+  .stats-panel,
+  .picker-search-input,
+  .picker-rar-btn {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+  .search-box input { color: var(--ink); }
+  .search-box input::placeholder,
+  .picker-search-input::placeholder { color: var(--muted); }
+  .sort-menu {
+    background: #241e2e;
+    border-color: rgba(255, 232, 180, 0.2);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  }
+  .sort-option { color: var(--ink); }
+  .sort-option:hover,
+  .sort-option.active { background: rgba(223, 176, 92, 0.18); color: #ffe58f; }
+  .sort-group-divider { background: rgba(255, 255, 255, 0.1); }
+  .util-pill.active,
+  .picker-rar-btn.active {
+    background: #dfb05c;
+    color: #1c1522;
+    border-color: #dfb05c;
+  }
+
+  /* Compact Binder Cards */
+  .binder-card {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .binder-info { background: var(--paper-soft); }
+  .binder-name { color: var(--ink); }
+  .binder-sub { color: var(--muted); }
+  .binder-fav-btn {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--muted);
+  }
+
+  /* Full General Card interior in Dark Mode (Velvet Obsidian Archival Parchment) */
+  .card-shell { background: #1e1927; }
+  .card-body-linen {
+    background-color: #231d2d;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255, 235, 195, 0.025) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgba(255, 235, 195, 0.025) 0 1px, transparent 1px 4px);
+    color: var(--ink);
+  }
+  .card-name,
+  .card-score-btn,
+  .radar-val { color: #f6efe2; }
+  .card-subname,
+  .card-origin,
+  .card-meta-line,
+  .radar-lbl { color: #b5a9c2; }
+  .card-quote {
+    background: rgba(255, 232, 180, 0.07);
+    border-left-color: var(--gold);
+    color: #e6dcc8;
+  }
+  .radar-grid-poly { stroke: rgba(255, 232, 180, 0.16); }
+  .radar-axis-line { stroke: rgba(255, 232, 180, 0.14); }
+  .radar-data-poly {
+    fill: rgba(223, 176, 92, 0.30);
+    stroke: #f5cd79;
+  }
+  .radar-stat-btn:hover { background: rgba(255, 232, 180, 0.12); }
+  .talent-chip {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 232, 180, 0.22);
+    color: #f3ece0;
+  }
+  .talent-chip.t-SSR,
+  .talent-chip.t-UR {
+    background: rgba(223, 176, 92, 0.2);
+    border-color: rgba(245, 205, 121, 0.5);
+    color: #ffe58f;
+  }
+
+  /* Formation View */
+  .deck-panel,
+  .deck-card,
+  .deck-slot,
+  .deck-tab {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.14);
+    color: var(--ink);
+  }
+  .deck-tab.active {
+    background: #dfb05c;
+    color: #1c1522;
+    border-color: #dfb05c;
+  }
+  .deck-slot.empty {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 232, 180, 0.22);
+  }
+
+  /* Trophies View */
+  .trophy-cat-pill {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+  .trophy-cat-pill.active {
+    background: #dfb05c;
+    color: #1c1522;
+    border-color: #dfb05c;
+  }
+  .trophy-row {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.12);
+  }
+  .trophy-row.completed {
+    background: rgba(38, 32, 49, 0.65);
+  }
+  .trophy-title { color: var(--ink); }
+  .trophy-desc { color: var(--muted); }
+  .trophy-bar { background: rgba(255, 255, 255, 0.1); }
+  .bond-chip.owned {
+    background: rgba(223, 176, 92, 0.22);
+    color: #ffe58f;
+    border-color: rgba(245, 205, 121, 0.45);
+  }
+  .bond-chip.missing {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--muted);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .trophy-done-pill {
+    background: rgba(223, 176, 92, 0.2);
+    color: #ffe58f;
+    border-color: rgba(245, 205, 121, 0.4);
+  }
+
+  /* Market View */
+  .banner-light {
+    background: var(--paper-soft);
+    color: var(--ink);
+    border-color: rgba(255, 232, 180, 0.16);
+  }
+  .mb-action-btn.ready-dark {
+    background: #dfb05c;
+    color: #1c1522;
+  }
+  .mb-action-btn.locked-light {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--muted);
+  }
+  .shelf-tile {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.14);
+    color: var(--ink);
+  }
+  .shelf-tile .st-btn {
+    background: #dfb05c;
+    color: #1c1522;
+  }
+
+  /* Floating Dock */
+  .shared-dock {
+    background: rgba(24, 19, 32, 0.94);
+    border-color: rgba(255, 224, 150, 0.24);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+
+  /* Buttons, Modals & Settings */
+  .pill-btn-primary {
+    background: #dfb05c;
+    color: #1c1522;
+  }
+  .pill-btn-white,
+  .circle-btn-white {
+    background: var(--paper-soft);
+    border-color: rgba(255, 232, 180, 0.2);
+    color: var(--ink);
+  }
+  .pill-btn-danger {
+    background: rgba(225, 29, 72, 0.18);
+    border-color: rgba(244, 63, 94, 0.4);
+    color: #fda4af;
+  }
+  .modal-card {
+    background: #1f1a28;
+    border: 1px solid rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+  .modal-header { border-bottom-color: rgba(255, 232, 180, 0.12); }
+  .modal-close {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--ink);
+  }
+  .modal-lead,
+  .inspect-desc { color: #d5cadc; }
+  .settings-stat-box,
+  .settings-row-btn,
+  .all-pack-cell,
+  .rate-row,
+  .inspect-rank-card,
+  .batch-stats-bar,
+  .cloud-status-card,
+  .auth-input,
+  .share-code-box input {
+    background: #2a2336;
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+  .settings-row-btn:hover { background: #342c44; }
+  .settings-row-btn.logged-in {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+  .settings-row-btn.logged-in .settings-row-sub,
+  .cs-user { color: #6ee7b7; }
+  .auth-tabs { background: rgba(255, 255, 255, 0.07); }
+  .auth-tab.active { background: #362e46; color: var(--ink); }
+  .all-pack-cell.selected { background: #362d42; border-color: var(--gold); }
+  .auth-success-title { color: var(--ink); }
+  .auth-success-sub { color: var(--muted); }
+  .auth-success-card {
+    background: #2a2336;
+    border-color: rgba(223, 176, 92, 0.45);
+  }
+}

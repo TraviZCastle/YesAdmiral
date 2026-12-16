@@ -24,7 +24,7 @@ import {
   loadExtendedRoster,
 } from './data-generals.js?v=49';
 import { PACK_KINDS } from './data-packs.js';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=49';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=50';
 import {
   loadState,
   saveState,
@@ -36,6 +36,10 @@ import {
   dedupeAndMergeCards,
   openAllChests,
   checkAndAwardTrophies,
+  getTrophyClaimStatus,
+  getTotalClaimableTrophies,
+  claimTrophyReward,
+  claimAllTrophyRewards,
   getMarketAvailability,
   claimBasicSupply,
   claimLegendsMilestone,
@@ -45,9 +49,9 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=49';
+} from './engine.js?v=50';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=49';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=50';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
 import { renderFormationsView, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=39';
 import {
@@ -279,6 +283,18 @@ function renderChrome() {
     chestBadge.classList.remove('hidden');
   } else {
     chestBadge.classList.add('hidden');
+  }
+
+  // Trophies claimable reward badge
+  const tBadge = $('#nav-trophies-badge');
+  if (tBadge) {
+    const tClaimable = unlockedCore ? getTotalClaimableTrophies(state) : 0;
+    if (tClaimable > 0) {
+      tBadge.textContent = String(tClaimable);
+      tBadge.classList.remove('hidden');
+    } else {
+      tBadge.classList.add('hidden');
+    }
   }
 
   // Market badge
@@ -1434,7 +1450,8 @@ function renderTrophies() {
     trophiesMeta.textContent = `共 ${TROPHY_TRACKS.length} 项军功 · 累计已开 ${state.stats.packsOpened} 包`;
   }
 
-  // Honor Rank Banner
+  // Honor Rank Banner + Claim All button
+  const totalClaimable = getTotalClaimableTrophies(state);
   const honorEl = $('#trophies-honor-banner');
   if (honorEl) {
     const rank = getHonorRank(completedRungs, TOTAL_TROPHY_RUNGS);
@@ -1447,10 +1464,26 @@ function renderTrophies() {
         </div>
       </div>
       <div class="honor-right">
-        <div class="honor-pct">${rank.pct.toFixed(0)}%</div>
-        <div class="honor-bar"><div class="honor-bar-fill" style="width:${rank.pct.toFixed(1)}%"></div></div>
+        ${
+          totalClaimable > 0
+            ? `<button type="button" id="btn-claim-all-trophies" class="trophy-claim-all-btn">🎁 一键领 ${totalClaimable} 包</button>`
+            : `<div class="honor-pct">${rank.pct.toFixed(0)}%</div>
+               <div class="honor-bar"><div class="honor-bar-fill" style="width:${rank.pct.toFixed(1)}%"></div></div>`
+        }
       </div>
     `;
+    const claimAllBtn = honorEl.querySelector('#btn-claim-all-trophies');
+    if (claimAllBtn) {
+      claimAllBtn.addEventListener('click', () => {
+        const res = claimAllTrophyRewards(state);
+        if (res.totalPacks > 0) {
+          persistState();
+          sound.playChest?.();
+          showToast(`🎁 已领取 ${res.trackCount} 项成就奖励，共获得 ${res.totalPacks} 个卡包！`, 'gold');
+          renderAll();
+        }
+      });
+    }
   }
 
   // Category filter pills
@@ -1485,32 +1518,39 @@ function renderTrophies() {
     : TROPHY_TRACKS.filter((t) => t.category === ui.trophiesCategory);
 
   const sorted = [...filteredTracks].sort((a, b) => {
-    const aClaimed = typeof state.trophies[a.id] === 'number' ? state.trophies[a.id] : -1;
-    const bClaimed = typeof state.trophies[b.id] === 'number' ? state.trophies[b.id] : -1;
-    const aDone = aClaimed >= a.targets.length - 1;
-    const bDone = bClaimed >= b.targets.length - 1;
+    const sa = getTrophyClaimStatus(state, a);
+    const sb = getTrophyClaimStatus(state, b);
+    // 1. Claimable rewards always float to the top!
+    if ((sa.pendingCount > 0) !== (sb.pendingCount > 0)) return sa.pendingCount > 0 ? -1 : 1;
+    // 2. Fully completed & claimed sink to the bottom
+    const aDone = sa.unlocked >= a.targets.length - 1 && sa.pendingCount === 0;
+    const bDone = sb.unlocked >= b.targets.length - 1 && sb.pendingCount === 0;
     if (aDone !== bDone) return aDone ? 1 : -1;
-    const aNext = a.targets[Math.min(aClaimed + 1, a.targets.length - 1)];
-    const bNext = b.targets[Math.min(bClaimed + 1, b.targets.length - 1)];
-    return b.metric(state) / bNext - a.metric(state) / aNext;
+    // 3. Otherwise sort by highest progress ratio
+    const aNext = a.targets[Math.min(sa.unlocked + 1, a.targets.length - 1)];
+    const bNext = b.targets[Math.min(sb.unlocked + 1, b.targets.length - 1)];
+    return sb.val / bNext - sa.val / aNext;
   });
 
   for (const track of sorted) {
-    const val = track.metric(state);
-    const claimed = typeof state.trophies[track.id] === 'number' ? state.trophies[track.id] : -1;
-    const allDone = claimed >= track.targets.length - 1;
-    const nextIdx = Math.min(claimed + 1, track.targets.length - 1);
+    const st = getTrophyClaimStatus(state, track);
+    const val = st.val;
+    const unlocked = st.unlocked;
+    const pendingCount = st.pendingCount;
+    const allDone = unlocked >= track.targets.length - 1 && pendingCount === 0;
+    const nextIdx = Math.min(unlocked + 1, track.targets.length - 1);
     const target = track.targets[nextIdx];
     const pct = Math.min(100, (val / target) * 100);
+    const rewardPackName = PACK_KINDS[st.nextRewardPackId]?.name || '精锐卡包';
 
     const dots = track.targets
       .map((_, i) => {
         const tierCls = TROPHY_TIERS[Math.min(i, TROPHY_TIERS.length - 1)];
-        return `<span class="trophy-dot ${i <= claimed ? `lit tier-${tierCls}` : ''}"></span>`;
+        return `<span class="trophy-dot ${i <= unlocked ? `lit tier-${tierCls}` : ''}"></span>`;
       })
       .join('');
 
-    const tierKey = claimed >= 0 ? TROPHY_TIERS[Math.min(claimed, 4)] : 'LOCKED';
+    const tierKey = unlocked >= 0 ? TROPHY_TIERS[Math.min(unlocked, 4)] : 'LOCKED';
     const cupSvg = `
       <svg class="trophy-svg cup-${tierKey}" viewBox="0 0 36 36" aria-hidden="true">
         <path class="ts-body" d="M10 6h16v9c0 4.6-3.4 8.2-8 8.6-4.6-.4-8-4-8-8.6V6z"/>
@@ -1530,8 +1570,14 @@ function renderTrophies() {
           .join('')}</div>`
       : '';
 
+    const rightSlotHtml = pendingCount > 0
+      ? `<button type="button" class="trophy-claim-btn" data-track-id="${track.id}">🎁 领取${pendingCount > 1 ? ` ×${pendingCount}` : ''}</button>`
+      : allDone
+        ? '<span class="trophy-done-pill">✓ 已领满</span>'
+        : `<div class="trophy-progress-col"><span>${Math.min(val, target)}/${target}</span><span class="trophy-reward-hint">🎁 ${escapeHTML(rewardPackName)}</span></div>`;
+
     const card = document.createElement('div');
-    card.className = `trophy-row ${allDone ? 'completed' : ''} ${track.bondMembers ? 'is-bond' : ''}`;
+    card.className = `trophy-row ${allDone ? 'completed' : ''} ${pendingCount > 0 ? 'claimable' : ''} ${track.bondMembers ? 'is-bond' : ''}`;
     card.innerHTML = `
       <div class="trophy-cup-wrap cup-bg-${tierKey}">${cupSvg}</div>
       <div class="trophy-main">
@@ -1543,8 +1589,23 @@ function renderTrophies() {
         <div class="trophy-bar"><div class="trophy-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
         ${bondHtml}
       </div>
-      <div class="trophy-count">${allDone ? '<span class="trophy-done-pill">✓ 已满阶</span>' : `${Math.min(val, target)}/${target}`}</div>
+      <div class="trophy-count">${rightSlotHtml}</div>
     `;
+    const claimBtn = card.querySelector('.trophy-claim-btn');
+    if (claimBtn) {
+      claimBtn.addEventListener('click', () => {
+        const res = claimTrophyReward(state, track.id);
+        if (res && res.totalPacks > 0) {
+          persistState();
+          sound.playChest?.();
+          const summary = Object.entries(res.packCounts)
+            .map(([pid, qty]) => `${PACK_KINDS[pid]?.name || '卡包'} ×${qty}`)
+            .join('、');
+          showToast(`🎁 领取「${track.title}」奖励：${summary}`, 'gold');
+          renderAll();
+        }
+      });
+    }
     list.appendChild(card);
   }
 }
