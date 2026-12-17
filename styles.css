@@ -1286,9 +1286,9 @@ html, body {
 }
 .talent-SSR .tp-badge { background: rgba(43, 26, 4, 0.22); color: #fff7db; }
 .talent-UR  {
-  background: linear-gradient(115deg, #ffbd59, #34d399 45%, #3b82f6 82%, #7c3aed);
+  background: linear-gradient(115deg, #c2410c, #0f766e 44%, #1d4ed8 76%, #6d28d9);
   color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.48);
 }
 .talent-more-btn {
   background: rgba(255, 255, 255, 0.92);
@@ -4163,4 +4163,208 @@ button:disabled {
   }
   .hof-runners { border-top-color: rgba(255, 232, 180, 0.12); }
   .hof-runner-row:hover { background: rgba(223, 176, 92, 0.14); }
+}
+
+
+/* ============================================================
+   GLOBAL DARK MODE POLISH — ZERO WHITE BLEED, HIGH CONTRAST
+   ============================================================ */
+@media (prefers-color-scheme: dark) {
+  /* Home pills & badges */
+  .pack-count-badge {
+    background: #2f263d;
+    border: 1px solid rgba(255, 232, 180, 0.28);
+    color: #fff6e0;
+  }
+  .multi-open-pill,
+  .claim-all-btn {
+    background: linear-gradient(180deg, #f3cd75, #c98a26);
+    border-color: #fde047;
+    color: #1e1305;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  }
+  .multi-open-pill .mo-count {
+    background: #1e1305;
+    color: #fde68a;
+  }
+
+  /* Card portrait edge vignette, rarity texts & radar SVGs */
+  .card-portrait-frame::after {
+    background: linear-gradient(180deg, transparent 58%, rgba(35, 29, 45, 0.92) 100%);
+  }
+  .rs-label { color: #b5a9c2; }
+  .rs-val { color: #f3ece0; }
+  .txt-N { color: #d4d4d8 !important; }
+  .txt-R { color: #60a5fa !important; }
+  .txt-SR { color: #c084fc !important; }
+  .txt-SSR { color: #fbbf24 !important; }
+  .txt-UR { color: #f472b6 !important; }
+  .radar-grid-poly { stroke: rgba(255, 232, 180, 0.22) !important; }
+  .radar-axis-line { stroke: rgba(255, 232, 180, 0.18) !important; }
+  .radar-data-poly {
+    fill: rgba(223, 176, 92, 0.34) !important;
+    stroke: #f5cd79 !important;
+  }
+  .radar-dot { stroke: #1e1927 !important; }
+  .deck-radar-dot { fill: #f5cd79 !important; }
+  .radar-axis-label { fill: #d8cde0 !important; }
+  .trm-desc { color: #d8cde0; }
+
+  /* Collection rarity filter pills, stats panel & binder cards */
+  .pill-N {
+    color: #e4e4e7;
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .pill-R {
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.38);
+  }
+  .pill-SR {
+    background: rgba(139, 92, 246, 0.20);
+    color: #d8b4fe;
+    border-color: rgba(192, 132, 252, 0.42);
+  }
+  .pill-SSR {
+    background: rgba(245, 158, 11, 0.20);
+    color: #fde68a;
+    border-color: rgba(251, 191, 36, 0.45);
+  }
+  .pill-UR {
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.26), rgba(56, 189, 248, 0.26));
+    color: #fce7f3;
+    border-color: rgba(244, 114, 182, 0.5);
+  }
+  .rarity-pill.active {
+    box-shadow: 0 0 0 2px #f5cd79;
+  }
+  .sp-progress-bar { background: rgba(255, 255, 255, 0.12); }
+  .sp-rar-cell,
+  .champ-chip {
+    background: #1c1726;
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .binder-card.rarity-N { background: #4a4357; }
+  .binder-fav-btn {
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .binder-fav-btn.active,
+  .circle-btn-white.active {
+    background: rgba(225, 29, 72, 0.24);
+    border-color: rgba(244, 63, 94, 0.52);
+    color: #fb7185;
+  }
+
+  /* Formation View — full obsidian polish */
+  .deck-panel { background: transparent; border: none; }
+  .deck-stage-card {
+    background: var(--paper-soft);
+    border-color: rgba(223, 176, 92, 0.30);
+  }
+  .deck-stage-head { border-bottom-color: rgba(255, 232, 180, 0.12); }
+  .deck-index-badge {
+    background: #dfb05c;
+    color: #1c1522;
+  }
+  .deck-name-input:hover,
+  .deck-name-input:focus {
+    background: #1b1624;
+    border-color: rgba(223, 176, 92, 0.52);
+    color: var(--ink);
+  }
+  .deck-delete-btn {
+    background: rgba(225, 29, 72, 0.20);
+    border-color: rgba(244, 63, 94, 0.42);
+    color: #fda4af;
+  }
+  .deck-delete-btn:hover { background: rgba(225, 29, 72, 0.32); }
+  .deck-summary-visual {
+    background: #1b1624;
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .dssp-title { color: #f5cd79; }
+  .dss-item {
+    background: #251f31;
+    border-color: rgba(255, 232, 180, 0.10);
+  }
+  .dp-pill {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--ink);
+  }
+  .dp-gold {
+    background: rgba(223, 176, 92, 0.22);
+    color: #ffe58f;
+    border-color: rgba(245, 205, 121, 0.45);
+  }
+  .deck-slot.slot-empty {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(223, 176, 92, 0.36);
+  }
+  .deck-slot.slot-filled.rarity-N { background: #4a4357; }
+  .ds-mini-btn {
+    background: #2a2336;
+    border-color: rgba(255, 232, 180, 0.16);
+    color: var(--ink);
+  }
+  .ds-mini-btn.ds-remove {
+    background: rgba(225, 29, 72, 0.20);
+    border-color: rgba(244, 63, 94, 0.40);
+    color: #fda4af;
+  }
+  .add-deck-btn {
+    background: rgba(38, 32, 49, 0.56);
+    border-color: rgba(223, 176, 92, 0.40);
+    color: #ffe58f;
+  }
+  .add-deck-btn:hover {
+    background: rgba(223, 176, 92, 0.16);
+    border-color: #f5cd79;
+  }
+  .deck-poster-preview {
+    background: #14111a;
+    border-color: rgba(255, 232, 180, 0.18);
+  }
+
+  /* Trophies cup backgrounds & dots */
+  .trophies-summary {
+    background: rgba(223, 176, 92, 0.16);
+    color: #ffe58f;
+    border-color: rgba(245, 205, 121, 0.35);
+  }
+  .trophy-cup-wrap { background: rgba(255, 255, 255, 0.07); }
+  .cup-bg-TW { background: rgba(148, 163, 184, 0.20); }
+  .cup-bg-TB { background: rgba(59, 130, 246, 0.22); }
+  .cup-bg-TP { background: rgba(139, 92, 246, 0.24); }
+  .cup-bg-TO { background: rgba(245, 158, 11, 0.24); }
+  .cup-bg-TX { background: linear-gradient(145deg, rgba(236, 72, 153, 0.28), rgba(56, 189, 248, 0.28)); }
+  .cup-LOCKED .ts-body,
+  .cup-LOCKED .ts-stem,
+  .cup-LOCKED .ts-base { fill: #5e546b; }
+  .cup-LOCKED .ts-handle { stroke: #5e546b; }
+  .cup-LOCKED .ts-star { fill: #262031; }
+  .trophy-dot { background: rgba(255, 255, 255, 0.16); }
+
+  .sort-trigger-btn:hover,
+  .sort-trigger-btn[aria-expanded="true"] {
+    background: #332a44;
+    border-color: var(--gold);
+    color: #ffe58f;
+  }
+
+  /* Market colored shelf tiles use rich obsidian-gold button in dark mode (zero white glare) */
+  .shelf-tile.tier-blue .st-btn,
+  .shelf-tile.tier-purple .st-btn,
+  .shelf-tile.tier-gold .st-btn {
+    background: rgba(20, 15, 28, 0.74);
+    color: #fff6e0;
+    border: 1px solid rgba(255, 232, 180, 0.45);
+  }
+
+  /* Multi-open custom input & empty-state */
+  .multi-custom-row input {
+    background: #2a2336;
+    border-color: rgba(255, 232, 180, 0.22);
+    color: var(--ink);
+  }
 }

@@ -188,14 +188,14 @@ function buildDeckRadarSVG(sumStats) {
       const pts = angles
         .map((a) => `${(cx + Math.cos(a) * maxR * f).toFixed(1)},${(cy + Math.sin(a) * maxR * f).toFixed(1)}`)
         .join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="rgba(125,105,82,0.22)" stroke-width="1" />`;
+      return `<polygon class="radar-grid-poly" points="${pts}" fill="none" stroke="rgba(125,105,82,0.22)" stroke-width="1" />`;
     })
     .join('');
 
   const spokes = angles
     .map(
       (a) =>
-        `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="rgba(125,105,82,0.2)" stroke-width="1" />`
+        `<line class="radar-axis-line" x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="rgba(125,105,82,0.2)" stroke-width="1" />`
     )
     .join('');
 
@@ -214,12 +214,12 @@ function buildDeckRadarSVG(sumStats) {
 
   const poly = dataPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const dots = dataPts
-    .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="#a7772f" stroke="#faf7f0" stroke-width="1.2" />`)
+    .map((p) => `<circle class="radar-dot deck-radar-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2" fill="#a7772f" stroke="#faf7f0" stroke-width="1.2" />`)
     .join('');
   const labels = dataPts
     .map(
       (p) =>
-        `<text x="${p.lx.toFixed(1)}" y="${p.ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="800" fill="#6f6575">${p.label}</text>`
+        `<text class="radar-axis-label" x="${p.lx.toFixed(1)}" y="${p.ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="800" fill="#6f6575">${p.label}</text>`
     )
     .join('');
 
@@ -227,7 +227,7 @@ function buildDeckRadarSVG(sumStats) {
     <svg class="deck-radar-svg" viewBox="0 0 220 184" aria-label="阵容六维综合雷达图">
       ${rings}
       ${spokes}
-      <polygon points="${poly}" fill="rgba(167, 119, 47, 0.28)" stroke="#8a5a1c" stroke-width="1.8" stroke-linejoin="round" />
+      <polygon class="radar-data-poly" points="${poly}" fill="rgba(167, 119, 47, 0.28)" stroke="#8a5a1c" stroke-width="1.8" stroke-linejoin="round" />
       ${dots}
       ${labels}
     </svg>

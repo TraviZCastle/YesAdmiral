@@ -34,13 +34,13 @@ function buildRadarHTML(card) {
     const pts = angles
       .map((a) => `${(cx + Math.cos(a) * maxR * f).toFixed(1)},${(cy + Math.sin(a) * maxR * f).toFixed(1)}`)
       .join(' ');
-    return `<polygon points="${pts}" fill="none" stroke="rgba(125,105,82,0.22)" stroke-width="1" />`;
+    return `<polygon class="radar-grid-poly" points="${pts}" fill="none" stroke="rgba(125,105,82,0.22)" stroke-width="1" />`;
   });
 
   const spokes = angles
     .map(
       (a) =>
-        `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="rgba(125,105,82,0.2)" stroke-width="1" />`
+        `<line class="radar-axis-line" x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * maxR).toFixed(1)}" y2="${(cy + Math.sin(a) * maxR).toFixed(1)}" stroke="rgba(125,105,82,0.2)" stroke-width="1" />`
     )
     .join('');
 
@@ -65,7 +65,7 @@ function buildRadarHTML(card) {
     .map((p) => {
       const fill = p.rar ? dotColors[p.rar] : '#7b5b36';
       const r = p.rar ? 4 : 2.8;
-      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="#f5eee1" stroke-width="1.2" />`;
+      return `<circle class="radar-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="#f5eee1" stroke-width="1.2" />`;
     })
     .join('');
 
@@ -99,7 +99,7 @@ function buildRadarHTML(card) {
       <svg class="radar-svg" viewBox="0 0 260 192" aria-hidden="true">
         ${ringPolys.join('')}
         ${spokes}
-        <polygon points="${polyStr}" fill="rgba(167, 119, 47, 0.24)" stroke="#8a5a1c" stroke-width="1.8" stroke-linejoin="round" />
+        <polygon class="radar-data-poly" points="${polyStr}" fill="rgba(167, 119, 47, 0.24)" stroke="#8a5a1c" stroke-width="1.8" stroke-linejoin="round" />
         ${dots}
       </svg>
       ${labelsHtml}
