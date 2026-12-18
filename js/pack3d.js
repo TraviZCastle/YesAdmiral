@@ -3,7 +3,7 @@
 // radiating foil creases, Blinn-Phong specular + Fresnel rim, and two-pass 3D curling tear strip
 // from 100bcards-cloud.pages.dev, themed for 《百万雄兵》!
 
-import { PACK_KINDS } from './data-packs.js?v=71';
+import { PACK_KINDS } from './data-packs.js?v=72';
 
 const PACK_THEMES = {
   indigo:   { bg: ['#382b78', '#221c52', '#141136'], glow: '#8fa8ff', accent: '#6d5bd0', foil: false },

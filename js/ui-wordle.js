@@ -3,10 +3,11 @@
 // Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
 // Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
 
-import { RARITY_INDEX } from './config.js?v=71';
-import { computeCardScore, addPacks } from './engine.js?v=71';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=71';
-import { createFullCardElement } from './ui-card.js?v=71';
+import { RARITY_INDEX } from './config.js?v=72';
+import { computeCardScore, addPacks } from './engine.js?v=72';
+import { HISTORICAL_NAME_ALIASES } from './data-generals.js?v=72';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=72';
+import { createFullCardElement } from './ui-card.js?v=72';
 
 export const WORDLE_MAX_ATTEMPTS = 6;
 export const WORDLE_MIN_OWNED = 25; // SSR + UR 合计至少 25 位解锁
@@ -88,7 +89,7 @@ function mulberry32(seed) {
 
 function sortDisplayPool(list) {
   return [...list].sort(
-    (a, b) => (RARITY_INDEX[b.rarity] || 0) - (RARITY_INDEX[a.rarity] || 0) || (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name, 'zh-CN')
+    (a, b) => getScore(b) - getScore(a) || (RARITY_INDEX[b.rarity] || 0) - (RARITY_INDEX[a.rarity] || 0) || a.name.localeCompare(b.name, 'zh-CN')
   );
 }
 
@@ -133,12 +134,29 @@ function resolveDailyPuzzle(state, pool) {
   if (!pool.length) return { candidates: [], target: null, changed: false };
 
   const byName = new Map(pool.map((c) => [c.name, c]));
+  const canon = (n) => (n ? (HISTORICAL_NAME_ALIASES[n] || n) : n);
+  let migrated = false;
+
+  // Migrate any old/renamed general names inside today's wordle state so renames never reset progress
+  if (w.targetName) {
+    const ct = canon(w.targetName);
+    if (ct !== w.targetName) { w.targetName = ct; migrated = true; }
+  }
+  if (Array.isArray(w.candidates) && w.candidates.length) {
+    const nextC = w.candidates.map(canon);
+    if (nextC.some((v, i) => v !== w.candidates[i])) { w.candidates = [...new Set(nextC)]; migrated = true; }
+  }
+  if (Array.isArray(w.guesses) && w.guesses.length) {
+    const nextG = w.guesses.map(canon);
+    if (nextG.some((v, i) => v !== w.guesses[i])) { w.guesses = [...new Set(nextG)]; migrated = true; }
+  }
+
   const savedCands = (w.candidates || []).map((n) => byName.get(n)).filter(Boolean);
   const existingTarget = w.targetName ? byName.get(w.targetName) || null : null;
 
   // Reuse today's locked candidate list & target when both remain valid
   if (savedCands.length > 0 && existingTarget && savedCands.some((c) => c.name === existingTarget.name)) {
-    return { candidates: sortDisplayPool(savedCands), target: existingTarget, changed: false };
+    return { candidates: sortDisplayPool(savedCands), target: existingTarget, changed: migrated };
   }
 
   const limit = Math.min(WORDLE_DAILY_CANDIDATES, pool.length);
@@ -273,14 +291,29 @@ function formatMsToMidnight() {
   return `${h}:${m}:${s}`;
 }
 
-export function createWordleModalContent(state, callbacks = {}) {
+export function createWordleModalContent(stateOrGetter, callbacks = {}) {
   const { onStateChanged, onInspectOwnedCard, onToast, onWinCelebration } = callbacks;
+  const getState = typeof stateOrGetter === 'function' ? stateOrGetter : () => stateOrGetter;
   const wrap = document.createElement('div');
   wrap.className = 'wd-wrap';
 
   let countdownTimer = null;
   let dropdownOpen = false;
   let pendingPreviewCard = null;
+  let searchQuery = '';
+  const activeFilters = { era: '', region: '', branch: '', terrain: '', role: '' };
+
+  const FILTER_DIMS = [
+    { key: 'era',     label: '时代' },
+    { key: 'region',  label: '战区' },
+    { key: 'branch',  label: '兵种' },
+    { key: 'terrain', label: '地形' },
+    { key: 'role',    label: '身份' },
+  ];
+
+  const notifyChanged = (w) => {
+    if (onStateChanged) onStateChanged(w);
+  };
 
   const cleanup = () => {
     if (countdownTimer) {
@@ -290,6 +323,7 @@ export function createWordleModalContent(state, callbacks = {}) {
   };
 
   function submitGuess(card, pool, target) {
+    const state = getState();
     const w = ensureWordleState(state);
     if (w.status !== 'playing' || !target) return;
     if (w.guesses.includes(card.name)) {
@@ -315,15 +349,15 @@ export function createWordleModalContent(state, callbacks = {}) {
         addPacks(state, WORDLE_REWARD_PACK, 1);
         rewardGranted = true;
       }
-      if (onStateChanged) onStateChanged();
+      notifyChanged(w);
       if (onWinCelebration) onWinCelebration(target, w.guesses.length, rewardGranted);
     } else if (w.guesses.length >= WORDLE_MAX_ATTEMPTS) {
       w.status = 'lost';
       w.totalPlayed = (w.totalPlayed || 0) + 1;
       w.streak = 0;
-      if (onStateChanged) onStateChanged();
+      notifyChanged(w);
     } else {
-      if (onStateChanged) onStateChanged();
+      notifyChanged(w);
     }
 
     render();
@@ -331,6 +365,7 @@ export function createWordleModalContent(state, callbacks = {}) {
 
   function render() {
     cleanup();
+    const state = getState();
     const pool = getOwnedHistoricalPool(state);
     const w = ensureWordleState(state);
     const winRate = w.totalPlayed > 0 ? Math.round((w.totalWins / w.totalPlayed) * 100) : 0;
@@ -346,13 +381,13 @@ export function createWordleModalContent(state, callbacks = {}) {
       return;
     }
 
-    const prevTarget = w.targetName;
+    const prevTarget = w.targetName ? (HISTORICAL_NAME_ALIASES[w.targetName] || w.targetName) : null;
     const { candidates, target, changed } = resolveDailyPuzzle(state, pool);
     if (changed && target) {
       if (prevTarget && prevTarget !== w.targetName && w.status === 'playing') {
         w.guesses = [];
       }
-      if (onStateChanged) onStateChanged();
+      notifyChanged(w);
     }
 
     // In-modal card preview before confirming a Wordle guess
@@ -447,12 +482,35 @@ export function createWordleModalContent(state, callbacks = {}) {
 
     let controlHtml = '';
     if (w.status === 'playing') {
+      const hasFilter = Object.values(activeFilters).some(Boolean);
+      const candFeats = candidates.map((c) => getGeneralFeatures(c));
+      const filterSelectsHtml = FILTER_DIMS.map(({ key, label }) => {
+        const vals = [...new Set(candFeats.map((f) => f[key]).filter(Boolean))];
+        if (key === 'era') vals.sort((a, b) => (ERA_ORDER[a] ?? 9) - (ERA_ORDER[b] ?? 9));
+        const cur = activeFilters[key] || '';
+        const optsHtml = vals
+          .map((v) => {
+            const lbl = key === 'role'
+              ? (ROLE_TO_STAT[v]?.roleLabel?.slice(0, 2) || v)
+              : key === 'terrain'
+                ? (getFeatureMeta(`terrain:${v}`)?.label?.slice(0, 2) || v)
+                : (getFeatureMeta(`${key}:${v}`)?.label || v);
+            return `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(lbl)}</option>`;
+          })
+          .join('');
+        return `<select class="wd-filter-sel${cur ? ' active' : ''}" data-wd-dim="${key}" aria-label="筛选${label}"><option value="">${label}</option>${optsHtml}</select>`;
+      }).join('');
+
       controlHtml = `
         <div class="wd-input-area">
           <div class="wd-search-wrap">
             <span class="wd-search-ico" aria-hidden="true">🔍</span>
-            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或下拉选取今日 ${candidates.length} 位候选（剩 ${left} 次）" autocomplete="off" />
+            <input id="wd-search-input" class="wd-search-input" type="search" value="${esc(searchQuery)}" placeholder="搜索或下拉选取今日 ${candidates.length} 位候选（剩 ${left} 次）" autocomplete="off" />
             <button type="button" id="wd-drop-toggle" class="wd-drop-btn" aria-label="展开候选列表">▾</button>
+          </div>
+          <div class="wd-filters">
+            ${filterSelectsHtml}
+            ${hasFilter ? `<button type="button" id="wd-filter-reset" class="wd-filter-reset">重置</button>` : ''}
           </div>
           <div id="wd-suggest-list" class="wd-suggest-list hidden"></div>
         </div>
@@ -527,18 +585,27 @@ export function createWordleModalContent(state, callbacks = {}) {
 
       const renderDropdown = (forceShow = false) => {
         const q = input.value.trim().toLowerCase();
-        if (!forceShow && !dropdownOpen && !q) {
+        searchQuery = input.value;
+        const hasFilter = Object.values(activeFilters).some(Boolean);
+        if (!forceShow && !dropdownOpen && !q && !hasFilter) {
           listEl.classList.add('hidden');
           return;
         }
         dropdownOpen = true;
-        const available = candidates.filter((c) => !guessedSet.has(c.name));
+        // Filter by selected 5-feature dimensions (keep already-guessed items visible & greyed out)
+        const dimFiltered = hasFilter
+          ? candidates.filter((c) => {
+              const cf = getGeneralFeatures(c);
+              return FILTER_DIMS.every(({ key }) => !activeFilters[key] || cf[key] === activeFilters[key]);
+            })
+          : candidates;
+
         if (!q) {
-          currentMatches = available;
+          currentMatches = dimFiltered;
         } else {
           const exact = [];
           const sub = [];
-          for (const c of available) {
+          for (const c of dimFiltered) {
             const n = c.name.toLowerCase();
             if (n === q || n.startsWith(q)) exact.push(c);
             else if (`${n} ${c.faction || ''} ${c.period || ''}`.toLowerCase().includes(q)) sub.push(c);
@@ -549,18 +616,29 @@ export function createWordleModalContent(state, callbacks = {}) {
         if (!currentMatches.length) {
           listEl.innerHTML = `<div class="wd-sug-empty">未在今日候选中找到匹配名将</div>`;
           listEl.classList.remove('hidden');
+          if (toggleBtn) toggleBtn.textContent = '▴';
           return;
         }
 
         listEl.innerHTML = currentMatches
           .map((c, i) => {
             const cf = getGeneralFeatures(c);
-            const meta = `${getFeatureMeta(`era:${cf.era}`)?.label?.slice(0, 2) || ''} · ${getFeatureMeta(`region:${cf.region}`)?.label || ''} · ${getFeatureMeta(`branch:${cf.branch}`)?.label || ''}`;
+            const isGuessed = guessedSet.has(c.name);
+            const sc = getScore(c);
+            const eraLbl = getFeatureMeta(`era:${cf.era}`)?.label?.slice(0, 2) || '';
+            const regLbl = getFeatureMeta(`region:${cf.region}`)?.label || '';
+            const brLbl = getFeatureMeta(`branch:${cf.branch}`)?.label || '';
+            const roleLbl = ROLE_TO_STAT[cf.role]?.roleLabel || '';
+            const meta = [eraLbl, regLbl, brLbl, roleLbl].filter(Boolean).join(' · ');
             return `
-              <button type="button" class="wd-sug-item" data-idx="${i}">
-                <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
-                <span class="wd-sug-name">${esc(c.name)}</span>
-                <span class="wd-sug-meta">${meta}</span>
+              <button type="button" class="wd-sug-item${isGuessed ? ' guessed' : ''}" data-idx="${i}"${isGuessed ? ' disabled aria-disabled="true"' : ''}>
+                <div class="wd-sug-top">
+                  <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
+                  <span class="wd-sug-score">${sc}</span>
+                  <span class="wd-sug-name">${esc(c.name)}</span>
+                  ${isGuessed ? `<span class="wd-sug-done">已选</span>` : ''}
+                </div>
+                <div class="wd-sug-meta">${esc(meta)}</div>
               </button>
             `;
           })
@@ -568,10 +646,10 @@ export function createWordleModalContent(state, callbacks = {}) {
         listEl.classList.remove('hidden');
         if (toggleBtn) toggleBtn.textContent = '▴';
 
-        listEl.querySelectorAll('.wd-sug-item').forEach((btn) => {
+        listEl.querySelectorAll('.wd-sug-item:not(.guessed)').forEach((btn) => {
           btn.addEventListener('click', () => {
             const chosen = currentMatches[Number(btn.dataset.idx)];
-            if (chosen) {
+            if (chosen && !guessedSet.has(chosen.name)) {
               pendingPreviewCard = chosen;
               dropdownOpen = false;
               render();
@@ -586,14 +664,30 @@ export function createWordleModalContent(state, callbacks = {}) {
         if (toggleBtn) toggleBtn.textContent = '▾';
       };
 
+      wrap.querySelectorAll('.wd-filter-sel').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          activeFilters[sel.dataset.wdDim] = sel.value;
+          dropdownOpen = true;
+          render();
+        });
+      });
+      wrap.querySelector('#wd-filter-reset')?.addEventListener('click', () => {
+        for (const k of Object.keys(activeFilters)) activeFilters[k] = '';
+        dropdownOpen = true;
+        render();
+      });
+
       input.addEventListener('focus', () => renderDropdown(true));
       input.addEventListener('input', () => renderDropdown(true));
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && currentMatches.length > 0) {
           e.preventDefault();
-          pendingPreviewCard = currentMatches[0];
-          dropdownOpen = false;
-          render();
+          const firstAvail = currentMatches.find((c) => !guessedSet.has(c.name));
+          if (firstAvail) {
+            pendingPreviewCard = firstAvail;
+            dropdownOpen = false;
+            render();
+          }
         } else if (e.key === 'Escape') {
           closeDropdown();
         }
@@ -605,6 +699,7 @@ export function createWordleModalContent(state, callbacks = {}) {
           else renderDropdown(true);
         });
       }
+      if (dropdownOpen) renderDropdown(true);
       wrap.addEventListener('click', (e) => {
         if (!e.target.closest('.wd-input-area')) closeDropdown();
       });

@@ -4,13 +4,13 @@
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 // - All active buffs displayed clearly alongside stat values & in card preview modal.
 
-import { STATS } from './config.js?v=71';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=71';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=71';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=71';
-import { createCompactCardElement } from './ui-card.js?v=71';
+import { STATS } from './config.js?v=72';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=72';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=72';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=72';
+import { createCompactCardElement } from './ui-card.js?v=72';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=71';
+import { getTodayDateKey } from './ui-wordle.js?v=72';
 
 // 5 distinct battlefield slot names paired 1-to-1 with the 5 identities (excluding 威望)
 export const SANDBOX_ROLES = [
@@ -299,8 +299,8 @@ export function getUnitBuffSummary(card, slotIdx, challenge) {
     eff[role.statKey] = (eff[role.statKey] || 80) * (1 + rolePct / 100);
     buffs.push({
       cls: 'good',
-      short: `司职·${role.statLabel}+${rolePct}%`,
-      full: `司职契合（${role.roleLabel}）：${role.statLabel} +${rolePct}%`,
+      short: `${role.statLabel}+${rolePct}%`,
+      full: `${role.statLabel} +${rolePct}%`,
     });
   }
 
@@ -310,7 +310,7 @@ export function getUnitBuffSummary(card, slotIdx, challenge) {
   buffs.push({
     cls: 'gold',
     short: `${dStat.label}+${destinyPct}%`,
-    full: `今日天命：${dStat.label} +${destinyPct}%`,
+    full: `${dStat.label} +${destinyPct}%`,
   });
 
   // 3. Single Daily 机缘 (战区 OR 地形, +1~3% total efficiency)
@@ -321,8 +321,8 @@ export function getUnitBuffSummary(card, slotIdx, challenge) {
     envMult += fortunePct / 100;
     buffs.push({
       cls: 'hit',
-      short: `机缘·${fort.short}+${fortunePct}%`,
-      full: `今日机缘（${fort.dimLabel}·${fort.label}）：全效能 +${fortunePct}%`,
+      short: `${fort.short}+${fortunePct}%`,
+      full: `${fort.label} +${fortunePct}%`,
     });
   }
 

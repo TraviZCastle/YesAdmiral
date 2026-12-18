@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=71';
+} from './config.js?v=72';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=71';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=71';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=71';
+} from './data-generals.js?v=72';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=72';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=72';
 import {
   loadState,
   saveState,
@@ -51,21 +51,21 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=71';
+} from './engine.js?v=72';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=71';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=71';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=71';
-import { renderStarMapView } from './ui-starmap.js?v=71';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=71';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=72';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=72';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=72';
+import { renderStarMapView } from './ui-starmap.js?v=72';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=72';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=71';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=71';
+} from './ui-sandbox.js?v=72';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=72';
 import {
   getCloudSession,
   registerAccount,
@@ -180,8 +180,12 @@ function closeModal() {
 async function openWordleModal() {
   sound.playClick();
   await loadExtendedRoster().catch(() => {});
-  const content = createWordleModalContent(state, {
-    onStateChanged: () => {
+  refreshHistoricalSavedCards(state);
+  const content = createWordleModalContent(() => state, {
+    onStateChanged: (nextWordle) => {
+      if (nextWordle && typeof nextWordle === 'object') {
+        state.wordle = nextWordle;
+      }
       persistState();
       renderChrome();
       renderHome();
@@ -1782,9 +1786,9 @@ function openSandboxPickerModal(slotIdx, challenge) {
               <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
-              ${roleFit ? `<span class="sb-ft-mini good">司职·${role.statLabel}+${challenge.rolePct ?? 2}%</span>` : ''}
+              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+${challenge.rolePct ?? 2}%</span>` : ''}
               <span class="sb-ft-mini gold">${challenge.destinyStat.label}+${challenge.destinyPct ?? 2}%</span>
-              ${fortHit ? `<span class="sb-ft-mini hit">机缘·${challenge.fortune.short}+${challenge.fortunePct ?? 2}%</span>` : ''}
+              ${fortHit ? `<span class="sb-ft-mini hit">${challenge.fortune.short}+${challenge.fortunePct ?? 2}%</span>` : ''}
             </div>
           </div>
         </button>
@@ -2950,7 +2954,25 @@ if (getCloudSession()?.token) {
         const localPacks = state.stats?.packsOpened || 0;
         const cloudPacks = res.state.stats?.packsOpened || 0;
         if (cloudPacks >= localPacks) {
+          const prevWordle = state.wordle;
+          const prevSandbox = state.sandbox;
           state = { ...createInitialState(), ...res.state };
+          // Preserve whichever daily Wordle / Sandbox record has more progress when cloud & local share the same day
+          if (prevWordle && (!state.wordle || prevWordle.date === state.wordle.date)) {
+            const cw = state.wordle || {};
+            const pDone = prevWordle.status === 'won' || prevWordle.status === 'lost';
+            const cDone = cw.status === 'won' || cw.status === 'lost';
+            const pCnt = Array.isArray(prevWordle.guesses) ? prevWordle.guesses.length : 0;
+            const cCnt = Array.isArray(cw.guesses) ? cw.guesses.length : 0;
+            if ((pDone && !cDone) || (pDone === cDone && pCnt > cCnt) || (pCnt === cCnt && !cw.targetName && prevWordle.targetName)) {
+              state.wordle = prevWordle;
+            }
+          }
+          if (prevSandbox && state.sandbox && prevSandbox.date === state.sandbox.date) {
+            if (prevSandbox.wonDate === prevSandbox.date && state.sandbox.wonDate !== prevSandbox.date) {
+              state.sandbox = { ...state.sandbox, ...prevSandbox };
+            }
+          }
           await loadExtendedRoster().catch(() => {});
           const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
           if (!repaired) saveState(state);
