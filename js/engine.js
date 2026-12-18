@@ -21,7 +21,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=64';
+} from './config.js?v=67';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -31,9 +31,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=64';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js?v=64';
-import { TROPHY_TRACKS } from './data-trophies.js?v=64';
+} from './data-generals.js?v=67';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS } from './data-packs.js?v=67';
+import { TROPHY_TRACKS } from './data-trophies.js?v=67';
+import { getGeneralFeatures, normEra, ROLE_TO_STAT } from './data-features.js?v=67';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -180,6 +181,11 @@ export function buildProceduralCard(rarityKey, filter = {}, forcedId = null) {
     stats[s.key] = Math.max(lo, Math.min(tierStatCap, val));
   }
 
+  // Honor filter.role affinity on procedural R/N cards so they lean toward the identity's stat
+  if (filter.role && ROLE_TO_STAT[filter.role]) {
+    const sk = ROLE_TO_STAT[filter.role].stat;
+    stats[sk] = Math.min(tierStatCap, (stats[sk] || lo) + 4);
+  }
   // Honor minStat filter if present (clamped to rarity's 150-point cap!)
   if (filter.minStat) {
     const target = Math.min(tierStatCap, filter.minStat.val + Math.floor(rng() * 6));
@@ -303,16 +309,68 @@ function todayKey() {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
+// Deterministic daily Sandbox-linked pack ID (matches ui-sandbox.js v3 seed without circular import)
+function getDailySandboxFeaturedPackId() {
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const str = `baiwan_sandbox_v3_${dateKey}`;
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const rng = mulberry32(h >>> 0);
+  const statPackMap = { command: 'command', valor: 'valor', strategy: 'strategist', logistics: 'logistics', prestige: 'prestige', fortune: 'fortune' };
+  const destinyStat = STATS[Math.floor(rng() * STATS.length)];
+  const fortunePool = [
+    'region:china', 'region:europe', 'region:med', 'region:steppe', 'region:eastasia', 'region:americas',
+    'terrain:plains', 'terrain:mountain', 'terrain:fortress', 'terrain:water', 'terrain:frontier',
+  ];
+  const pick = fortunePool[Math.floor(rng() * fortunePool.length)];
+  if (pick.startsWith('region:')) {
+    const regKey = pick.slice(7);
+    if (PACK_KINDS[regKey]) return regKey;
+  }
+  return statPackMap[destinyStat?.key] || 'command';
+}
+
+function pickWeightedNormalPack(rng, used) {
+  const items = SHELF_POOL_BY_TIER.normal
+    .filter((id) => !used.has(id))
+    .map((id) => ({ id, weight: NORMAL_SHELF_WEIGHTS[id] || 10 }));
+  const pool = items.length
+    ? items
+    : SHELF_POOL_BY_TIER.normal.map((id) => ({ id, weight: NORMAL_SHELF_WEIGHTS[id] || 10 }));
+  return pickWeighted(pool, rng).id;
+}
+
 export function generateShelfOffers(bucket) {
   const rng = mulberry32(bucket * 48271 + 1337);
   const offers = [];
   const used = new Set();
-  for (let i = 0; i < 6; i++) {
+
+  // Slot 0: Fixed daily Sandbox-linked themed pack
+  const featuredId = getDailySandboxFeaturedPackId();
+  used.add(featuredId);
+  offers.push({
+    slotId: `${bucket}_0`,
+    packId: featuredId,
+    tier: 'normal',
+    sandboxFeatured: true,
+  });
+
+  // Slots 1..5: Weighted by tier, with normal packs weighted by sqrt(poolSize)
+  for (let i = 1; i < 6; i++) {
     const tierObj = pickWeighted(SHELF_TIER_WEIGHTS, rng);
-    const candidates = SHELF_POOL_BY_TIER[tierObj.tier];
-    let packId = candidates[Math.floor(rng() * candidates.length)];
-    for (let t = 0; t < 6 && used.has(packId); t++) {
+    let packId;
+    if (tierObj.tier === 'normal') {
+      packId = pickWeightedNormalPack(rng, used);
+    } else {
+      const candidates = SHELF_POOL_BY_TIER[tierObj.tier];
       packId = candidates[Math.floor(rng() * candidates.length)];
+      for (let t = 0; t < 6 && used.has(packId); t++) {
+        packId = candidates[Math.floor(rng() * candidates.length)];
+      }
     }
     used.add(packId);
     offers.push({
@@ -459,9 +517,10 @@ function rollOneCard(state, packDef) {
     const tierBucket = HISTORICAL_BY_RARITY[rarityKey] || HISTORICAL_GENERALS;
     const matchFilter = (g) => {
       if (filter.region && g.region !== filter.region) return false;
-      if (filter.era && g.era !== filter.era) return false;
+      if (filter.era && normEra(g.era) !== normEra(filter.era)) return false;
       if (filter.branch && g.branch !== filter.branch) return false;
-      if (filter.minStat && g.baseStats[filter.minStat.key] < filter.minStat.val) return false;
+      if (filter.role && getGeneralFeatures(g).role !== filter.role) return false;
+      if (filter.minStat && (g.baseStats?.[filter.minStat.key] || 0) < filter.minStat.val) return false;
       return true;
     };
 
@@ -665,8 +724,12 @@ export function openAllChests(state) {
     const roll = pickWeighted(CHEST_ODDS);
     let packId = 'base';
     if (roll.tier !== 'base') {
-      const pool = SHELF_POOL_BY_TIER[roll.tier] || ['base'];
-      packId = pool[Math.floor(Math.random() * pool.length)];
+      if (roll.tier === 'normal') {
+        packId = pickWeightedNormalPack(Math.random, new Set());
+      } else {
+        const pool = SHELF_POOL_BY_TIER[roll.tier] || ['base'];
+        packId = pool[Math.floor(Math.random() * pool.length)];
+      }
     }
     addPacks(state, packId, 1);
     countsByPack[packId] = (countsByPack[packId] || 0) + 1;

@@ -1,10 +1,19 @@
 // Booster Pack Definitions for 《百万雄兵》
-// Clean, balanced military pack lineup: Core (5) + Region (6) + Era (4) + 6-Dimension Specialty (6) = 21 packs
+// Balanced 21-pack lineup aligned with the updated Feature system:
+// Core (5) + Era (4, incl. merged 上古) + Region (6, 中亚) + Identity & Prestige (6) = 21 packs
+
+export const PACK_GROUPS = [
+  { key: 'core',   label: '核心卡包' },
+  { key: 'era',    label: '时代主题' },
+  { key: 'region', label: '战区主题' },
+  { key: 'role',   label: '身份与威望' },
+];
 
 export const PACK_KINDS = {
-  // Core & Tier Packs
+  // Core & Tier Packs (5)
   base: {
     id: 'base',
+    group: 'core',
     name: '基础军需包',
     sub: '全时代古今中外将领',
     cards: 1,
@@ -15,6 +24,7 @@ export const PACK_KINDS = {
   },
   rare: {
     id: 'rare',
+    group: 'core',
     name: '精锐蓝包',
     sub: '必出 R 及以上将领',
     cards: 2,
@@ -25,6 +35,7 @@ export const PACK_KINDS = {
   },
   superRare: {
     id: 'superRare',
+    group: 'core',
     name: '名将紫包',
     sub: '必出 SR 及以上史实名将',
     cards: 1,
@@ -35,6 +46,7 @@ export const PACK_KINDS = {
   },
   mega: {
     id: 'mega',
+    group: 'core',
     name: '五连统帅包',
     sub: '一次开启 5 张 R 及以上将领',
     cards: 5,
@@ -45,6 +57,7 @@ export const PACK_KINDS = {
   },
   goldLegends: {
     id: 'goldLegends',
+    group: 'core',
     name: '传奇名将金包',
     sub: '必出 SSR 或 UR 史实名将',
     cards: 1,
@@ -55,9 +68,10 @@ export const PACK_KINDS = {
     filter: { historicalOnly: true },
   },
 
-  // Civilization / Region Packs (6)
+  // Region Packs (6 — aligned with Star Map & Sandbox)
   china: {
     id: 'china',
+    group: 'region',
     name: '华夏名将包',
     sub: '先秦至现代中华历代名将',
     cards: 3,
@@ -68,6 +82,7 @@ export const PACK_KINDS = {
   },
   europe: {
     id: 'europe',
+    group: 'region',
     name: '欧陆风云包',
     sub: '骑士、拿破仑至二战欧陆名将',
     cards: 3,
@@ -78,6 +93,7 @@ export const PACK_KINDS = {
   },
   med: {
     id: 'med',
+    group: 'region',
     name: '地中海帝国包',
     sub: '希腊、罗马、迦太基与中东名将',
     cards: 3,
@@ -88,6 +104,7 @@ export const PACK_KINDS = {
   },
   eastasia: {
     id: 'eastasia',
+    group: 'region',
     name: '东亚风云包',
     sub: '战国大名、忠武水师与东亚名将',
     cards: 3,
@@ -98,8 +115,9 @@ export const PACK_KINDS = {
   },
   steppe: {
     id: 'steppe',
+    group: 'region',
     name: '中亚铁骑包',
-    sub: '长生天铁骑与大漠雄主',
+    sub: '长生天铁骑与中亚大漠雄主',
     cards: 3,
     tier: 'normal',
     theme: 'ochre',
@@ -108,6 +126,7 @@ export const PACK_KINDS = {
   },
   americas: {
     id: 'americas',
+    group: 'region',
     name: '新大陆将星包',
     sub: '独立战争、南北战争至太平洋名将',
     cards: 3,
@@ -117,11 +136,12 @@ export const PACK_KINDS = {
     filter: { region: 'americas' },
   },
 
-  // Era Packs (4)
+  // Era Packs (4 — classical now includes merged ancient + classical = 上古)
   classical: {
     id: 'classical',
-    name: '古典帝国包',
-    sub: '秦汉三国、罗马与迦太基',
+    group: 'era',
+    name: '上古将星包',
+    sub: '先秦秦汉、三国、希腊罗马与迦太基',
     cards: 3,
     tier: 'normal',
     theme: 'teal',
@@ -130,6 +150,7 @@ export const PACK_KINDS = {
   },
   medieval: {
     id: 'medieval',
+    group: 'era',
     name: '中古铁骑包',
     sub: '盛唐两宋、蒙古与十字军',
     cards: 3,
@@ -140,7 +161,8 @@ export const PACK_KINDS = {
   },
   earlymodern: {
     id: 'earlymodern',
-    name: '火药列强包',
+    group: 'era',
+    name: '近代火药包',
     sub: '明清战国、拿破仑与线列步兵',
     cards: 3,
     tier: 'normal',
@@ -150,6 +172,7 @@ export const PACK_KINDS = {
   },
   modern: {
     id: 'modern',
+    group: 'era',
     name: '现代风云包',
     sub: '一战、二战与现代大兵团名将',
     cards: 3,
@@ -159,66 +182,73 @@ export const PACK_KINDS = {
     filter: { era: 'modern' },
   },
 
-  // 6-Dimension Specialty Packs (统帅 / 谋略 / 后勤 / 威望 / 天运 / 武勇)
+  // Identity (5 exact role-matched) + Prestige (1) = 6 Packs
+  // Keep legacy IDs (command/valor/strategist/logistics/fortune/prestige) for 100% save & trophy compatibility!
   command: {
     id: 'command',
-    name: '统御千军包',
-    sub: '高统帅调度大军之名将',
+    group: 'role',
+    name: '大军统帅包',
+    sub: '身份「大军统帅」· 契合中军大帐（统帅）',
     cards: 3,
     tier: 'normal',
     theme: 'bronze',
     icon: '🚩',
-    filter: { minStat: { key: 'command', val: 105 } },
-  },
-  strategist: {
-    id: 'strategist',
-    name: '运筹帷幄包',
-    sub: '高谋略军师与兵法大家',
-    cards: 3,
-    tier: 'normal',
-    theme: 'emerald',
-    icon: '📜',
-    filter: { minStat: { key: 'strategy', val: 105 } },
-  },
-  logistics: {
-    id: 'logistics',
-    name: '粮草先行包',
-    sub: '高后勤筑城补给之能臣',
-    cards: 3,
-    tier: 'normal',
-    theme: 'teal',
-    icon: '⚙️',
-    filter: { minStat: { key: 'logistics', val: 105 } },
-  },
-  prestige: {
-    id: 'prestige',
-    name: '名震天下包',
-    sub: '高威望青史留名之统帅',
-    cards: 3,
-    tier: 'normal',
-    theme: 'ochre',
-    icon: '👑',
-    filter: { minStat: { key: 'prestige', val: 105 } },
-  },
-  fortune: {
-    id: 'fortune',
-    name: '天命所归包',
-    sub: '高天运绝境逢生之福将',
-    cards: 3,
-    tier: 'normal',
-    theme: 'ocean',
-    icon: '✨',
-    filter: { minStat: { key: 'fortune', val: 105 } },
+    filter: { role: 'marshal' },
   },
   valor: {
     id: 'valor',
-    name: '无双猛将包',
-    sub: '高武勇先登陷阵猛将',
+    group: 'role',
+    name: '陷阵虎将包',
+    sub: '身份「陷阵虎将」· 契合前锋营（武勇）',
     cards: 3,
     tier: 'normal',
     theme: 'crimson',
     icon: '🔥',
-    filter: { minStat: { key: 'valor', val: 105 } },
+    filter: { role: 'vanguard' },
+  },
+  strategist: {
+    id: 'strategist',
+    group: 'role',
+    name: '帷幄军师包',
+    sub: '身份「帷幄军师」· 契合参赞幕府（谋略）',
+    cards: 3,
+    tier: 'normal',
+    theme: 'emerald',
+    icon: '📜',
+    filter: { role: 'advisor' },
+  },
+  logistics: {
+    id: 'logistics',
+    group: 'role',
+    name: '经略督帅包',
+    sub: '身份「经略督帅」· 契合辎重督府（后勤）',
+    cards: 3,
+    tier: 'normal',
+    theme: 'teal',
+    icon: '⚙️',
+    filter: { role: 'quartermaster' },
+  },
+  fortune: {
+    id: 'fortune',
+    group: 'role',
+    name: '天命奇才包',
+    sub: '身份「天命奇才」· 契合奇兵别部（天运）',
+    cards: 3,
+    tier: 'normal',
+    theme: 'ocean',
+    icon: '✨',
+    filter: { role: 'destined' },
+  },
+  prestige: {
+    id: 'prestige',
+    group: 'role',
+    name: '威震天下包',
+    sub: '威望 ≥ 120 · 青史留名之显赫名将',
+    cards: 3,
+    tier: 'normal',
+    theme: 'ochre',
+    icon: '👑',
+    filter: { minStat: { key: 'prestige', val: 120 } },
   },
 };
 
@@ -226,10 +256,30 @@ export const SHELF_POOL_BY_TIER = {
   normal: [
     'china', 'europe', 'med', 'eastasia', 'steppe', 'americas',
     'classical', 'medieval', 'earlymodern', 'modern',
-    'command', 'strategist', 'logistics', 'prestige', 'fortune', 'valor',
+    'command', 'valor', 'strategist', 'logistics', 'fortune', 'prestige',
   ],
   blue:   ['rare'],
   purple: ['superRare', 'mega'],
+};
+
+// Sqrt-proportional weights based on actual roster pool sizes so small pools (e.g. 中亚 18) don't flood the shelf
+export const NORMAL_SHELF_WEIGHTS = {
+  europe:      27, // 711
+  modern:      24, // 589
+  earlymodern: 22, // 478
+  valor:       22, // 496
+  logistics:   21, // 459
+  prestige:    18, // 449
+  china:       17, // 300
+  classical:   14, // 191 (merged 上古)
+  command:     14, // 188
+  fortune:     13, // 162
+  med:         12, // 151
+  americas:    12, // 141
+  medieval:    12, // 140
+  strategist:  10, // 93
+  eastasia:     9, // 77
+  steppe:       5, // 18
 };
 
 export const SHELF_TIER_WEIGHTS = [

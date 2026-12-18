@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=64';
+} from './config.js?v=67';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -22,9 +22,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=64';
-import { PACK_KINDS } from './data-packs.js?v=64';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=64';
+} from './data-generals.js?v=67';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=67';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=67';
 import {
   loadState,
   saveState,
@@ -50,20 +50,20 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=65';
+} from './engine.js?v=67';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=65';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=65';
-import { renderStarMapView } from './ui-starmap.js?v=65';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=65';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=67';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=67';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=67';
+import { renderStarMapView } from './ui-starmap.js?v=67';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=67';
 import {
   renderSandboxView,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=65';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=64';
+} from './ui-sandbox.js?v=67';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=67';
 import {
   getCloudSession,
   registerAccount,
@@ -527,27 +527,39 @@ function openMultiOpenModal(packId, count) {
 function openAllPacksModal() {
   sound.playClick();
   const owned = getOwnedPackTypes(state);
-  const grid = document.createElement('div');
-  grid.className = 'all-packs-grid';
-  for (const item of owned) {
-    const cell = document.createElement('button');
-    cell.type = 'button';
-    cell.className = `all-pack-cell ${item.id === state.activePack ? 'selected' : ''}`;
-    cell.innerHTML = `
-      ${createPackVisualHTML(item.id, { mini: true })}
-      <div class="apc-name">${item.def.name}</div>
-      <div class="apc-qty">×${item.count}</div>
-    `;
-    cell.addEventListener('click', () => {
-      sound.playClick();
-      state.activePack = item.id;
-      saveState(state);
-      closeModal();
-      renderHome();
-    });
-    grid.appendChild(cell);
+  const wrap = document.createElement('div');
+  wrap.className = 'all-packs-groups';
+
+  for (const grp of PACK_GROUPS) {
+    const items = owned.filter((it) => (it.def.group || 'core') === grp.key);
+    if (!items.length) continue;
+    const sec = document.createElement('div');
+    sec.className = 'apg-section';
+    sec.innerHTML = `<div class="apg-title">${grp.label}</div>`;
+    const grid = document.createElement('div');
+    grid.className = 'all-packs-grid';
+    for (const item of items) {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = `all-pack-cell ${item.id === state.activePack ? 'selected' : ''}`;
+      cell.innerHTML = `
+        ${createPackVisualHTML(item.id, { mini: true })}
+        <div class="apc-name">${item.def.name}</div>
+        <div class="apc-qty">×${item.count}</div>
+      `;
+      cell.addEventListener('click', () => {
+        sound.playClick();
+        state.activePack = item.id;
+        saveState(state);
+        closeModal();
+        renderHome();
+      });
+      grid.appendChild(cell);
+    }
+    sec.appendChild(grid);
+    wrap.appendChild(sec);
   }
-  openModal(`我的卡包 (${getTotalPackCount(state)})`, grid);
+  openModal(`我的卡包 (${getTotalPackCount(state)})`, wrap);
 }
 
 function openDropRatesModal() {
@@ -1344,11 +1356,11 @@ function renderFormation() {
   if (isSandbox) {
     $('#formation-summary').textContent = '每日破阵';
     const fMeta = $('#view-formation .section-meta');
-    if (fMeta) fMeta.textContent = '遴选五位将领对位破阵，点击卡牌查看属性进行针对性布置';
+    if (fMeta) fMeta.textContent = '五将对位破阵，巧用天命与机缘';
     renderSandboxView(sbContainer, state, {
       onPickSlot: (slotIdx, challenge) => openSandboxPickerModal(slotIdx, challenge),
-      onInspectEnemyCard: (enemyCard, role) => openSandboxCardPreviewModal(enemyCard, `敌阵 · ${role.label}`),
-      onInspectPlayerSlot: (slotIdx, card, challenge) => openSandboxPlayerSlotModal(slotIdx, card, challenge),
+      onInspectEnemyCard: (enemyCard, role, buffInfo) => openSandboxCardPreviewModal(enemyCard, `敌阵 · ${role.label}`, buffInfo),
+      onInspectPlayerSlot: (slotIdx, card, challenge, buffInfo) => openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo),
       onStateChanged: () => {
         persistState();
         renderChrome();
@@ -1366,7 +1378,7 @@ function renderFormation() {
 
   $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
   const fMeta = $('#view-formation .section-meta');
-  if (fMeta) fMeta.textContent = '从名将图鉴中遴选五位将领排兵布阵，生成专属高清海报分享';
+  if (fMeta) fMeta.textContent = '遴选五将排兵布阵，生成专属海报';
 
   if (hofContainer) {
     renderHallOfFame(hofContainer, state, {
@@ -1545,11 +1557,23 @@ function openDeckPickerModal(deckIdx, slotIdx) {
   openModal(`选择${role.label}（来自图鉴）`, wrap);
 }
 
-// Sandbox Enemy Card Preview Modal (full native card so player can inspect 6 stats & 5 Features!)
-function openSandboxCardPreviewModal(card, title) {
+function renderSandboxBuffBar(buffInfo) {
+  if (!buffInfo || !buffInfo.buffs?.length) return null;
+  const bar = document.createElement('div');
+  bar.className = 'sb-preview-buffs';
+  bar.innerHTML = buffInfo.buffs
+    .map((b) => `<span class="sb-ft-mini ${b.cls}">${escapeHTML(b.full)}</span>`)
+    .join('');
+  return bar;
+}
+
+// Sandbox Enemy Card Preview Modal (full native card + active Sandbox buffs!)
+function openSandboxCardPreviewModal(card, title, buffInfo = null) {
   sound.playClick();
   const wrap = document.createElement('div');
   wrap.className = 'sb-preview-modal';
+  const buffBar = renderSandboxBuffBar(buffInfo);
+  if (buffBar) wrap.appendChild(buffBar);
   wrap.appendChild(
     createFullCardElement(card, {
       onStatClick: inspectStat,
@@ -1561,8 +1585,8 @@ function openSandboxCardPreviewModal(card, title) {
   openModal(title, wrap, { wide: true });
 }
 
-// Sandbox Player Slot Modal: view full card + swap/remove buttons
-function openSandboxPlayerSlotModal(slotIdx, card, challenge) {
+// Sandbox Player Slot Modal: active buffs + swap/remove buttons + full card
+function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
   sound.playClick();
   const role = SANDBOX_ROLES[slotIdx];
   const wrap = document.createElement('div');
@@ -1589,6 +1613,9 @@ function openSandboxPlayerSlotModal(slotIdx, card, challenge) {
   });
   wrap.appendChild(actions);
 
+  const buffBar = renderSandboxBuffBar(buffInfo);
+  if (buffBar) wrap.appendChild(buffBar);
+
   wrap.appendChild(
     createFullCardElement(card, {
       onStatClick: inspectStat,
@@ -1608,7 +1635,7 @@ function openSandboxRewardClaimModal(report) {
   wrap.innerHTML = `
     <div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>
     <h4 class="sb-rew-title">沙盘破阵首胜（${scoreTxt}）</h4>
-    <p class="sb-rew-desc">恭喜击溃今日守擂全 UR 敌阵！请点击下方按钮领取今日首胜奖励：</p>
+    <p class="sb-rew-desc">恭喜击溃今日守擂敌阵！请点击下方按钮领取今日首胜奖励：</p>
     <div class="sb-rew-item">传奇名将金包 ×1</div>
     <button type="button" id="sb-btn-do-claim" class="pill-btn-primary sb-rew-btn">领取传奇名将金包</button>
   `;
@@ -1642,8 +1669,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
       const f = getGeneralFeatures(c);
       return (
         (f.role === role.fitRole ? 12 : 0) +
-        (f.region === challenge.destinyRegionKey ? 6 : 0) +
-        (f.terrain === challenge.destinyTerrainKey ? 6 : 0) +
+        (f[challenge.fortune.dim] === challenge.fortune.key ? 8 : 0) +
         (c.stats?.[role.statKey] || 0) * 0.4 +
         (c.stats?.[challenge.destinyStat.key] || 0) * 0.25 +
         (c.score || 0) * 0.6
@@ -1705,8 +1731,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
     listEl.innerHTML = list.slice(0, 60).map((c) => {
       const f = getGeneralFeatures(c);
       const roleFit = f.role === role.fitRole;
-      const regHit = f.region === challenge.destinyRegionKey;
-      const terHit = f.terrain === challenge.destinyTerrainKey;
+      const fortHit = f[challenge.fortune.dim] === challenge.fortune.key;
       const inOther = otherUids.has(c.uid);
       const isCur = sb.slots[slotIdx] === c.uid;
       return `
@@ -1715,7 +1740,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
           <div class="sb-pr-info">
             <div class="sb-pr-top">
               <strong>${escapeHTML(c.name)}</strong>
-              <span class="sb-pr-score">战力 ${c.score} · ${role.statLabel} ${c.stats?.[role.statKey] ?? 0}</span>
+              <span class="sb-pr-score">总${c.score} · ${role.statLabel} ${c.stats?.[role.statKey] ?? 0}</span>
               ${inOther ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}
             </div>
             <div class="sb-pr-tags">
@@ -1723,9 +1748,9 @@ function openSandboxPickerModal(slotIdx, challenge) {
               <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
-              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+5%</span>` : ''}
-              ${regHit ? `<span class="sb-ft-mini gold">机缘战区</span>` : ''}
-              ${terHit ? `<span class="sb-ft-mini hit">机缘地形</span>` : ''}
+              ${roleFit ? `<span class="sb-ft-mini good">司职·${role.statLabel}+5%</span>` : ''}
+              <span class="sb-ft-mini gold">天命·${challenge.destinyStat.label}+5%</span>
+              ${fortHit ? `<span class="sb-ft-mini hit">机缘·${challenge.fortune.short}+4%</span>` : ''}
             </div>
           </div>
         </button>
@@ -2101,6 +2126,7 @@ function renderMarket() {
       tile.className = `shelf-tile tier-${offer.tier} ${claimed ? 'claimed' : ''}`;
       tile.dataset.slotId = offer.slotId;
       tile.innerHTML = `
+        ${offer.sandboxFeatured ? `<span class="st-sb-badge">今日沙盘</span>` : ''}
         <div class="st-pack">${createPackVisualHTML(offer.packId, { mini: true })}</div>
         <div class="st-name">${def.name}</div>
         <button type="button" class="st-btn" ${claimed ? 'disabled' : ''}>
