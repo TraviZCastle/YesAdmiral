@@ -3,13 +3,14 @@
 // Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
 // Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
 
-import { RARITY_INDEX } from './config.js?v=69';
-import { computeCardScore, addPacks } from './engine.js?v=69';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=69';
-import { createFullCardElement } from './ui-card.js?v=69';
+import { RARITY_INDEX } from './config.js?v=70';
+import { computeCardScore, addPacks } from './engine.js?v=70';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=70';
+import { createFullCardElement } from './ui-card.js?v=70';
 
 export const WORDLE_MAX_ATTEMPTS = 6;
-export const WORDLE_MIN_OWNED = 11; // 超过 10 位（SSR + UR 合计）
+export const WORDLE_MIN_OWNED = 25; // SSR + UR 合计至少 25 位解锁
+export const WORDLE_DAILY_CANDIDATES = 25; // 每日随机抽选 25 位候选，谜底仅在其中产生
 export const WORDLE_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
 
 const ERA_ORDER = { classical: 0, medieval: 1, earlymodern: 2, modern: 3 };
@@ -74,12 +75,30 @@ function getScore(card) {
   return computeCardScore(getStatsObj(card));
 }
 
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function sortDisplayPool(list) {
+  return [...list].sort(
+    (a, b) => (RARITY_INDEX[b.rarity] || 0) - (RARITY_INDEX[a.rarity] || 0) || (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name, 'zh-CN')
+  );
+}
+
 export function ensureWordleState(state) {
   const today = getTodayDateKey();
   if (!state.wordle || typeof state.wordle !== 'object') {
     state.wordle = {
       date: today,
       targetName: null,
+      candidates: [],
       guesses: [],
       status: 'playing', // 'playing' | 'won' | 'lost'
       streak: 0,
@@ -93,9 +112,11 @@ export function ensureWordleState(state) {
   if (state.wordle.date !== today) {
     state.wordle.date = today;
     state.wordle.targetName = null;
+    state.wordle.candidates = [];
     state.wordle.guesses = [];
     state.wordle.status = 'playing';
   }
+  if (!Array.isArray(state.wordle.candidates)) state.wordle.candidates = [];
   if (!Array.isArray(state.wordle.guesses)) state.wordle.guesses = [];
   return state.wordle;
 }
@@ -107,19 +128,55 @@ export function isWordlePendingToday(state) {
   return w.status === 'playing';
 }
 
-function resolveDailyTarget(state, pool) {
+function resolveDailyPuzzle(state, pool) {
   const w = ensureWordleState(state);
-  if (w.targetName) {
-    const found = pool.find((c) => c.name === w.targetName);
-    if (found) return found;
+  if (!pool.length) return { candidates: [], target: null, changed: false };
+
+  const byName = new Map(pool.map((c) => [c.name, c]));
+  const savedCands = (w.candidates || []).map((n) => byName.get(n)).filter(Boolean);
+  const existingTarget = w.targetName ? byName.get(w.targetName) || null : null;
+
+  // Reuse today's locked candidate list & target when both remain valid
+  if (savedCands.length > 0 && existingTarget && savedCands.some((c) => c.name === existingTarget.name)) {
+    return { candidates: sortDisplayPool(savedCands), target: existingTarget, changed: false };
   }
-  if (!pool.length) return null;
-  // Deterministic pick from player's owned SSR/UR historical pool (locked once picked today!)
+
+  const limit = Math.min(WORDLE_DAILY_CANDIDATES, pool.length);
   const sortedByName = [...pool].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  const idx = fnv1aHash(`baiwan_wordle_owned_v3_${w.date}_${sortedByName.length}`) % sortedByName.length;
-  const chosen = sortedByName[idx];
-  w.targetName = chosen.name;
-  return chosen;
+  const rng = mulberry32(fnv1aHash(`baiwan_wordle_cands25_v4_${w.date}_${sortedByName.map((c) => c.name).join('|')}`));
+
+  // Keep existing valid target & prior guesses if transitioning an already-started today puzzle
+  const pinned = [];
+  const pinnedNames = new Set();
+  const tryPin = (card) => {
+    if (card && !pinnedNames.has(card.name)) {
+      pinnedNames.add(card.name);
+      pinned.push(card);
+    }
+  };
+  if (existingTarget) {
+    tryPin(existingTarget);
+    for (const gName of w.guesses) tryPin(byName.get(gName));
+  }
+
+  const rest = sortedByName.filter((c) => !pinnedNames.has(c.name));
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+
+  const picked = [...pinned, ...rest.slice(0, Math.max(0, limit - pinned.length))];
+  const candidates = sortDisplayPool(picked);
+
+  let target = existingTarget;
+  if (!target || !candidates.some((c) => c.name === target.name)) {
+    const tIdx = fnv1aHash(`baiwan_wordle_target25_v4_${w.date}_${candidates.map((c) => c.name).join('|')}`) % candidates.length;
+    target = candidates[tIdx];
+  }
+
+  w.candidates = candidates.map((c) => c.name);
+  w.targetName = target.name;
+  return { candidates, target, changed: true };
 }
 
 function compareGuess(guess, target) {
@@ -283,16 +340,16 @@ export function createWordleModalContent(state, callbacks = {}) {
         <div class="wd-empty-hint" style="padding:26px 14px">
           <div style="font-size:1.5rem;margin-bottom:6px">🏛️</div>
           <p style="margin:0 0 6px"><strong>已有 SSR/UR 名将不足（${pool.length} / ${WORDLE_MIN_OWNED}）</strong></p>
-          <p style="margin:0">每日点将仅从你已收集的 SSR 与 UR 史实名将中出题，两者合计需超过 10 位（至少 ${WORDLE_MIN_OWNED} 位）方可解锁。</p>
+          <p style="margin:0">每日点将仅从你已收集的 SSR 与 UR 史实名将中出题，两者合计需收集至少 ${WORDLE_MIN_OWNED} 位方可解锁。</p>
         </div>
       `;
       return;
     }
 
     const prevTarget = w.targetName;
-    const target = resolveDailyTarget(state, pool);
-    if (prevTarget !== w.targetName && target) {
-      if (prevTarget && w.status === 'playing') {
+    const { candidates, target, changed } = resolveDailyPuzzle(state, pool);
+    if (changed && target) {
+      if (prevTarget && prevTarget !== w.targetName && w.status === 'playing') {
         w.guesses = [];
       }
       if (onStateChanged) onStateChanged();
@@ -385,7 +442,7 @@ export function createWordleModalContent(state, callbacks = {}) {
 
     const emptyHint =
       w.guesses.length === 0
-        ? `<div class="wd-empty-hint">本题从你已收集的 <strong>${pool.length}</strong> 位 SSR/UR 史实名将中抽取。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
+        ? `<div class="wd-empty-hint">今日从你已收集的 SSR/UR 名将中随机抽选 <strong>${candidates.length}</strong> 位作为候选，谜底仅在其中产生。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
         : '';
 
     let controlHtml = '';
@@ -394,7 +451,7 @@ export function createWordleModalContent(state, callbacks = {}) {
         <div class="wd-input-area">
           <div class="wd-search-wrap">
             <span class="wd-search-ico" aria-hidden="true">🔍</span>
-            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或下拉选取已有 SSR/UR 名将（剩 ${left} 次）" autocomplete="off" />
+            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或下拉选取今日 ${candidates.length} 位候选（剩 ${left} 次）" autocomplete="off" />
             <button type="button" id="wd-drop-toggle" class="wd-drop-btn" aria-label="展开候选列表">▾</button>
           </div>
           <div id="wd-suggest-list" class="wd-suggest-list hidden"></div>
@@ -475,9 +532,9 @@ export function createWordleModalContent(state, callbacks = {}) {
           return;
         }
         dropdownOpen = true;
-        const available = pool.filter((c) => !guessedSet.has(c.name));
+        const available = candidates.filter((c) => !guessedSet.has(c.name));
         if (!q) {
-          currentMatches = available.slice(0, 60);
+          currentMatches = available;
         } else {
           const exact = [];
           const sub = [];
@@ -486,11 +543,11 @@ export function createWordleModalContent(state, callbacks = {}) {
             if (n === q || n.startsWith(q)) exact.push(c);
             else if (`${n} ${c.faction || ''} ${c.period || ''}`.toLowerCase().includes(q)) sub.push(c);
           }
-          currentMatches = [...exact, ...sub].slice(0, 40);
+          currentMatches = [...exact, ...sub];
         }
 
         if (!currentMatches.length) {
-          listEl.innerHTML = `<div class="wd-sug-empty">未找到匹配的已有 SSR/UR 名将</div>`;
+          listEl.innerHTML = `<div class="wd-sug-empty">未在今日候选中找到匹配名将</div>`;
           listEl.classList.remove('hidden');
           return;
         }

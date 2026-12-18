@@ -54,12 +54,12 @@ export const REGIONS = [
 ];
 
 export const BRANCHES = [
-  { id: 'infantry', label: '步兵统帅', icon: '🛡️' },
-  { id: 'cavalry',  label: '铁骑先锋', icon: '🐎' },
-  { id: 'navy',     label: '水师海军', icon: '⚓' },
-  { id: 'siege',    label: '攻城炮兵', icon: '💣' },
-  { id: 'strategist', label: '军师谋主', icon: '📜' },
-  { id: 'combined', label: '诸兵协同', icon: '⚔️' },
+  { id: 'infantry', label: '步战', icon: '🛡️' },
+  { id: 'cavalry',  label: '机动', icon: '🐎' },
+  { id: 'navy',     label: '海空', icon: '⚓' },
+  { id: 'siege',    label: '远战', icon: '🎯' },
+  { id: 'strategist', label: '谋略', icon: '📜' },
+  { id: 'combined', label: '军团', icon: '⚔️' },
 ];
 
 // Level milestone weights [N, R, SR, SSR, UR] (all sum to 100,000 for exact percentage calibration)

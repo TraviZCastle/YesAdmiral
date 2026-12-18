@@ -12,19 +12,20 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=69';
+} from './config.js?v=70';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
   HISTORICAL_BY_NAME,
+  HISTORICAL_NAME_ALIASES,
   HISTORICAL_BY_RARITY,
   PROCEDURAL_POOLS,
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=69';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=69';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=69';
+} from './data-generals.js?v=70';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=70';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=70';
 import {
   loadState,
   saveState,
@@ -50,21 +51,21 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=69';
+} from './engine.js?v=70';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=69';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=69';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=69';
-import { renderStarMapView } from './ui-starmap.js?v=69';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=69';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=70';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=70';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=70';
+import { renderStarMapView } from './ui-starmap.js?v=70';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=70';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=69';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=69';
+} from './ui-sandbox.js?v=70';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=70';
 import {
   getCloudSession,
   registerAccount,
@@ -1724,7 +1725,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
   let rarityFilter = '';
 
   wrap.innerHTML = `
-    <p class="modal-lead"><strong>${role.label}</strong>（对应身份：${role.roleLabel} · ${role.statLabel}+5%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
+    <p class="modal-lead"><strong>${role.label}</strong>（对应身份：${role.roleLabel} · ${role.statLabel}+${challenge.rolePct ?? 2}%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
     <div class="picker-filter-bar">
       <input type="search" id="sb-picker-search" class="picker-search-input" placeholder="搜索姓名、时代、战区、兵种、地形、身份..." autocomplete="off" />
       <div class="picker-rar-row">
@@ -1781,9 +1782,9 @@ function openSandboxPickerModal(slotIdx, challenge) {
               <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
-              ${roleFit ? `<span class="sb-ft-mini good">司职·${role.statLabel}+5%</span>` : ''}
-              <span class="sb-ft-mini gold">${challenge.destinyStat.label}+5%</span>
-              ${fortHit ? `<span class="sb-ft-mini hit">机缘·${challenge.fortune.short}+4%</span>` : ''}
+              ${roleFit ? `<span class="sb-ft-mini good">司职·${role.statLabel}+${challenge.rolePct ?? 2}%</span>` : ''}
+              <span class="sb-ft-mini gold">${challenge.destinyStat.label}+${challenge.destinyPct ?? 2}%</span>
+              ${fortHit ? `<span class="sb-ft-mini hit">机缘·${challenge.fortune.short}+${challenge.fortunePct ?? 2}%</span>` : ''}
             </div>
           </div>
         </button>
@@ -2615,6 +2616,14 @@ function bindEvents() {
       sound.playClick();
       ui.collectionScope = 'starmap';
       renderCollection();
+      if (HISTORICAL_GENERALS.length < 500) {
+        loadExtendedRoster()
+          .then(() => {
+            refreshHistoricalSavedCards(state);
+            if (ui.tab === 'collection' && ui.collectionScope === 'starmap') renderCollection();
+          })
+          .catch(() => {});
+      }
     });
   }
   $$('.rarity-pill').forEach((pill) => {
@@ -2842,8 +2851,11 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
     }
 
     const numId = Number(card.id);
-    // Match by general name FIRST so power-ranked serial renumbering never swaps identities!
-    let hist = card.name ? (HISTORICAL_BY_NAME.get(card.name) || null) : null;
+    // Match by canonical general name FIRST (resolving shortened names & removed duplicate aliases!)
+    const canonName = card.name ? (HISTORICAL_NAME_ALIASES[card.name] || card.name) : null;
+    const isKnownAlias = Boolean(card.name && HISTORICAL_NAME_ALIASES[card.name]);
+    let hist = canonName ? (HISTORICAL_BY_NAME.get(canonName) || null) : null;
+    if (!hist && isKnownAlias && !rosterLoaded) continue;
     if (!hist && (card.historical || (Number.isFinite(numId) && numId > 0 && numId <= 20000))) {
       hist = HISTORICAL_BY_ID.get(numId) || null;
     }
