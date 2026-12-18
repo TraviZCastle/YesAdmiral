@@ -3332,6 +3332,7 @@ html, body {
 .modal-body {
   padding: 16px 18px 20px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .modal-lead { margin: 0 0 12px; font-size: 0.88rem; color: #473d4f; line-height: 1.5; }
@@ -5659,4 +5660,164 @@ button,
     background: #dfb05c;
     color: #1c1522;
   }
+}
+
+
+/* ============================================================
+   V69: SANDBOX ANIMATED BATTLE REPORT MODAL
+   ============================================================ */
+.sb-battle-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sb-bm-head {
+  text-align: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid rgba(34, 27, 37, 0.10);
+  transition: border-color 0.25s ease, background 0.25s ease;
+  cursor: pointer;
+  overflow: hidden;
+}
+.sb-bm-head.win {
+  border-color: rgba(22, 163, 74, 0.55);
+  background: rgba(22, 163, 74, 0.08);
+}
+.sb-bm-head.lose {
+  border-color: rgba(225, 29, 72, 0.45);
+  background: rgba(225, 29, 72, 0.06);
+}
+.sb-bm-scoreboard {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+}
+.sb-bm-side {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.sb-bm-num {
+  font-family: var(--font-mono);
+  font-size: 1.55rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink);
+  display: inline-block;
+  min-width: 1.1ch;
+}
+.sb-bm-num.pop {
+  animation: sbScorePop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.sb-bm-colon {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.sb-bm-verdict {
+  margin-top: 4px;
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+}
+.sb-bm-head.win .sb-bm-verdict { color: #15803d; }
+.sb-bm-head.lose .sb-bm-verdict { color: #be123c; }
+.sb-bm-verdict.done {
+  animation: sbScorePop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sb-bm-sub {
+  margin-top: 2px;
+  font-size: 0.70rem;
+  color: var(--muted);
+}
+.sb-bm-rounds {
+  min-height: 84px;
+  max-height: min(50dvh, 400px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 0 4px;
+  scrollbar-width: thin;
+}
+.sb-round-row.sb-round-enter {
+  animation: sbRoundIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sb-bm-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.sb-bm-btn {
+  flex: 1;
+  justify-content: center;
+}
+.sb-bm-btn-full {
+  width: 100%;
+}
+
+.sb-last-report-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--paper-soft);
+  border: 1px solid rgba(34, 27, 37, 0.12);
+  color: var(--ink);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.sb-last-report-btn.win { border-left: 3px solid #16a34a; }
+.sb-last-report-btn.lose { border-left: 3px solid #e11d48; }
+.sb-last-report-btn strong { font-weight: 900; }
+.sb-lr-arrow {
+  font-size: 0.70rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+@keyframes sbRoundIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes sbScorePop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .sb-bm-head {
+    background: #1c1726;
+    border-color: rgba(255, 232, 180, 0.18);
+  }
+  .sb-bm-head.win {
+    border-color: rgba(74, 222, 128, 0.5);
+    background: rgba(34, 197, 94, 0.12);
+  }
+  .sb-bm-head.lose {
+    border-color: rgba(251, 113, 133, 0.45);
+    background: rgba(244, 63, 94, 0.10);
+  }
+  .sb-bm-head.win .sb-bm-verdict { color: #4ade80; }
+  .sb-bm-head.lose .sb-bm-verdict { color: #fda4af; }
+  .sb-last-report-btn {
+    background: var(--paper-soft);
+    border-color: rgba(223, 176, 92, 0.24);
+  }
+  .sb-last-report-btn.win { border-left-color: #4ade80; }
+  .sb-last-report-btn.lose { border-left-color: #fb7185; }
 }

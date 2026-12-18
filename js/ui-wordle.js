@@ -3,10 +3,10 @@
 // Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
 // Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
 
-import { RARITY_INDEX } from './config.js?v=68';
-import { computeCardScore, addPacks } from './engine.js?v=68';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=68';
-import { createFullCardElement } from './ui-card.js?v=68';
+import { RARITY_INDEX } from './config.js?v=69';
+import { computeCardScore, addPacks } from './engine.js?v=69';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=69';
+import { createFullCardElement } from './ui-card.js?v=69';
 
 export const WORDLE_MAX_ATTEMPTS = 6;
 export const WORDLE_MIN_OWNED = 11; // 超过 10 位（SSR + UR 合计）

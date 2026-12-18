@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=68';
+} from './config.js?v=69';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -22,9 +22,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=68';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=68';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=68';
+} from './data-generals.js?v=69';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=69';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=69';
 import {
   loadState,
   saveState,
@@ -50,20 +50,21 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=68';
+} from './engine.js?v=69';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=68';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=68';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=68';
-import { renderStarMapView } from './ui-starmap.js?v=68';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=68';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=69';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=69';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=69';
+import { renderStarMapView } from './ui-starmap.js?v=69';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=69';
 import {
   renderSandboxView,
+  createSandboxReportModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=68';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=68';
+} from './ui-sandbox.js?v=69';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=69';
 import {
   getCloudSession,
   registerAccount,
@@ -1371,6 +1372,7 @@ function renderFormation() {
         sound.playRarity('UR');
         triggerRarityConfetti('UR');
       },
+      onShowBattleReport: (report, opts) => openSandboxBattleReportModal(report, opts),
       onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
     });
     return;
@@ -1625,6 +1627,37 @@ function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
     })
   );
   openModal(`我方 · ${role.label}`, wrap, { wide: true });
+}
+
+// Sandbox Battle Report Popup Modal (rounds revealed one by one)
+function openSandboxBattleReportModal(report, { animate = true, canClaimReward = false } = {}) {
+  sound.playClick();
+  const content = createSandboxReportModalContent(report, {
+    animate,
+    canClaimReward,
+    onRoundReveal: (round) => {
+      if (round.win) {
+        sound.playFlip();
+      } else {
+        sound.playTone(220, 0.1, 'triangle', 0.055);
+      }
+    },
+    onRevealComplete: (rep) => {
+      if (rep.victory) {
+        sound.playRarity('UR');
+        triggerRarityConfetti('UR');
+      } else {
+        sound.playTone(185, 0.18, 'sine', 0.06);
+      }
+    },
+    onClaimReward: () => {
+      openSandboxRewardClaimModal(report);
+    },
+    onClose: () => {
+      closeModal();
+    },
+  });
+  openModal('沙盘推演战报', content, { wide: true });
 }
 
 // Sandbox First-Win Reward Popup Modal (manual claim of 传奇名将金包 ×1)

@@ -4,13 +4,13 @@
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 // - All active buffs displayed clearly alongside stat values & in card preview modal.
 
-import { STATS } from './config.js?v=68';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=68';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=68';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=68';
-import { createCompactCardElement } from './ui-card.js?v=68';
+import { STATS } from './config.js?v=69';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=69';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=69';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=69';
+import { createCompactCardElement } from './ui-card.js?v=69';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=68';
+import { getTodayDateKey } from './ui-wordle.js?v=69';
 
 // 5 distinct battlefield slot names paired 1-to-1 with the 5 identities (excluding 威望)
 export const SANDBOX_ROLES = [
@@ -421,6 +421,177 @@ function buildHofTileElement({ card, role, slotIdx, challenge, onClick, isEnemy 
   return tile;
 }
 
+function buildRoundRowHTML(r) {
+  return `
+    <div class="sb-rr-top">
+      <span class="sb-rr-title">${r.title}</span>
+      <span class="sb-rr-score ${r.win ? 'win' : 'lose'}">${r.myVal} : ${r.enemyVal} · ${r.win ? '胜' : '负'}</span>
+    </div>
+    <div class="sb-rr-sub">${esc(r.subtitle)}</div>
+    <div class="sb-rr-sides">
+      <div class="sb-rr-tags"><span class="sb-side-lbl">我方</span>${(r.myTags || []).map((t) => `<span class="sb-rtag">${esc(t)}</span>`).join('')}</div>
+      <div class="sb-rr-tags"><span class="sb-side-lbl en">敌方</span>${(r.enemyTags || []).map((t) => `<span class="sb-rtag en">${esc(t)}</span>`).join('')}</div>
+    </div>
+  `;
+}
+
+// Create animated popup modal content for Sandbox battle report (rounds revealed one by one)
+export function createSandboxReportModalContent(report, opts = {}) {
+  const {
+    animate = true,
+    canClaimReward = false,
+    onRoundReveal,
+    onRevealComplete,
+    onClaimReward,
+    onClose,
+  } = opts;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-battle-modal';
+  const rounds = Array.isArray(report?.rounds) ? report.rounds : [];
+
+  wrap.innerHTML = `
+    <div class="sb-bm-head" id="sb-bm-head">
+      <div class="sb-bm-scoreboard">
+        <span class="sb-bm-side">我方</span>
+        <strong class="sb-bm-num" id="sb-bm-my">${animate ? 0 : report.myWins}</strong>
+        <span class="sb-bm-colon">:</span>
+        <strong class="sb-bm-num" id="sb-bm-en">${animate ? 0 : report.enemyWins}</strong>
+        <span class="sb-bm-side en">敌方</span>
+      </div>
+      <div class="sb-bm-verdict" id="sb-bm-verdict">${animate ? '推演中…' : (report.victory ? '破阵大捷' : '惜败敌阵')}</div>
+      <div class="sb-bm-sub" id="sb-bm-sub">${animate ? `共 ${rounds.length} 合逐一结算` : (report.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武')}</div>
+    </div>
+    <div class="sb-bm-rounds sb-rounds-list" id="sb-bm-rounds"></div>
+    <div class="sb-bm-foot" id="sb-bm-foot"></div>
+  `;
+
+  const headEl = wrap.querySelector('#sb-bm-head');
+  const myEl = wrap.querySelector('#sb-bm-my');
+  const enEl = wrap.querySelector('#sb-bm-en');
+  const verdictEl = wrap.querySelector('#sb-bm-verdict');
+  const subEl = wrap.querySelector('#sb-bm-sub');
+  const listEl = wrap.querySelector('#sb-bm-rounds');
+  const footEl = wrap.querySelector('#sb-bm-foot');
+
+  const timers = [];
+  let myCount = 0;
+  let enCount = 0;
+  let revealed = 0;
+  let finished = false;
+  let destroyed = false;
+
+  const clearTimers = () => {
+    while (timers.length) clearTimeout(timers.pop());
+  };
+
+  const popNum = (el) => {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  };
+
+  const appendRound = (r, isInstant) => {
+    const row = document.createElement('div');
+    row.className = `sb-round-row ${r.win ? 'win' : 'lose'}${isInstant ? '' : ' sb-round-enter'}`;
+    row.innerHTML = buildRoundRowHTML(r);
+    listEl.appendChild(row);
+    if (r.win) {
+      myCount++;
+      myEl.textContent = String(myCount);
+      if (!isInstant) popNum(myEl);
+    } else {
+      enCount++;
+      enEl.textContent = String(enCount);
+      if (!isInstant) popNum(enEl);
+    }
+    if (!isInstant) {
+      row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  };
+
+  const renderFinalFooter = () => {
+    if (canClaimReward && report.victory) {
+      footEl.innerHTML = `
+        <button type="button" id="sb-bm-close" class="pill-btn-white sb-bm-btn">稍后</button>
+        <button type="button" id="sb-bm-claim" class="pill-btn-primary sb-bm-btn">领取今日首胜奖励</button>
+      `;
+      footEl.querySelector('#sb-bm-claim')?.addEventListener('click', () => {
+        if (onClaimReward) onClaimReward();
+      });
+    } else {
+      footEl.innerHTML = `
+        <button type="button" id="sb-bm-close" class="pill-btn-primary sb-bm-btn sb-bm-btn-full">关闭战报</button>
+      `;
+    }
+    footEl.querySelector('#sb-bm-close')?.addEventListener('click', () => {
+      if (onClose) onClose();
+    });
+  };
+
+  const finish = (triggerCallback) => {
+    if (finished || destroyed) return;
+    finished = true;
+    clearTimers();
+    headEl.classList.add(report.victory ? 'win' : 'lose');
+    verdictEl.textContent = report.victory ? '破阵大捷' : '惜败敌阵';
+    verdictEl.classList.add('done');
+    subEl.textContent = report.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武';
+    myEl.textContent = String(report.myWins);
+    enEl.textContent = String(report.enemyWins);
+    renderFinalFooter();
+    if (triggerCallback && onRevealComplete) onRevealComplete(report);
+  };
+
+  const skipToEnd = () => {
+    if (finished || destroyed) return;
+    clearTimers();
+    while (revealed < rounds.length) {
+      appendRound(rounds[revealed], true);
+      revealed++;
+    }
+    listEl.scrollTop = listEl.scrollHeight;
+    finish(true);
+  };
+
+  if (!animate) {
+    for (const r of rounds) {
+      appendRound(r, true);
+    }
+    revealed = rounds.length;
+    finish(false);
+  } else {
+    footEl.innerHTML = `
+      <button type="button" id="sb-bm-skip" class="pill-btn-white sb-bm-btn sb-bm-btn-full">跳过动画</button>
+    `;
+    footEl.querySelector('#sb-bm-skip')?.addEventListener('click', skipToEnd);
+    headEl.addEventListener('click', skipToEnd);
+
+    const STEP_MS = 560;
+    const INITIAL_MS = 220;
+    rounds.forEach((r, idx) => {
+      const t = setTimeout(() => {
+        if (destroyed || finished) return;
+        appendRound(r, false);
+        revealed++;
+        if (onRoundReveal) onRoundReveal(r, idx);
+      }, INITIAL_MS + idx * STEP_MS);
+      timers.push(t);
+    });
+    const endTimer = setTimeout(() => {
+      finish(true);
+    }, INITIAL_MS + rounds.length * STEP_MS + 320);
+    timers.push(endTimer);
+  }
+
+  wrap._cleanup = () => {
+    destroyed = true;
+    clearTimers();
+  };
+
+  return wrap;
+}
+
 export function renderSandboxView(container, state, callbacks = {}) {
   if (!container) return;
   const {
@@ -430,6 +601,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
     onStateChanged,
     onToast,
     onPromptClaimReward,
+    onShowBattleReport,
     onWinCelebration,
   } = callbacks;
 
@@ -440,37 +612,13 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const wonToday = sb.wonDate === sb.date;
   const rewardPending = wonToday && sb.rewardClaimedDate !== sb.date;
 
-  let reportHtml = '';
-  if (sb.lastReport) {
-    const rep = sb.lastReport;
-    reportHtml = `
-      <section class="sb-report-card ${rep.victory ? 'win' : 'lose'}">
-        <div class="sb-rep-head">
-          <div class="sb-rep-verdict">${rep.victory ? `破阵大捷（${rep.myWins} : ${rep.enemyWins}）` : `惜败敌阵（${rep.myWins} : ${rep.enemyWins}）`}</div>
-          <div class="sb-rep-sub">${rep.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武'}</div>
-        </div>
-        <div class="sb-rounds-list">
-          ${rep.rounds
-            .map(
-              (r) => `
-            <div class="sb-round-row ${r.win ? 'win' : 'lose'}">
-              <div class="sb-rr-top">
-                <span class="sb-rr-title">${r.title}</span>
-                <span class="sb-rr-score ${r.win ? 'win' : 'lose'}">${r.myVal} : ${r.enemyVal} · ${r.win ? '胜' : '负'}</span>
-              </div>
-              <div class="sb-rr-sub">${esc(r.subtitle)}</div>
-              <div class="sb-rr-sides">
-                <div class="sb-rr-tags"><span class="sb-side-lbl">我方</span>${r.myTags.map((t) => `<span class="sb-rtag">${esc(t)}</span>`).join('')}</div>
-                <div class="sb-rr-tags"><span class="sb-side-lbl en">敌方</span>${r.enemyTags.map((t) => `<span class="sb-rtag en">${esc(t)}</span>`).join('')}</div>
-              </div>
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      </section>
-    `;
-  }
+  const lastReportBtnHtml = sb.lastReport
+    ? `<button type="button" id="sb-btn-last-report" class="sb-last-report-btn ${sb.lastReport.victory ? 'win' : 'lose'}">
+        <span>上次战报</span>
+        <strong>${sb.lastReport.victory ? '破阵大捷' : '惜败敌阵'}（${sb.lastReport.myWins} : ${sb.lastReport.enemyWins}）</strong>
+        <span class="sb-lr-arrow">查看 ▸</span>
+      </button>`
+    : '';
 
   container.innerHTML = `
     <div class="sb-shell">
@@ -522,7 +670,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
         }
       </section>
 
-      ${reportHtml}
+      ${lastReportBtnHtml}
     </div>
   `;
 
@@ -596,6 +744,12 @@ export function renderSandboxView(container, state, callbacks = {}) {
     if (onPromptClaimReward) onPromptClaimReward(sb, sb.lastReport);
   });
 
+  container.querySelector('#sb-btn-last-report')?.addEventListener('click', () => {
+    if (sb.lastReport && onShowBattleReport) {
+      onShowBattleReport(sb.lastReport, { animate: false, canClaimReward: rewardPending });
+    }
+  });
+
   container.querySelector('#sb-btn-auto')?.addEventListener('click', () => {
     if ((state.cards || []).length < 5) {
       if (onToast) onToast('图鉴中至少需要 5 位将领才能列阵演武');
@@ -626,16 +780,15 @@ export function renderSandboxView(container, state, callbacks = {}) {
         sb.streak = sb.lastWinDate === yest ? (sb.streak || 0) + 1 : 1;
         sb.lastWinDate = sb.date;
       }
-      if (onStateChanged) onStateChanged();
-      renderSandboxView(container, state, callbacks);
+    }
+    const canClaimReward = report.victory && sb.rewardClaimedDate !== sb.date;
+    if (onStateChanged) onStateChanged();
+    renderSandboxView(container, state, callbacks);
+    if (onShowBattleReport) {
+      onShowBattleReport(report, { animate: true, canClaimReward });
+    } else if (report.victory) {
       if (onWinCelebration) onWinCelebration(report);
-      if (sb.rewardClaimedDate !== sb.date && onPromptClaimReward) {
-        onPromptClaimReward(sb, report);
-      }
-    } else {
-      if (onStateChanged) onStateChanged();
-      renderSandboxView(container, state, callbacks);
-      if (onToast) onToast(`演武 ${report.myWins}:${report.enemyWins} 惜败，可调整阵容后重新演武`);
+      if (canClaimReward && onPromptClaimReward) onPromptClaimReward(sb, report);
     }
   });
 }
