@@ -740,47 +740,39 @@ html, body {
   filter: drop-shadow(0 6px 10px rgba(26, 20, 44, 0.26));
 }
 
-.pack-count-badge {
+.pack-count-badge,
+.multi-open-pill {
   position: absolute;
   right: -24px;
   bottom: 42px;
   z-index: 8;
   background: #231b28;
+  border: 1px solid rgba(255, 232, 180, 0.22);
   color: #fff;
   font-weight: 800;
   font-size: 0.84rem;
+  line-height: 1.25;
   padding: 4px 12px;
   border-radius: 999px;
   box-shadow: 0 6px 16px rgba(34, 27, 37, 0.24);
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .multi-open-pill {
-  position: absolute;
-  right: -40px;
-  bottom: 4px;
-  z-index: 8;
-  background: linear-gradient(180deg, #fff8e6, #f5e2ba);
-  border: 1.5px solid #c9994a;
-  color: #2b2114;
-  font-weight: 800;
-  font-size: 0.8rem;
-  padding: 5px 10px;
-  border-radius: 999px;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  box-shadow: 0 6px 16px rgba(167, 119, 47, 0.22);
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, background 0.15s ease;
 }
 .multi-open-pill:hover { transform: translateY(-2px); }
+.multi-open-pill:active { transform: scale(0.96); }
 .mo-count {
-  background: #2b2114;
-  color: #fff8e6;
-  font-size: 0.7rem;
-  padding: 2px 6px;
-  border-radius: 999px;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
 }
 
 .pack-hint {
@@ -4171,21 +4163,18 @@ button:disabled {
    ============================================================ */
 @media (prefers-color-scheme: dark) {
   /* Home pills & badges */
-  .pack-count-badge {
+  .pack-count-badge,
+  .multi-open-pill {
     background: #2f263d;
     border: 1px solid rgba(255, 232, 180, 0.28);
     color: #fff6e0;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   }
-  .multi-open-pill,
   .claim-all-btn {
     background: linear-gradient(180deg, #f3cd75, #c98a26);
     border-color: #fde047;
     color: #1e1305;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
-  }
-  .multi-open-pill .mo-count {
-    background: #1e1305;
-    color: #fde68a;
   }
 
   /* Card portrait edge vignette, rarity texts & radar SVGs */
@@ -5112,7 +5101,7 @@ button:disabled {
 .sb-rr-score.win { color: #15803d; }
 .sb-rr-score.lose { color: #be123c; }
 .sb-rr-sub { font-size: 0.68rem; color: var(--muted); }
-.sb-rr-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.sb-rr-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 2px; }
 .sb-rtag {
   font-size: 0.60rem;
   font-weight: 800;
@@ -5592,9 +5581,16 @@ button,
 .sb-tile-buffs {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  align-items: center;
+  gap: 2px;
   padding-top: 3px;
   border-top: 1px dashed rgba(34, 27, 37, 0.08);
+}
+.sb-tile-buffs .sb-ft-mini {
+  font-size: 0.49rem;
+  padding: 1px 3px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 .sb-preview-buffs {
   display: flex;

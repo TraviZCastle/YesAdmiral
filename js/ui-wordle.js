@@ -3,13 +3,13 @@
 // Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
 // Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
 
-import { RARITY_INDEX } from './config.js?v=67';
-import { computeCardScore, addPacks } from './engine.js?v=67';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=67';
-import { createFullCardElement } from './ui-card.js?v=67';
+import { RARITY_INDEX } from './config.js?v=68';
+import { computeCardScore, addPacks } from './engine.js?v=68';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=68';
+import { createFullCardElement } from './ui-card.js?v=68';
 
 export const WORDLE_MAX_ATTEMPTS = 6;
-export const WORDLE_MIN_OWNED = 3;
+export const WORDLE_MIN_OWNED = 11; // 超过 10 位（SSR + UR 合计）
 export const WORDLE_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
 
 const ERA_ORDER = { classical: 0, medieval: 1, earlymodern: 2, modern: 3 };
@@ -54,6 +54,7 @@ function getOwnedHistoricalPool(state) {
   const byName = new Map();
   for (const c of state.cards || []) {
     if (!c || !c.historical || !c.name) continue;
+    if (c.rarity !== 'SSR' && c.rarity !== 'UR') continue;
     const prev = byName.get(c.name);
     if (!prev || (c.score || 0) > (prev.score || 0)) {
       byName.set(c.name, c);
@@ -113,9 +114,9 @@ function resolveDailyTarget(state, pool) {
     if (found) return found;
   }
   if (!pool.length) return null;
-  // Deterministic pick from player's owned historical pool (locked once picked today!)
+  // Deterministic pick from player's owned SSR/UR historical pool (locked once picked today!)
   const sortedByName = [...pool].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  const idx = fnv1aHash(`baiwan_wordle_owned_v2_${w.date}_${sortedByName.length}`) % sortedByName.length;
+  const idx = fnv1aHash(`baiwan_wordle_owned_v3_${w.date}_${sortedByName.length}`) % sortedByName.length;
   const chosen = sortedByName[idx];
   w.targetName = chosen.name;
   return chosen;
@@ -281,17 +282,20 @@ export function createWordleModalContent(state, callbacks = {}) {
       wrap.innerHTML = `
         <div class="wd-empty-hint" style="padding:26px 14px">
           <div style="font-size:1.5rem;margin-bottom:6px">🏛️</div>
-          <p style="margin:0 0 6px"><strong>已有史实名将不足（${pool.length} / ${WORDLE_MIN_OWNED}）</strong></p>
-          <p style="margin:0">每日点将的题目与候选均来自你已收集的史实名将，请先回到主页开启卡包收集至少 ${WORDLE_MIN_OWNED} 位史实名将后再来挑战。</p>
+          <p style="margin:0 0 6px"><strong>已有 SSR/UR 名将不足（${pool.length} / ${WORDLE_MIN_OWNED}）</strong></p>
+          <p style="margin:0">每日点将仅从你已收集的 SSR 与 UR 史实名将中出题，两者合计需超过 10 位（至少 ${WORDLE_MIN_OWNED} 位）方可解锁。</p>
         </div>
       `;
       return;
     }
 
-    const hadTarget = Boolean(w.targetName);
+    const prevTarget = w.targetName;
     const target = resolveDailyTarget(state, pool);
-    if (!hadTarget && target && onStateChanged) {
-      onStateChanged();
+    if (prevTarget !== w.targetName && target) {
+      if (prevTarget && w.status === 'playing') {
+        w.guesses = [];
+      }
+      if (onStateChanged) onStateChanged();
     }
 
     // In-modal card preview before confirming a Wordle guess
@@ -381,7 +385,7 @@ export function createWordleModalContent(state, callbacks = {}) {
 
     const emptyHint =
       w.guesses.length === 0
-        ? `<div class="wd-empty-hint">本题从你已收集的 <strong>${pool.length}</strong> 位史实名将中抽取。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
+        ? `<div class="wd-empty-hint">本题从你已收集的 <strong>${pool.length}</strong> 位 SSR/UR 史实名将中抽取。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
         : '';
 
     let controlHtml = '';
@@ -390,7 +394,7 @@ export function createWordleModalContent(state, callbacks = {}) {
         <div class="wd-input-area">
           <div class="wd-search-wrap">
             <span class="wd-search-ico" aria-hidden="true">🔍</span>
-            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或点击下拉选取已有史实名将（剩 ${left} 次）" autocomplete="off" />
+            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或下拉选取已有 SSR/UR 名将（剩 ${left} 次）" autocomplete="off" />
             <button type="button" id="wd-drop-toggle" class="wd-drop-btn" aria-label="展开候选列表">▾</button>
           </div>
           <div id="wd-suggest-list" class="wd-suggest-list hidden"></div>
@@ -486,7 +490,7 @@ export function createWordleModalContent(state, callbacks = {}) {
         }
 
         if (!currentMatches.length) {
-          listEl.innerHTML = `<div class="wd-sug-empty">未找到匹配的已有史实名将</div>`;
+          listEl.innerHTML = `<div class="wd-sug-empty">未找到匹配的已有 SSR/UR 名将</div>`;
           listEl.classList.remove('hidden');
           return;
         }
