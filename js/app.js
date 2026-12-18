@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=70';
+} from './config.js?v=71';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=70';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=70';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=70';
+} from './data-generals.js?v=71';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=71';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=71';
 import {
   loadState,
   saveState,
@@ -51,21 +51,21 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=70';
+} from './engine.js?v=71';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=70';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=70';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=70';
-import { renderStarMapView } from './ui-starmap.js?v=70';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=70';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=71';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=71';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=71';
+import { renderStarMapView } from './ui-starmap.js?v=71';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=71';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=70';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=70';
+} from './ui-sandbox.js?v=71';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=71';
 import {
   getCloudSession,
   registerAccount,

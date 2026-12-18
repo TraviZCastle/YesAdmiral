@@ -1,7 +1,7 @@
 // 3D WebGL Foil Booster Pack Mount + Mini Pack Renderer (Faithful to 100bcards-cloud.pages.dev)
 
-import { PACK_KINDS } from './data-packs.js?v=70';
-import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=70';
+import { PACK_KINDS } from './data-packs.js?v=71';
+import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=71';
 
 let activeRenderer = null;
 let ribbonsFX = null;
@@ -71,7 +71,7 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
       </div>
       ${
         count > 1
-          ? `<button type="button" id="btn-multi-open" class="multi-open-pill">连开 <span class="mo-count">×${count}</span></button>`
+          ? `<button type="button" id="btn-multi-open" class="multi-open-pill" aria-label="连开 ${count} 包">×${count}</button>`
           : `<div class="pack-count-badge">×${count}</div>`
       }
     </div>

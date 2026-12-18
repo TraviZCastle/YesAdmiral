@@ -764,6 +764,10 @@ html, body {
 }
 
 .multi-open-pill {
+  font-family: inherit;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
   cursor: pointer;
   transition: transform 0.15s ease, background 0.15s ease;
 }
