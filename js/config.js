@@ -10,12 +10,20 @@ export const GIFT_DAILY_LIMIT = 3;
 export const SAVE_KEY = 'baiwan_xiongbing_save_v1';
 
 export const RARITIES = [
-  { key: 'N',   name: '普通', en: 'Common',     xp: 1,  scoreMin: 0,   poolShare: 1_000_000, color: '#6b6570' },
-  { key: 'R',   name: '精锐', en: 'Rare',       xp: 2,  scoreMin: 75,  poolShare: 200_000,   color: '#2563eb' },
-  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 94,  poolShare: 25_000,    color: '#7c3aed' },
-  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 120, poolShare: 2_500,     color: '#d97706' },
-  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 135, poolShare: 200,       color: '#db2777' },
+  { key: 'N',   name: '普通', en: 'Common',     xp: 1,  scoreMin: 1,   scoreMax: 59,  poolShare: 1_000_000, color: '#6b6570' },
+  { key: 'R',   name: '精锐', en: 'Rare',       xp: 2,  scoreMin: 60,  scoreMax: 89,  poolShare: 200_000,   color: '#2563eb' },
+  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 90,  scoreMax: 119, poolShare: 25_000,    color: '#7c3aed' },
+  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 120, scoreMax: 134, poolShare: 2_500,     color: '#d97706' },
+  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 135, scoreMax: 150, poolShare: 200,       color: '#db2777' },
 ];
+
+export const TIER_SCORE_BOUNDS = {
+  N:   [1, 59],
+  R:   [60, 89],
+  SR:  [90, 119],
+  SSR: [120, 134],
+  UR:  [135, 150],
+};
 
 export const RARITY_INDEX = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
 
@@ -29,7 +37,7 @@ export const STATS = [
 ];
 
 export const ERAS = [
-  { id: 'ancient',     label: '上古先秦', range: '公元前3000 - 前221', palette: ['#b86b35', '#d99a5b', '#7b4322'] },
+  { id: 'ancient',     label: '上古', range: '公元前3000 - 前221', palette: ['#b86b35', '#d99a5b', '#7b4322'] },
   { id: 'classical',   label: '古典帝国', range: '前221 - 公元500',    palette: ['#2e7d8a', '#5daeb8', '#1b4f59'] },
   { id: 'medieval',    label: '中古铁骑', range: '500 - 1500',        palette: ['#8a2e46', '#c25772', '#521827'] },
   { id: 'earlymodern', label: '火药列强', range: '1500 - 1900',       palette: ['#264273', '#4f73b0', '#162847'] },
@@ -39,7 +47,7 @@ export const ERAS = [
 export const REGIONS = [
   { id: 'china',    label: '华夏',   icon: '🐉' },
   { id: 'eastasia', label: '东亚',   icon: '⛩️' },
-  { id: 'steppe',   label: '草原西域', icon: '🐎' },
+  { id: 'steppe',   label: '中亚', icon: '🐎' },
   { id: 'europe',   label: '欧洲',   icon: '🛡️' },
   { id: 'med',      label: '地中海与中东', icon: '🦅' },
   { id: 'americas', label: '美洲',   icon: '⭐' },
@@ -123,12 +131,12 @@ export function weightsToProbs(weights) {
   return weights.map((w) => w / sum);
 }
 
-// Stat value -> rarity badge threshold (150-point scale)
+// Stat value -> rarity badge threshold (strict closed-interval 150-point scale: 1-59 N, 60-89 R, 90-119 SR, 120-134 SSR, 135-150 UR)
 export function getStatRarity(val) {
   if (val >= 135) return 'UR';
   if (val >= 120) return 'SSR';
-  if (val >= 102) return 'SR';
-  if (val >= 75) return 'R';
+  if (val >= 90) return 'SR';
+  if (val >= 60) return 'R';
   return null;
 }
 

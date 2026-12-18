@@ -98,7 +98,7 @@ export const PACK_KINDS = {
   },
   steppe: {
     id: 'steppe',
-    name: '草原铁骑包',
+    name: '中亚铁骑包',
     sub: '长生天铁骑与大漠雄主',
     cards: 3,
     tier: 'normal',

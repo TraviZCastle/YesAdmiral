@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=18';
+} from './config.js?v=64';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -22,9 +22,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=54';
-import { PACK_KINDS } from './data-packs.js';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=54';
+} from './data-generals.js?v=64';
+import { PACK_KINDS } from './data-packs.js?v=64';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=64';
 import {
   loadState,
   saveState,
@@ -50,11 +50,20 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=54';
+} from './engine.js?v=65';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=55';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=65';
 import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=44';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=55';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=65';
+import { renderStarMapView } from './ui-starmap.js?v=65';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=65';
+import {
+  renderSandboxView,
+  ensureSandboxState,
+  claimSandboxDailyReward,
+  SANDBOX_ROLES,
+} from './ui-sandbox.js?v=65';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=64';
 import {
   getCloudSession,
   registerAccount,
@@ -89,6 +98,7 @@ const ui = {
   collectionSort: 'newest',
   collectionStatsOpen: false,
   trophiesCategory: 'all',
+  formationMode: 'decks', // 'decks' | 'sandbox'
   hofExpanded: new Set(),
   detailCardUid: null,
   detailReturnTab: 'collection',
@@ -138,9 +148,14 @@ function showToast(msg, tone = 'default') {
 }
 
 // Generic Modal
-function openModal(title, bodyHtmlOrEl) {
+function openModal(title, bodyHtmlOrEl, opts = {}) {
+  const card = $('#modal-card');
+  if (card) card.classList.toggle('modal-card-wide', Boolean(opts.wide));
   $('#modal-title').textContent = title;
   const body = $('#modal-body');
+  if (body.firstElementChild && typeof body.firstElementChild._cleanup === 'function') {
+    body.firstElementChild._cleanup();
+  }
   body.innerHTML = '';
   if (typeof bodyHtmlOrEl === 'string') {
     body.innerHTML = bodyHtmlOrEl;
@@ -151,7 +166,39 @@ function openModal(title, bodyHtmlOrEl) {
 }
 
 function closeModal() {
+  const body = $('#modal-body');
+  if (body?.firstElementChild && typeof body.firstElementChild._cleanup === 'function') {
+    body.firstElementChild._cleanup();
+  }
+  const card = $('#modal-card');
+  if (card) card.classList.remove('modal-card-wide');
   $('#modal-overlay').classList.add('hidden');
+}
+
+async function openWordleModal() {
+  sound.playClick();
+  await loadExtendedRoster().catch(() => {});
+  const content = createWordleModalContent(state, {
+    onStateChanged: () => {
+      persistState();
+      renderChrome();
+      renderHome();
+    },
+    onInspectOwnedCard: (card) => {
+      closeModal();
+      openCardDetail(card, 'home');
+    },
+    onToast: (msg, type) => showToast(msg, type),
+    onWinCelebration: (target, attempts, rewardGranted) => {
+      sound.playRarity('UR');
+      triggerRarityConfetti('UR');
+      showToast(
+        `第 ${attempts} 次命中「${target.name}」${rewardGranted ? '，获得 传奇名将金包 ×1' : ''}`,
+        'gold'
+      );
+    },
+  });
+  openModal('每日点将', content, { wide: true });
 }
 
 // Stat / Score / Talent Inspector Modals
@@ -254,13 +301,25 @@ function openCardDetail(card, returnTab = ui.tab) {
 // ============================================================
 // RENDERING: PROGRESSIVE SHELL, NAV & BADGES
 // ============================================================
+const TROPHIES_UNLOCK_LEVEL = 300;
+
 function renderChrome() {
   const unlockedCore = state.stats.packsOpened > 0 || state.cards.length > 0;
   const unlockedMarket = state.level >= 2;
+  const unlockedTrophies = state.level >= TROPHIES_UNLOCK_LEVEL;
 
   $('#level-bar-wrap').classList.toggle('hidden', !unlockedCore);
   $('#shared-dock').classList.toggle('hidden', !unlockedCore || Boolean(ui.detailCardUid));
   $('#btn-settings').classList.toggle('hidden', Boolean(ui.detailCardUid));
+  const wordleBtn = $('#btn-wordle');
+  if (wordleBtn) {
+    const showWordle = ui.tab === 'home' && !ui.detailCardUid;
+    wordleBtn.classList.toggle('hidden', !showWordle);
+    const wBadge = $('#wordle-badge');
+    if (wBadge) wBadge.classList.toggle('hidden', !isWordlePendingToday(state));
+  }
+  const tNavBtn = $('#nav-trophies-btn');
+  if (tNavBtn) tNavBtn.classList.toggle('hidden', !unlockedTrophies);
   $('#nav-market-btn').classList.toggle('hidden', !unlockedMarket);
 
   // Exact 100bcards 10-segment XP bar (1 XP = 1 cell, tinted by the rarity of the card that filled it!)
@@ -287,10 +346,10 @@ function renderChrome() {
     chestBadge.classList.add('hidden');
   }
 
-  // Trophies claimable reward badge
+  // Trophies claimable reward badge (only active once Lv 300 unlocked)
   const tBadge = $('#nav-trophies-badge');
   if (tBadge) {
-    const tClaimable = unlockedCore ? getTotalClaimableTrophies(state) : 0;
+    const tClaimable = unlockedTrophies ? getTotalClaimableTrophies(state) : 0;
     if (tClaimable > 0) {
       tBadge.textContent = String(tClaimable);
       tBadge.classList.remove('hidden');
@@ -329,6 +388,10 @@ function renderCloudBtn() {
 }
 
 function switchTab(tab) {
+  if (tab === 'trophies' && state.level < TROPHIES_UNLOCK_LEVEL) {
+    showToast(`达到 Lv ${TROPHIES_UNLOCK_LEVEL} 解锁军功成就！`);
+    return;
+  }
   if (tab === 'market' && state.level < 2) {
     showToast('达到 Lv 2 解锁军需补给！');
     return;
@@ -907,8 +970,11 @@ function finishReveal(showBatchSummary = false) {
 
   if (meta?.leveledUp) {
     showToast(`🎉 统帅升级至 Lv ${meta.newLevel}！获得升级宝箱 ×${meta.chestsGained}`, 'gold');
+    if ((meta.prevLevel || 0) < TROPHIES_UNLOCK_LEVEL && meta.newLevel >= TROPHIES_UNLOCK_LEVEL) {
+      showToast('🏆 军功成就系统已解锁！', 'gold');
+    }
   }
-  if (meta?.newlyUnlockedTrophies?.length) {
+  if (state.level >= TROPHIES_UNLOCK_LEVEL && meta?.newlyUnlockedTrophies?.length) {
     for (const tr of meta.newlyUnlockedTrophies.slice(0, 2)) {
       showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
     }
@@ -1017,14 +1083,52 @@ function renderCollection() {
   // Sync toggle active classes
   $('#filter-scope-all').classList.toggle('active', ui.collectionScope === 'all');
   $('#filter-scope-fav').classList.toggle('active', ui.collectionScope === 'fav');
+  const smScopeBtn = $('#filter-scope-starmap');
+  if (smScopeBtn) smScopeBtn.classList.toggle('active', ui.collectionScope === 'starmap');
   $('#btn-filter-historical').classList.toggle('active', ui.collectionHistorical);
   $('#btn-toggle-stats').classList.toggle('active', ui.collectionStatsOpen);
   $$('.rarity-pill').forEach((p) => {
     p.classList.toggle('active', ui.collectionRarity === p.dataset.rarity);
   });
 
-  // Stats expandable panel
+  const isStarMap = ui.collectionScope === 'starmap';
+  const filterControls = $('#collection-filter-controls');
   const statsPanel = $('#collection-stats-panel');
+  const starMapPanel = $('#collection-starmap-panel');
+  const grid = $('#collection-grid');
+  const empty = $('#collection-empty');
+
+  if (filterControls) filterControls.classList.toggle('hidden', isStarMap);
+  if (starMapPanel) starMapPanel.classList.toggle('hidden', !isStarMap);
+
+  if (isStarMap) {
+    statsPanel.classList.add('hidden');
+    grid.classList.add('hidden');
+    empty.classList.add('hidden');
+    renderStarMapView(starMapPanel, state, {
+      onInspectCard: (card) => openCardDetail(card, 'collection'),
+      onToggleFav: (c, btn) => {
+        sound.playClick();
+        c.favorite = !c.favorite;
+        btn.classList.toggle('active', c.favorite);
+        btn.textContent = c.favorite ? '♥' : '♡';
+        const unlocked = checkAndAwardTrophies(state);
+        persistState();
+        const fc = state.cards.filter((x) => x.favorite).length;
+        $('#collection-meta').textContent = `${state.cards.length} 张卡牌 · ${fc} 收藏`;
+        if (state.level >= TROPHIES_UNLOCK_LEVEL && unlocked.length) {
+          showToast(`🏆 达成成就「${unlocked[0].track.title}」！`, 'gold');
+        }
+      },
+      onMissingClick: (info) =>
+        showToast(`尚未点亮该 ${info.rarity} 史实将星（${info.region} · ${info.era}），继续开包收集！`),
+    });
+    return;
+  }
+
+  grid.classList.remove('hidden');
+
+  // Stats expandable panel
   statsPanel.classList.toggle('hidden', !ui.collectionStatsOpen);
   if (ui.collectionStatsOpen) {
     renderCollectionStatsPanel(statsPanel, uniqueHist);
@@ -1057,8 +1161,6 @@ function renderCollection() {
     return 0;
   });
 
-  const grid = $('#collection-grid');
-  const empty = $('#collection-empty');
   grid.innerHTML = '';
 
   if (filtered.length === 0) {
@@ -1081,7 +1183,7 @@ function renderCollection() {
           persistState();
           const fc = state.cards.filter((x) => x.favorite).length;
           $('#collection-meta').textContent = `${state.cards.length} 张卡牌 · ${fc} 收藏`;
-          if (unlocked.length) {
+          if (state.level >= TROPHIES_UNLOCK_LEVEL && unlocked.length) {
             const tr = unlocked[0];
             showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
           }
@@ -1225,9 +1327,47 @@ function renderFormation() {
   if (!Array.isArray(state.decks) || state.decks.length === 0) {
     state.decks = [{ id: 'deck_1', name: '我的百万雄兵', slots: [null, null, null, null, null] }];
   }
-  $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
+  const isSandbox = ui.formationMode === 'sandbox';
+  const decksBtn = $('#formation-mode-decks');
+  const sbBtn = $('#formation-mode-sandbox');
+  if (decksBtn) decksBtn.classList.toggle('active', !isSandbox);
+  if (sbBtn) sbBtn.classList.toggle('active', isSandbox);
 
   const hofContainer = $('#formation-hof-panel');
+  const deckContainer = $('#formation-deck-panel');
+  const sbContainer = $('#formation-sandbox-panel');
+
+  if (hofContainer) hofContainer.classList.toggle('hidden', isSandbox);
+  if (deckContainer) deckContainer.classList.toggle('hidden', isSandbox);
+  if (sbContainer) sbContainer.classList.toggle('hidden', !isSandbox);
+
+  if (isSandbox) {
+    $('#formation-summary').textContent = '每日破阵';
+    const fMeta = $('#view-formation .section-meta');
+    if (fMeta) fMeta.textContent = '遴选五位将领对位破阵，点击卡牌查看属性进行针对性布置';
+    renderSandboxView(sbContainer, state, {
+      onPickSlot: (slotIdx, challenge) => openSandboxPickerModal(slotIdx, challenge),
+      onInspectEnemyCard: (enemyCard, role) => openSandboxCardPreviewModal(enemyCard, `敌阵 · ${role.label}`),
+      onInspectPlayerSlot: (slotIdx, card, challenge) => openSandboxPlayerSlotModal(slotIdx, card, challenge),
+      onStateChanged: () => {
+        persistState();
+        renderChrome();
+        renderHome();
+      },
+      onToast: (msg, type) => showToast(msg, type),
+      onWinCelebration: () => {
+        sound.playRarity('UR');
+        triggerRarityConfetti('UR');
+      },
+      onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
+    });
+    return;
+  }
+
+  $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
+  const fMeta = $('#view-formation .section-meta');
+  if (fMeta) fMeta.textContent = '从名将图鉴中遴选五位将领排兵布阵，生成专属高清海报分享';
+
   if (hofContainer) {
     renderHallOfFame(hofContainer, state, {
       expandedStats: ui.hofExpanded,
@@ -1403,6 +1543,226 @@ function openDeckPickerModal(deckIdx, slotIdx) {
 
   renderGrid();
   openModal(`选择${role.label}（来自图鉴）`, wrap);
+}
+
+// Sandbox Enemy Card Preview Modal (full native card so player can inspect 6 stats & 5 Features!)
+function openSandboxCardPreviewModal(card, title) {
+  sound.playClick();
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-preview-modal';
+  wrap.appendChild(
+    createFullCardElement(card, {
+      onStatClick: inspectStat,
+      onTalentClick: inspectTalent,
+      onMoreTalentsClick: openAllTalentsModal,
+      onScoreClick: inspectScore,
+    })
+  );
+  openModal(title, wrap, { wide: true });
+}
+
+// Sandbox Player Slot Modal: view full card + swap/remove buttons
+function openSandboxPlayerSlotModal(slotIdx, card, challenge) {
+  sound.playClick();
+  const role = SANDBOX_ROLES[slotIdx];
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-preview-modal';
+
+  const actions = document.createElement('div');
+  actions.className = 'sb-preview-actions';
+  actions.innerHTML = `
+    <button type="button" id="sb-prev-swap" class="pill-btn-primary">更换将领</button>
+    <button type="button" id="sb-prev-remove" class="pill-btn-white">卸下</button>
+  `;
+  actions.querySelector('#sb-prev-swap').addEventListener('click', () => {
+    closeModal();
+    openSandboxPickerModal(slotIdx, challenge);
+  });
+  actions.querySelector('#sb-prev-remove').addEventListener('click', () => {
+    sound.playClick();
+    const sb = ensureSandboxState(state);
+    sb.slots[slotIdx] = null;
+    sb.lastReport = null;
+    persistState();
+    closeModal();
+    renderFormation();
+  });
+  wrap.appendChild(actions);
+
+  wrap.appendChild(
+    createFullCardElement(card, {
+      onStatClick: inspectStat,
+      onTalentClick: inspectTalent,
+      onMoreTalentsClick: openAllTalentsModal,
+      onScoreClick: inspectScore,
+    })
+  );
+  openModal(`我方 · ${role.label}`, wrap, { wide: true });
+}
+
+// Sandbox First-Win Reward Popup Modal (manual claim of 传奇名将金包 ×1)
+function openSandboxRewardClaimModal(report) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-reward-modal';
+  const scoreTxt = report ? `${report.myWins} : ${report.enemyWins}` : '大捷';
+  wrap.innerHTML = `
+    <div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>
+    <h4 class="sb-rew-title">沙盘破阵首胜（${scoreTxt}）</h4>
+    <p class="sb-rew-desc">恭喜击溃今日守擂全 UR 敌阵！请点击下方按钮领取今日首胜奖励：</p>
+    <div class="sb-rew-item">传奇名将金包 ×1</div>
+    <button type="button" id="sb-btn-do-claim" class="pill-btn-primary sb-rew-btn">领取传奇名将金包</button>
+  `;
+  wrap.querySelector('#sb-btn-do-claim').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const ok = claimSandboxDailyReward(state);
+    if (ok) {
+      persistState();
+      sound.playChest?.();
+      triggerRarityConfetti('UR');
+      showToast('已领取 传奇名将金包 ×1', 'gold');
+    }
+    closeModal();
+    renderAll();
+  });
+  openModal('今日首胜奖励', wrap);
+}
+
+// Sandbox Picker Modal: pick ANY owned card (NO UR/SSR count limits!) with 5-Feature & buff tags
+function openSandboxPickerModal(slotIdx, challenge) {
+  sound.playClick();
+  const sb = ensureSandboxState(state);
+  const role = SANDBOX_ROLES[slotIdx];
+  const enemy = challenge.enemySlots[slotIdx].card;
+  const otherUids = new Set(sb.slots.filter((u, i) => u && i !== slotIdx));
+
+  const allCards = [...state.cards].sort((a, b) => {
+    const scoreOf = (c) => {
+      const f = getGeneralFeatures(c);
+      return (
+        (f.role === role.fitRole ? 12 : 0) +
+        (f.region === challenge.destinyRegionKey ? 6 : 0) +
+        (f.terrain === challenge.destinyTerrainKey ? 6 : 0) +
+        (c.stats?.[role.statKey] || 0) * 0.4 +
+        (c.stats?.[challenge.destinyStat.key] || 0) * 0.25 +
+        (c.score || 0) * 0.6
+      );
+    };
+    return scoreOf(b) - scoreOf(a);
+  });
+
+  const wrap = document.createElement('div');
+  wrap.className = 'deck-picker-modal';
+
+  if (allCards.length === 0) {
+    wrap.innerHTML = `<div class="empty-state" style="padding:20px 8px"><p>图鉴中还没有将领，请先回主页开包。</p></div>`;
+    openModal(`选将 · ${role.label}`, wrap);
+    return;
+  }
+
+  let query = '';
+  let rarityFilter = '';
+
+  wrap.innerHTML = `
+    <p class="modal-lead"><strong>${role.label}</strong>（对应身份：${role.roleLabel} · ${role.statLabel}+5%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
+    <div class="picker-filter-bar">
+      <input type="search" id="sb-picker-search" class="picker-search-input" placeholder="搜索姓名、时代、战区、兵种、地形、身份..." autocomplete="off" />
+      <div class="picker-rar-row">
+        <button type="button" class="picker-rar-btn active" data-r="">全部</button>
+        <button type="button" class="picker-rar-btn" data-r="UR">UR</button>
+        <button type="button" class="picker-rar-btn" data-r="SSR">SSR</button>
+        <button type="button" class="picker-rar-btn" data-r="SR">SR</button>
+      </div>
+    </div>
+    <div class="sb-picker-list" id="sb-picker-list"></div>
+  `;
+
+  const listEl = wrap.querySelector('#sb-picker-list');
+  const renderList = () => {
+    const q = query.trim().toLowerCase();
+    const list = allCards.filter((c) => {
+      if (rarityFilter && c.rarity !== rarityFilter) return false;
+      if (q) {
+        const f = getGeneralFeatures(c);
+        const fText = [
+          getFeatureMeta(`era:${f.era}`)?.label,
+          getFeatureMeta(`region:${f.region}`)?.label,
+          getFeatureMeta(`branch:${f.branch}`)?.label,
+          getFeatureMeta(`terrain:${f.terrain}`)?.label,
+          ROLE_TO_STAT[f.role]?.roleLabel,
+        ].join(' ');
+        if (!`${c.name} ${c.faction || ''} ${fText}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!list.length) {
+      listEl.innerHTML = `<div class="sm-wall-empty">暂无符合条件的将领</div>`;
+      return;
+    }
+
+    listEl.innerHTML = list.slice(0, 60).map((c) => {
+      const f = getGeneralFeatures(c);
+      const roleFit = f.role === role.fitRole;
+      const regHit = f.region === challenge.destinyRegionKey;
+      const terHit = f.terrain === challenge.destinyTerrainKey;
+      const inOther = otherUids.has(c.uid);
+      const isCur = sb.slots[slotIdx] === c.uid;
+      return `
+        <button type="button" class="sb-pick-row ${isCur ? 'current' : ''}" data-uid="${c.uid}">
+          <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
+          <div class="sb-pr-info">
+            <div class="sb-pr-top">
+              <strong>${escapeHTML(c.name)}</strong>
+              <span class="sb-pr-score">战力 ${c.score} · ${role.statLabel} ${c.stats?.[role.statKey] ?? 0}</span>
+              ${inOther ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}
+            </div>
+            <div class="sb-pr-tags">
+              <span class="sb-ft-mini">${getFeatureMeta(`region:${f.region}`)?.label || ''}</span>
+              <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
+              <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
+              <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
+              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+5%</span>` : ''}
+              ${regHit ? `<span class="sb-ft-mini gold">机缘战区</span>` : ''}
+              ${terHit ? `<span class="sb-ft-mini hit">机缘地形</span>` : ''}
+            </div>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.sb-pick-row').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.uid;
+        const existIdx = sb.slots.indexOf(uid);
+        if (existIdx >= 0 && existIdx !== slotIdx) {
+          sb.slots[existIdx] = sb.slots[slotIdx];
+        }
+        sb.slots[slotIdx] = uid;
+        sb.lastReport = null;
+        persistState();
+        closeModal();
+        renderFormation();
+      });
+    });
+  };
+
+  wrap.querySelector('#sb-picker-search').addEventListener('input', (e) => {
+    query = e.target.value;
+    renderList();
+  });
+  wrap.querySelectorAll('.picker-rar-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      wrap.querySelectorAll('.picker-rar-btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      rarityFilter = b.dataset.r;
+      renderList();
+    });
+  });
+
+  renderList();
+  openModal(`选将 · ${role.label}`, wrap, { wide: true });
 }
 
 async function openDeckPosterModal(deckIdx) {
@@ -1626,7 +1986,10 @@ function renderTrophies() {
     `;
     const claimBtn = card.querySelector('.trophy-claim-btn');
     if (claimBtn) {
-      claimBtn.addEventListener('click', () => {
+      claimBtn.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
         const res = claimTrophyReward(state, track.id);
         if (res && res.totalPacks > 0) {
           persistState();
@@ -1636,6 +1999,8 @@ function renderTrophies() {
             .join('、');
           showToast(`🎁 领取「${track.title}」奖励：${summary}`, 'gold');
           renderAll();
+        } else {
+          btn.disabled = false;
         }
       });
     }
@@ -1647,6 +2012,10 @@ function renderTrophies() {
 // MARKET VIEW
 // ============================================================
 let lastMarketRenderKey = '';
+let lastShelfIdsKey = '';
+let isPointerDown = false;
+let pointerResetTimer = null;
+let pendingMarketRefresh = false;
 
 function renderMarket() {
   const avail = getMarketAvailability(state);
@@ -1689,7 +2058,10 @@ function renderMarket() {
     </div>
   `;
 
-  featured.querySelector('#btn-claim-legends')?.addEventListener('click', () => {
+  featured.querySelector('#btn-claim-legends')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
     let count = 0;
     while (claimLegendsMilestone(state)) count += 1;
     if (count > 0) {
@@ -1697,42 +2069,75 @@ function renderMarket() {
       sound.playChest();
       showToast(`获得 传奇名将金包 ×${count}！`, 'gold');
       renderAll();
+    } else {
+      btn.disabled = false;
     }
   });
 
-  featured.querySelector('#btn-claim-basic')?.addEventListener('click', () => {
+  featured.querySelector('#btn-claim-basic')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
     if (claimBasicSupply(state)) {
       persistState();
       sound.playChest();
       showToast('获得 基础军需包 ×3！');
       renderAll();
+    } else {
+      btn.disabled = false;
     }
   });
 
-  // Rotating 6-offer Shelf
+  // Rotating 6-offer Shelf (in-place button updates when slot IDs unchanged — prevents detached-DOM double-tap on iOS!)
   const shelf = $('#market-shelf');
-  shelf.innerHTML = '';
-  for (const offer of state.market.shelfOffers) {
-    const def = PACK_KINDS[offer.packId] || PACK_KINDS.base;
-    const claimed = state.market.claimedShelfIds.includes(offer.slotId);
-    const tile = document.createElement('div');
-    tile.className = `shelf-tile tier-${offer.tier} ${claimed ? 'claimed' : ''}`;
-    tile.innerHTML = `
-      <div class="st-pack">${createPackVisualHTML(offer.packId, { mini: true })}</div>
-      <div class="st-name">${def.name}</div>
-      <button type="button" class="st-btn" ${claimed ? 'disabled' : ''}>
-        ${claimed ? '已领取' : '领取'}
-      </button>
-    `;
-    tile.querySelector('.st-btn').addEventListener('click', () => {
-      if (claimShelfOffer(state, offer.slotId)) {
-        persistState();
-        sound.playChest();
-        showToast(`获得 ${def.name} ×1！`);
-        renderAll();
+  const shelfIdsKey = (state.market.shelfOffers || []).map((o) => o.slotId).join(',');
+  if (shelfIdsKey !== lastShelfIdsKey || shelf.children.length !== state.market.shelfOffers.length) {
+    lastShelfIdsKey = shelfIdsKey;
+    shelf.innerHTML = '';
+    for (const offer of state.market.shelfOffers) {
+      const def = PACK_KINDS[offer.packId] || PACK_KINDS.base;
+      const claimed = state.market.claimedShelfIds.includes(offer.slotId);
+      const tile = document.createElement('div');
+      tile.className = `shelf-tile tier-${offer.tier} ${claimed ? 'claimed' : ''}`;
+      tile.dataset.slotId = offer.slotId;
+      tile.innerHTML = `
+        <div class="st-pack">${createPackVisualHTML(offer.packId, { mini: true })}</div>
+        <div class="st-name">${def.name}</div>
+        <button type="button" class="st-btn" ${claimed ? 'disabled' : ''}>
+          ${claimed ? '已领取' : '领取'}
+        </button>
+      `;
+      tile.querySelector('.st-btn').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        tile.classList.add('claimed');
+        btn.textContent = '已领取';
+        if (claimShelfOffer(state, offer.slotId)) {
+          persistState();
+          sound.playChest();
+          showToast(`获得 ${def.name} ×1！`);
+          renderAll();
+        } else {
+          btn.disabled = false;
+          tile.classList.remove('claimed');
+          btn.textContent = '领取';
+        }
+      });
+      shelf.appendChild(tile);
+    }
+  } else {
+    for (const offer of state.market.shelfOffers) {
+      const claimed = state.market.claimedShelfIds.includes(offer.slotId);
+      const tile = shelf.querySelector(`[data-slot-id="${offer.slotId}"]`);
+      if (!tile) continue;
+      tile.classList.toggle('claimed', claimed);
+      const btn = tile.querySelector('.st-btn');
+      if (btn) {
+        btn.disabled = claimed;
+        btn.textContent = claimed ? '已领取' : '领取';
       }
-    });
-    shelf.appendChild(tile);
+    }
   }
 }
 
@@ -2145,6 +2550,14 @@ function bindEvents() {
     ui.collectionScope = 'fav';
     renderCollection();
   });
+  const smScopeBtn = $('#filter-scope-starmap');
+  if (smScopeBtn) {
+    smScopeBtn.addEventListener('click', () => {
+      sound.playClick();
+      ui.collectionScope = 'starmap';
+      renderCollection();
+    });
+  }
   $$('.rarity-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
       sound.playClick();
@@ -2217,7 +2630,7 @@ function bindEvents() {
     const unlocked = checkAndAwardTrophies(state);
     persistState();
     renderCardDetail(card);
-    if (unlocked.length) {
+    if (state.level >= TROPHIES_UNLOCK_LEVEL && unlocked.length) {
       const tr = unlocked[0];
       showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
     }
@@ -2238,7 +2651,28 @@ function bindEvents() {
     }
   });
 
-  // Top-right Settings button
+  // Formation mode toggle (我的阵容 | ⚔️ 沙盘演武)
+  const fmDecks = $('#formation-mode-decks');
+  const fmSb = $('#formation-mode-sandbox');
+  if (fmDecks) {
+    fmDecks.addEventListener('click', () => {
+      sound.playClick();
+      ui.formationMode = 'decks';
+      renderFormation();
+    });
+  }
+  if (fmSb) {
+    fmSb.addEventListener('click', async () => {
+      sound.playClick();
+      await loadExtendedRoster().catch(() => {});
+      ui.formationMode = 'sandbox';
+      renderFormation();
+    });
+  }
+
+  // Top-left Daily Wordle & Top-right Settings buttons
+  const wordleBtn = $('#btn-wordle');
+  if (wordleBtn) wordleBtn.addEventListener('click', openWordleModal);
   $('#btn-settings').addEventListener('click', openSettingsModal);
 
   // Modal close
@@ -2248,15 +2682,33 @@ function bindEvents() {
     if (e.key === 'Escape') closeModal();
   });
 
-  // Live 1-second timer for Market cooldowns & shelf reset (text-only tick; full re-render only on state change!)
+  // Track active pointer/touch so background 1s ticks NEVER detach a button mid-tap (eliminates iOS double-tap!)
+  window.addEventListener('pointerdown', () => {
+    isPointerDown = true;
+    clearTimeout(pointerResetTimer);
+    pointerResetTimer = setTimeout(() => { isPointerDown = false; }, 800);
+  }, { passive: true });
+  const endPointer = () => {
+    isPointerDown = false;
+    clearTimeout(pointerResetTimer);
+    if (pendingMarketRefresh && ui.tab === 'market') {
+      pendingMarketRefresh = false;
+      setTimeout(() => { if (ui.tab === 'market' && !isPointerDown) renderMarket(); }, 120);
+    }
+  };
+  window.addEventListener('pointerup', endPointer, { passive: true });
+  window.addEventListener('pointercancel', endPointer, { passive: true });
+
+  // Live 1-second timer for Market cooldowns & shelf reset (text-only tick; full re-render deferred while touching!)
   setInterval(() => {
     if (state.level >= 2) {
-      renderChrome();
+      if (!isPointerDown) renderChrome();
       if (ui.tab === 'market') {
         const avail = getMarketAvailability(state);
         const key = `${state.market.shelfBucket}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
         if (key !== lastMarketRenderKey) {
-          renderMarket();
+          if (isPointerDown) pendingMarketRefresh = true;
+          else renderMarket();
         } else {
           const sc = $('#shelf-countdown');
           if (sc) sc.textContent = formatCountdown(avail.shelfResetMs);
@@ -2289,30 +2741,31 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
   for (const card of st.cards) {
     if (!card) continue;
 
-    // Migrate saved R & N cards strictly into the 150-point scale governed by SR floor (94):
-    // R: stats 75-96, score 75-93 | N: stats 36-78, score 36-74
+    // Migrate saved R & N cards strictly into closed intervals:
+    // R: score 60-89 (stats 60-94) | N: score 1-59 (stats 18-64)
     if (card.rarity === 'N' || card.rarity === 'R') {
       const isR = card.rarity === 'R';
-      const maxCap = isR ? 96 : 78;
-      const maxScore = isR ? 93 : 74;
-      const minFloor = isR ? 75 : 36;
+      const maxCap = isR ? 94 : 64;
+      const maxScore = isR ? 89 : 59;
+      const minFloor = isR ? 60 : 18;
+      const minScore = isR ? 60 : 1;
       if (card.stats) {
         const vals = STATS.map((s) => Number(card.stats[s.key]) || 0);
         const maxV = Math.max(...vals);
         const minV = Math.min(...vals);
         const curScore = Number(card.score) || 0;
-        const needsScale = maxV > maxCap || minV < minFloor || curScore > maxScore || curScore < minFloor;
+        const needsScale = maxV > maxCap || minV < minFloor || curScore > maxScore || curScore < minScore;
         if (needsScale) {
-          const oldHi = Math.max(maxV, isR ? 136 : 108);
-          const oldLo = Math.min(minV, isR ? 50 : 24);
+          const oldHi = Math.max(maxV, isR ? 96 : 78);
+          const oldLo = Math.min(minV, isR ? 70 : 30);
           const span = Math.max(1, oldHi - oldLo);
-          const targetHi = isR ? 92 : 73;
+          const targetHi = isR ? 88 : 58;
           for (const s of STATS) {
             const oldV = Number(card.stats[s.key]) || oldLo;
             const norm = (oldV - oldLo) / span;
             card.stats[s.key] = Math.max(minFloor, Math.min(maxCap, Math.round(minFloor + norm * (targetHi - minFloor))));
           }
-          card.score = computeCardScore(card.stats, card.talents);
+          card.score = Math.max(minScore, Math.min(maxScore, computeCardScore(card.stats, card.talents)));
           dirty = true;
         }
       }
@@ -2381,10 +2834,12 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
     // Sync stats & score if this historical card's saved stats drifted significantly from the calibrated historical profile
     if (hist.baseStats && card.stats) {
       const statKeys = ['command', 'strategy', 'logistics', 'prestige', 'fortune', 'valor'];
-      const drifted = statKeys.some((k) => Math.abs((card.stats[k] || 0) - (hist.baseStats[k] || 0)) > 4);
-      if (drifted) {
+      const drifted = statKeys.some((k) => Math.abs((card.stats[k] || 0) - (hist.baseStats[k] || 0)) > 1);
+      const [bLo, bHi] = card.rarity === 'UR' ? [135, 150] : card.rarity === 'SSR' ? [120, 134] : [90, 119];
+      const outOfBounds = (card.score || 0) < bLo || (card.score || 0) > bHi;
+      if (drifted || outOfBounds) {
         for (const k of statKeys) card.stats[k] = hist.baseStats[k];
-        card.score = computeCardScore(card.stats, card.talents || []);
+        card.score = Math.max(bLo, Math.min(bHi, computeCardScore(card.stats, card.talents || [])));
         dirty = true;
       }
     }

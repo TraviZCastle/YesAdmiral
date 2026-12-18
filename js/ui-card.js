@@ -10,10 +10,11 @@ import {
   RARITY_INDEX,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=39';
-import { formatSerial } from './engine.js?v=54';
+} from './config.js?v=64';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=64';
+import { formatSerial } from './engine.js?v=65';
 import { renderPortraitDataUrl } from './pixel-art.js';
+import { getOrderedFeatureLabels } from './data-features.js?v=64';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
@@ -350,10 +351,14 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
   el.className = `general-card rarity-${card.rarity}`;
 
   const portraitUrl = renderPortraitDataUrl(card);
-  const eraLabel = getLabel(ERAS, card.era);
-  const regionLabel = getLabel(REGIONS, card.region);
-  const branchLabel = getLabel(BRANCHES, card.branch);
-  const branchIcon = getIcon(BRANCHES, card.branch);
+  const featureItems = getOrderedFeatureLabels(card);
+  const featureStripHtml = featureItems
+    .map((item, idx) => {
+      const cls = idx === 3 ? 'cf-tag cf-ter' : idx === 4 ? 'cf-tag cf-rol' : 'cf-tag';
+      const tip = item.statLabel ? `${item.dim}：${item.label}（对应${item.statLabel}）` : `${item.dim}：${item.label}`;
+      return `<span class="${cls}" title="${tip}">${item.label}</span>`;
+    })
+    .join('');
 
   // Rarity-specific FX layers
   let fxHtml = '';
@@ -419,9 +424,8 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
           </button>
         </div>
 
-        <div class="card-origin-lines">
-          <div>${[card.period, card.faction, regionLabel].filter((v, i, arr) => v && arr.indexOf(v) === i).join(' · ')}</div>
-          <div>${eraLabel} · ${branchIcon} ${branchLabel}</div>
+        <div class="card-feature-strip" aria-label="名将五维特征（时代、战区、兵种、地形、身份）">
+          ${featureStripHtml}
         </div>
 
         <dl class="military-meta-grid">

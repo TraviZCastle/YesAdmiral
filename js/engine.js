@@ -12,6 +12,7 @@ import {
   SAVE_KEY,
   RARITIES,
   RARITY_INDEX,
+  TIER_SCORE_BOUNDS,
   STATS,
   ERAS,
   REGIONS,
@@ -20,7 +21,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=18';
+} from './config.js?v=64';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -30,9 +31,9 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=54';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js';
-import { TROPHY_TRACKS } from './data-trophies.js?v=54';
+} from './data-generals.js?v=64';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS } from './data-packs.js?v=64';
+import { TROPHY_TRACKS } from './data-trophies.js?v=64';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -77,7 +78,7 @@ export function computeCardScore(stats, _talents = []) {
   const p = stats.prestige ?? 60;
   const f = stats.fortune ?? 60;
   const v = stats.valor ?? 60;
-  return Math.max(1, Math.min(149, Math.round(c * 0.28 + s * 0.24 + l * 0.14 + p * 0.16 + f * 0.08 + v * 0.10)));
+  return Math.max(1, Math.min(150, Math.round(c * 0.28 + s * 0.24 + l * 0.14 + p * 0.16 + f * 0.08 + v * 0.10)));
 }
 
 // Build a card from a curated historical general
@@ -94,7 +95,13 @@ export function buildHistoricalCard(hist, uidSeed = Date.now()) {
       stats[s.key] = Math.max(20, Math.min(149, base + jitter));
     }
   }
-  const score = computeCardScore(stats, hist.talents);
+  let score = computeCardScore(stats, hist.talents);
+  const [sLo, sHi] = TIER_SCORE_BOUNDS[hist.baseRarity] || [90, 119];
+  // Ensure tiny ±1 jitter never crosses a strict tier boundary (e.g. SSR 135 or UR 134 or SR 120)
+  if (score < sLo || score > sHi) {
+    for (const s of STATS) stats[s.key] = hist.baseStats[s.key];
+    score = Math.max(sLo, Math.min(sHi, computeCardScore(stats, hist.talents)));
+  }
   return {
     uid: `h_${hist.id}_${uidSeed}_${Math.floor(rng() * 1e6)}`,
     id: hist.id,
@@ -148,44 +155,52 @@ export function buildProceduralCard(rarityKey, filter = {}, forcedId = null) {
   const scales = TROOP_SCALES_BY_RARITY[rarityKey] || TROOP_SCALES_BY_RARITY.N;
   const troopScale = scales[Math.floor(rng() * scales.length)];
 
-  // Stat ranges strictly governed by real historical SR lower bound (94) on 150-point scale:
-  // N: 36-73 (cap 78, score <= 74) | R: 75-92 (cap 96, score 75-93) | SR+: real historical 94-146
+  // Strict closed-interval 150-point scale:
+  // N: 1-59 | R: 60-89 | SR: 90-119 | SSR: 120-134 | UR: 135-150
   const ranges = {
-    N:   [36, 73],
-    R:   [75, 92],
-    SR:  [92, 118],
-    SSR: [116, 134],
-    UR:  [132, 149],
+    N:   [22, 57],
+    R:   [60, 88],
+    SR:  [90, 118],
+    SSR: [120, 133],
+    UR:  [135, 149],
   };
   const [lo, hi] = ranges[rarityKey] || ranges.N;
-  const tierStatCap = { N: 78, R: 96, SR: 126, SSR: 141, UR: 149 }[rarityKey] || 78;
-  const tierScoreCap = { N: 74, R: 93, SR: 121, SSR: 136, UR: 149 }[rarityKey] || 74;
+  const tierStatCap = { N: 64, R: 94, SR: 124, SSR: 140, UR: 149 }[rarityKey] || 64;
+  const [tierScoreMin, tierScoreCap] = TIER_SCORE_BOUNDS[rarityKey] || [1, 59];
   const stats = {};
   for (const s of STATS) {
     let val = Math.round(lo + rng() * (hi - lo));
     // Branch affinity bonus (150-point scale)
-    if (branchObj.id === 'cavalry' && s.key === 'valor') val += 5;
-    if (branchObj.id === 'strategist' && s.key === 'strategy') val += 6;
-    if (branchObj.id === 'navy' && s.key === 'logistics') val += 5;
-    if (branchObj.id === 'infantry' && s.key === 'command') val += 5;
-    if (branchObj.id === 'siege' && s.key === 'logistics') val += 5;
-    if (branchObj.id === 'combined' && s.key === 'command') val += 5;
+    if (branchObj.id === 'cavalry' && s.key === 'valor') val += 4;
+    if (branchObj.id === 'strategist' && s.key === 'strategy') val += 5;
+    if (branchObj.id === 'navy' && s.key === 'logistics') val += 4;
+    if (branchObj.id === 'infantry' && s.key === 'command') val += 4;
+    if (branchObj.id === 'siege' && s.key === 'logistics') val += 4;
+    if (branchObj.id === 'combined' && s.key === 'command') val += 4;
     stats[s.key] = Math.max(lo, Math.min(tierStatCap, val));
   }
 
   // Honor minStat filter if present (clamped to rarity's 150-point cap!)
   if (filter.minStat) {
-    const target = Math.min(tierStatCap, filter.minStat.val + Math.floor(rng() * 8));
+    const target = Math.min(tierStatCap, filter.minStat.val + Math.floor(rng() * 6));
     stats[filter.minStat.key] = Math.max(stats[filter.minStat.key], target);
   }
 
-  // Enforce strict score ceiling for N (<=74) and R (75-93) so procedural cards NEVER exceed real SR floor (94)
+  // Enforce strict closed-interval score bounds for every procedural card
   let rawScore = computeCardScore(stats);
-  if (rawScore > tierScoreCap) {
-    const scale = tierScoreCap / rawScore;
-    for (const s of STATS) {
-      stats[s.key] = Math.max(lo, Math.round(stats[s.key] * scale));
-    }
+  let guard = 0;
+  while (rawScore > tierScoreCap && guard < 40) {
+    const hiKey = STATS.reduce((best, s) => (stats[s.key] > stats[best] ? s.key : best), STATS[0].key);
+    stats[hiKey] = Math.max(1, stats[hiKey] - 1);
+    rawScore = computeCardScore(stats);
+    guard++;
+  }
+  guard = 0;
+  while (rawScore < tierScoreMin && guard < 40) {
+    const loKey = STATS.reduce((best, s) => (stats[s.key] < stats[best] ? s.key : best), STATS[0].key);
+    stats[loKey] = Math.min(tierStatCap, stats[loKey] + 1);
+    rawScore = computeCardScore(stats);
+    guard++;
   }
 
   // Pick 1–3 talents suited to rarity
@@ -617,8 +632,8 @@ export function openPacks(state, packId, qty = 1) {
     }
   }
 
-  const newlyUnlockedTrophies = checkAndAwardTrophies(state);
-  // Trophy milestone completions also grant tier XP (no pack rewards), matching 100bcards!
+  const newlyUnlockedTrophies = state.level >= 300 ? checkAndAwardTrophies(state) : [];
+  // Trophy milestone completions also grant tier XP once unlocked at Lv 300
   for (const tr of newlyUnlockedTrophies) {
     const g = gainExp(state, Math.min(4, tr.rung));
     xpGained += g.xpAdded;
@@ -630,6 +645,7 @@ export function openPacks(state, packId, qty = 1) {
     cards: drawn,
     xpGained,
     leveledUp: state.level > prevLevel,
+    prevLevel,
     newLevel: state.level,
     chestsGained,
     newlyUnlockedTrophies,

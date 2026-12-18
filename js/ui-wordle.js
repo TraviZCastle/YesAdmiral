@@ -1,0 +1,580 @@
+// Daily Historical General Wordle (每日点将 · Wordle) for 《百万雄兵》
+// Strictly 1 puzzle per day, 6 attempts, drawn from the player's OWN historical general cards.
+// Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
+// Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
+
+import { RARITY_INDEX } from './config.js?v=64';
+import { computeCardScore, addPacks } from './engine.js?v=65';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=64';
+import { createFullCardElement } from './ui-card.js?v=64';
+
+export const WORDLE_MAX_ATTEMPTS = 6;
+export const WORDLE_MIN_OWNED = 3;
+export const WORDLE_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
+
+const ERA_ORDER = { classical: 0, medieval: 1, earlymodern: 2, modern: 3 };
+const STAT_ORDER = ['command', 'valor', 'strategy', 'logistics', 'prestige', 'fortune'];
+const STAT_SHORT = {
+  command: '统',
+  valor: '武',
+  strategy: '谋',
+  logistics: '后',
+  prestige: '威',
+  fortune: '运',
+};
+
+const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export function getTodayDateKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getYesterdayDateKey(now = new Date()) {
+  return getTodayDateKey(new Date(now.getTime() - 86400000));
+}
+
+function fnv1aHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function getOwnedHistoricalPool(state) {
+  const byName = new Map();
+  for (const c of state.cards || []) {
+    if (!c || !c.historical || !c.name) continue;
+    const prev = byName.get(c.name);
+    if (!prev || (c.score || 0) > (prev.score || 0)) {
+      byName.set(c.name, c);
+    }
+  }
+  return [...byName.values()].sort(
+    (a, b) => (RARITY_INDEX[b.rarity] || 0) - (RARITY_INDEX[a.rarity] || 0) || (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name, 'zh-CN')
+  );
+}
+
+function getStatsObj(card) {
+  return card?.stats || card?.baseStats || {};
+}
+
+function getScore(card) {
+  if (typeof card?.score === 'number') return card.score;
+  return computeCardScore(getStatsObj(card));
+}
+
+export function ensureWordleState(state) {
+  const today = getTodayDateKey();
+  if (!state.wordle || typeof state.wordle !== 'object') {
+    state.wordle = {
+      date: today,
+      targetName: null,
+      guesses: [],
+      status: 'playing', // 'playing' | 'won' | 'lost'
+      streak: 0,
+      bestStreak: 0,
+      totalWins: 0,
+      totalPlayed: 0,
+      lastWinDate: null,
+      rewardClaimedDate: null,
+    };
+  }
+  if (state.wordle.date !== today) {
+    state.wordle.date = today;
+    state.wordle.targetName = null;
+    state.wordle.guesses = [];
+    state.wordle.status = 'playing';
+  }
+  if (!Array.isArray(state.wordle.guesses)) state.wordle.guesses = [];
+  return state.wordle;
+}
+
+export function isWordlePendingToday(state) {
+  const pool = getOwnedHistoricalPool(state);
+  if (pool.length < WORDLE_MIN_OWNED) return false;
+  const w = ensureWordleState(state);
+  return w.status === 'playing';
+}
+
+function resolveDailyTarget(state, pool) {
+  const w = ensureWordleState(state);
+  if (w.targetName) {
+    const found = pool.find((c) => c.name === w.targetName);
+    if (found) return found;
+  }
+  if (!pool.length) return null;
+  // Deterministic pick from player's owned historical pool (locked once picked today!)
+  const sortedByName = [...pool].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  const idx = fnv1aHash(`baiwan_wordle_owned_v2_${w.date}_${sortedByName.length}`) % sortedByName.length;
+  const chosen = sortedByName[idx];
+  w.targetName = chosen.name;
+  return chosen;
+}
+
+function compareGuess(guess, target) {
+  const gf = getGeneralFeatures(guess);
+  const tf = getGeneralFeatures(target);
+  const gEraIdx = ERA_ORDER[gf.era] ?? 0;
+  const tEraIdx = ERA_ORDER[tf.era] ?? 0;
+
+  const gRar = guess.rarity || 'SR';
+  const tRar = target.rarity || 'SR';
+  const gRarIdx = RARITY_INDEX[gRar] ?? 2;
+  const tRarIdx = RARITY_INDEX[tRar] ?? 2;
+
+  const gScore = getScore(guess);
+  const tScore = getScore(target);
+
+  const gSt = getStatsObj(guess);
+  const tSt = getStatsObj(target);
+
+  const statsComp = STAT_ORDER.map((key) => {
+    const gv = gSt[key] ?? 0;
+    const tv = tSt[key] ?? 0;
+    const diff = tv - gv;
+    const cls = diff === 0 ? 'exact' : Math.abs(diff) <= 8 ? 'close' : 'miss';
+    const arrow = diff === 0 ? '' : diff > 0 ? '↑' : '↓';
+    return { key, short: STAT_SHORT[key], val: gv, cls, arrow };
+  });
+
+  return {
+    isExact: guess.name === target.name,
+    rarity: {
+      val: gRar,
+      cls: gRarIdx === tRarIdx ? 'exact' : 'close',
+      arrow: gRarIdx === tRarIdx ? '' : tRarIdx > gRarIdx ? '↑' : '↓',
+    },
+    era: {
+      val: getFeatureMeta(`era:${gf.era}`)?.label || gf.era,
+      cls: gEraIdx === tEraIdx ? 'exact' : Math.abs(tEraIdx - gEraIdx) === 1 ? 'close' : 'miss',
+      arrow: gEraIdx === tEraIdx ? '' : tEraIdx > gEraIdx ? '↑' : '↓',
+    },
+    region: {
+      val: getFeatureMeta(`region:${gf.region}`)?.label || gf.region,
+      cls: gf.region === tf.region ? 'exact' : 'miss',
+    },
+    branch: {
+      val: getFeatureMeta(`branch:${gf.branch}`)?.label || gf.branch,
+      cls: gf.branch === tf.branch ? 'exact' : 'miss',
+    },
+    terrain: {
+      val: (getFeatureMeta(`terrain:${gf.terrain}`)?.label || gf.terrain).slice(0, 2),
+      cls: gf.terrain === tf.terrain ? 'exact' : 'miss',
+    },
+    role: {
+      val: (ROLE_TO_STAT[gf.role]?.roleLabel || gf.role).slice(0, 2),
+      full: ROLE_TO_STAT[gf.role]?.roleLabel || gf.role,
+      cls: gf.role === tf.role ? 'exact' : 'miss',
+    },
+    score: {
+      val: gScore,
+      cls: gScore === tScore ? 'exact' : Math.abs(tScore - gScore) <= 4 ? 'close' : 'miss',
+      arrow: gScore === tScore ? '' : tScore > gScore ? '↑' : '↓',
+    },
+    stats: statsComp,
+  };
+}
+
+function buildShareText(wState, target, pool) {
+  const rows = wState.guesses
+    .map((name) => {
+      const g = pool.find((x) => x.name === name);
+      if (!g) return '';
+      const c = compareGuess(g, target);
+      const idIcons = [c.era.cls, c.region.cls, c.branch.cls, c.terrain.cls, c.role.cls]
+        .map((k) => (k === 'exact' ? '🟩' : k === 'close' ? '🟨' : '⬛'))
+        .join('');
+      const stIcons = c.stats
+        .map((s) => (s.cls === 'exact' ? '🟩' : s.cls === 'close' ? '🟨' : '⬛'))
+        .join('');
+      return `${idIcons} ${stIcons}`;
+    })
+    .filter(Boolean);
+
+  const attemptStr = wState.status === 'won' ? `${wState.guesses.length}/${WORDLE_MAX_ATTEMPTS}` : `X/${WORDLE_MAX_ATTEMPTS}`;
+  return `《百万雄兵》每日点将 ${wState.date} (${attemptStr})\n${rows.join('\n')}`;
+}
+
+function formatMsToMidnight() {
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  const sec = Math.max(0, Math.floor((tomorrow.getTime() - now.getTime()) / 1000));
+  const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+export function createWordleModalContent(state, callbacks = {}) {
+  const { onStateChanged, onInspectOwnedCard, onToast, onWinCelebration } = callbacks;
+  const wrap = document.createElement('div');
+  wrap.className = 'wd-wrap';
+
+  let countdownTimer = null;
+  let dropdownOpen = false;
+  let pendingPreviewCard = null;
+
+  const cleanup = () => {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  };
+
+  function submitGuess(card, pool, target) {
+    const w = ensureWordleState(state);
+    if (w.status !== 'playing' || !target) return;
+    if (w.guesses.includes(card.name)) {
+      if (onToast) onToast('已经猜过这位名将了');
+      return;
+    }
+
+    dropdownOpen = false;
+    w.guesses.push(card.name);
+
+    if (card.name === target.name) {
+      w.status = 'won';
+      w.totalPlayed = (w.totalPlayed || 0) + 1;
+      w.totalWins = (w.totalWins || 0) + 1;
+      const yest = getYesterdayDateKey();
+      w.streak = w.lastWinDate === yest ? (w.streak || 0) + 1 : 1;
+      w.bestStreak = Math.max(w.bestStreak || 0, w.streak);
+      w.lastWinDate = w.date;
+
+      let rewardGranted = false;
+      if (w.rewardClaimedDate !== w.date) {
+        w.rewardClaimedDate = w.date;
+        addPacks(state, WORDLE_REWARD_PACK, 1);
+        rewardGranted = true;
+      }
+      if (onStateChanged) onStateChanged();
+      if (onWinCelebration) onWinCelebration(target, w.guesses.length, rewardGranted);
+    } else if (w.guesses.length >= WORDLE_MAX_ATTEMPTS) {
+      w.status = 'lost';
+      w.totalPlayed = (w.totalPlayed || 0) + 1;
+      w.streak = 0;
+      if (onStateChanged) onStateChanged();
+    } else {
+      if (onStateChanged) onStateChanged();
+    }
+
+    render();
+  }
+
+  function render() {
+    cleanup();
+    const pool = getOwnedHistoricalPool(state);
+    const w = ensureWordleState(state);
+    const winRate = w.totalPlayed > 0 ? Math.round((w.totalWins / w.totalPlayed) * 100) : 0;
+
+    if (pool.length < WORDLE_MIN_OWNED) {
+      wrap.innerHTML = `
+        <div class="wd-empty-hint" style="padding:26px 14px">
+          <div style="font-size:1.5rem;margin-bottom:6px">🏛️</div>
+          <p style="margin:0 0 6px"><strong>已有史实名将不足（${pool.length} / ${WORDLE_MIN_OWNED}）</strong></p>
+          <p style="margin:0">每日点将的题目与候选均来自你已收集的史实名将，请先回到主页开启卡包收集至少 ${WORDLE_MIN_OWNED} 位史实名将后再来挑战。</p>
+        </div>
+      `;
+      return;
+    }
+
+    const hadTarget = Boolean(w.targetName);
+    const target = resolveDailyTarget(state, pool);
+    if (!hadTarget && target && onStateChanged) {
+      onStateChanged();
+    }
+
+    // In-modal card preview before confirming a Wordle guess
+    if (w.status === 'playing' && pendingPreviewCard) {
+      const cardToConfirm = pendingPreviewCard;
+      wrap.innerHTML = `
+        <div class="wd-preview-pane">
+          <div class="wd-preview-bar">
+            <button type="button" id="wd-prev-back" class="pill-btn-white">← 重新选择</button>
+            <button type="button" id="wd-prev-confirm" class="pill-btn-primary">确认选择</button>
+          </div>
+          <div class="wd-preview-mount" id="wd-preview-mount"></div>
+        </div>
+      `;
+      const mount = wrap.querySelector('#wd-preview-mount');
+      if (mount) {
+        mount.appendChild(createFullCardElement(cardToConfirm));
+      }
+      wrap.querySelector('#wd-prev-back')?.addEventListener('click', () => {
+        pendingPreviewCard = null;
+        dropdownOpen = true;
+        render();
+      });
+      wrap.querySelector('#wd-prev-confirm')?.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        pendingPreviewCard = null;
+        submitGuess(cardToConfirm, pool, target);
+      });
+      return;
+    }
+
+    const left = Math.max(0, WORDLE_MAX_ATTEMPTS - w.guesses.length);
+
+    const rowsHtml = w.guesses
+      .map((name, idx) => {
+        const g = pool.find((x) => x.name === name);
+        if (!g) return '';
+        const c = compareGuess(g, target);
+        return `
+          <div class="wd-row ${c.isExact ? 'wd-row-win' : ''}">
+            <div class="wd-row-head">
+              <span class="wd-attempt">#${idx + 1}</span>
+              <span class="mini-rar rar-${c.rarity.val}">${c.rarity.val}${c.rarity.arrow}</span>
+              <strong class="wd-gname">${esc(g.name)}</strong>
+              <span class="wd-score-chip wd-${c.score.cls}">总评 ${c.score.val}${c.score.arrow}</span>
+            </div>
+            <div class="wd-id-grid wd-id-5">
+              <div class="wd-cell wd-${c.era.cls}">
+                <span class="wd-clbl">时代</span>
+                <span class="wd-cval">${c.era.val.slice(0, 2)}${c.era.arrow}</span>
+              </div>
+              <div class="wd-cell wd-${c.region.cls}">
+                <span class="wd-clbl">战区</span>
+                <span class="wd-cval">${c.region.val}</span>
+              </div>
+              <div class="wd-cell wd-${c.branch.cls}">
+                <span class="wd-clbl">兵种</span>
+                <span class="wd-cval">${c.branch.val}</span>
+              </div>
+              <div class="wd-cell wd-${c.terrain.cls}">
+                <span class="wd-clbl">地形</span>
+                <span class="wd-cval">${c.terrain.val}</span>
+              </div>
+              <div class="wd-cell wd-${c.role.cls}" title="${esc(c.role.full)}">
+                <span class="wd-clbl">身份</span>
+                <span class="wd-cval">${c.role.val}</span>
+              </div>
+            </div>
+            <div class="wd-stat-grid">
+              ${c.stats
+                .map(
+                  (s) => `
+                <div class="wd-scell wd-${s.cls}">
+                  <span class="wd-slbl">${s.short}</span>
+                  <span class="wd-sval">${s.val}${s.arrow}</span>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const emptyHint =
+      w.guesses.length === 0
+        ? `<div class="wd-empty-hint">本题从你已收集的 <strong>${pool.length}</strong> 位史实名将中抽取。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
+        : '';
+
+    let controlHtml = '';
+    if (w.status === 'playing') {
+      controlHtml = `
+        <div class="wd-input-area">
+          <div class="wd-search-wrap">
+            <span class="wd-search-ico" aria-hidden="true">🔍</span>
+            <input id="wd-search-input" class="wd-search-input" type="search" placeholder="搜索或点击下拉选取已有史实名将（剩 ${left} 次）" autocomplete="off" />
+            <button type="button" id="wd-drop-toggle" class="wd-drop-btn" aria-label="展开候选列表">▾</button>
+          </div>
+          <div id="wd-suggest-list" class="wd-suggest-list hidden"></div>
+        </div>
+      `;
+    } else {
+      const tf = getGeneralFeatures(target);
+      const tMeta = [
+        getFeatureMeta(`era:${tf.era}`)?.label,
+        getFeatureMeta(`region:${tf.region}`)?.label,
+        getFeatureMeta(`branch:${tf.branch}`)?.label,
+        getFeatureMeta(`terrain:${tf.terrain}`)?.label,
+        ROLE_TO_STAT[tf.role]?.roleLabel,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const tSt = getStatsObj(target);
+      controlHtml = `
+        <div class="wd-result-card ${w.status === 'won' ? 'won' : 'lost'}">
+          <div class="wd-res-top">
+            <span class="wd-res-badge">${w.status === 'won' ? `第 ${w.guesses.length} 次命中` : '今日机会已用完'}</span>
+            <span class="wd-countdown">明日新题 <strong id="wd-cd-txt">${formatMsToMidnight()}</strong></span>
+          </div>
+          <div class="wd-answer-box">
+            <div class="wd-ans-main">
+              <span class="mini-rar rar-${target.rarity}">${target.rarity}</span>
+              <strong class="wd-ans-name">${esc(target.name)}</strong>
+              <span class="wd-ans-score">总评 ${getScore(target)}</span>
+            </div>
+            <div class="wd-ans-meta">${tMeta}</div>
+            <div class="wd-ans-stats">
+              ${STAT_ORDER.map((k) => `<span>${STAT_SHORT[k]} <strong>${tSt[k] ?? 0}</strong></span>`).join('')}
+            </div>
+          </div>
+          ${w.status === 'won' ? `<div class="wd-reward-note">今日首胜奖励：传奇名将金包 ×1 已发放到卡包栏</div>` : ''}
+          <div class="wd-res-actions">
+            <button type="button" id="wd-btn-copy" class="pill-btn-primary">复制战绩</button>
+            <button type="button" id="wd-btn-inspect" class="pill-btn-white">查看名将卡</button>
+          </div>
+        </div>
+      `;
+    }
+
+    wrap.innerHTML = `
+      <div class="wd-stats-bar">
+        <div class="wd-stat-pill"><span>日期</span><strong>${w.date}</strong></div>
+        <div class="wd-stat-pill"><span>机会</span><strong>${w.guesses.length}/${WORDLE_MAX_ATTEMPTS}</strong></div>
+        <div class="wd-stat-pill"><span>连胜</span><strong>${w.streak || 0}</strong></div>
+        <div class="wd-stat-pill"><span>胜率</span><strong>${winRate}%</strong></div>
+      </div>
+
+      <div class="wd-legend">
+        <span><i class="wd-dot exact"></i>一致</span>
+        <span><i class="wd-dot close"></i>接近(±8)</span>
+        <span><i class="wd-dot miss"></i>不符</span>
+        <span>↑目标更高/更晚 · ↓更低/更早</span>
+      </div>
+
+      ${controlHtml}
+
+      <div class="wd-board">
+        ${emptyHint}
+        ${rowsHtml}
+      </div>
+    `;
+
+    if (w.status === 'playing') {
+      const input = wrap.querySelector('#wd-search-input');
+      const toggleBtn = wrap.querySelector('#wd-drop-toggle');
+      const listEl = wrap.querySelector('#wd-suggest-list');
+      const guessedSet = new Set(w.guesses);
+      let currentMatches = [];
+
+      const renderDropdown = (forceShow = false) => {
+        const q = input.value.trim().toLowerCase();
+        if (!forceShow && !dropdownOpen && !q) {
+          listEl.classList.add('hidden');
+          return;
+        }
+        dropdownOpen = true;
+        const available = pool.filter((c) => !guessedSet.has(c.name));
+        if (!q) {
+          currentMatches = available.slice(0, 60);
+        } else {
+          const exact = [];
+          const sub = [];
+          for (const c of available) {
+            const n = c.name.toLowerCase();
+            if (n === q || n.startsWith(q)) exact.push(c);
+            else if (`${n} ${c.faction || ''} ${c.period || ''}`.toLowerCase().includes(q)) sub.push(c);
+          }
+          currentMatches = [...exact, ...sub].slice(0, 40);
+        }
+
+        if (!currentMatches.length) {
+          listEl.innerHTML = `<div class="wd-sug-empty">未找到匹配的已有史实名将</div>`;
+          listEl.classList.remove('hidden');
+          return;
+        }
+
+        listEl.innerHTML = currentMatches
+          .map((c, i) => {
+            const cf = getGeneralFeatures(c);
+            const meta = `${getFeatureMeta(`era:${cf.era}`)?.label?.slice(0, 2) || ''} · ${getFeatureMeta(`region:${cf.region}`)?.label || ''} · ${getFeatureMeta(`branch:${cf.branch}`)?.label || ''}`;
+            return `
+              <button type="button" class="wd-sug-item" data-idx="${i}">
+                <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
+                <span class="wd-sug-name">${esc(c.name)}</span>
+                <span class="wd-sug-meta">${meta}</span>
+              </button>
+            `;
+          })
+          .join('');
+        listEl.classList.remove('hidden');
+        if (toggleBtn) toggleBtn.textContent = '▴';
+
+        listEl.querySelectorAll('.wd-sug-item').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const chosen = currentMatches[Number(btn.dataset.idx)];
+            if (chosen) {
+              pendingPreviewCard = chosen;
+              dropdownOpen = false;
+              render();
+            }
+          });
+        });
+      };
+
+      const closeDropdown = () => {
+        dropdownOpen = false;
+        listEl.classList.add('hidden');
+        if (toggleBtn) toggleBtn.textContent = '▾';
+      };
+
+      input.addEventListener('focus', () => renderDropdown(true));
+      input.addEventListener('input', () => renderDropdown(true));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && currentMatches.length > 0) {
+          e.preventDefault();
+          pendingPreviewCard = currentMatches[0];
+          dropdownOpen = false;
+          render();
+        } else if (e.key === 'Escape') {
+          closeDropdown();
+        }
+      });
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (dropdownOpen) closeDropdown();
+          else renderDropdown(true);
+        });
+      }
+      wrap.addEventListener('click', (e) => {
+        if (!e.target.closest('.wd-input-area')) closeDropdown();
+      });
+    } else {
+      const cdEl = wrap.querySelector('#wd-cd-txt');
+      countdownTimer = setInterval(() => {
+        if (!document.body.contains(wrap)) {
+          cleanup();
+          return;
+        }
+        if (cdEl) cdEl.textContent = formatMsToMidnight();
+      }, 1000);
+
+      wrap.querySelector('#wd-btn-copy')?.addEventListener('click', async () => {
+        const text = buildShareText(w, target, pool);
+        try {
+          await navigator.clipboard.writeText(text);
+          if (onToast) onToast('战绩已复制到剪贴板', 'gold');
+        } catch {
+          if (onToast) onToast('复制失败，请手动截图分享');
+        }
+      });
+
+      wrap.querySelector('#wd-btn-inspect')?.addEventListener('click', () => {
+        cleanup();
+        if (onInspectOwnedCard) onInspectOwnedCard(target);
+      });
+    }
+  }
+
+  render();
+  wrap._cleanup = cleanup;
+  return wrap;
+}
