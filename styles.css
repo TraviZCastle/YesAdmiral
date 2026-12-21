@@ -4721,9 +4721,22 @@ button:disabled {
   background: var(--paper);
   border: 1.5px solid rgba(167, 119, 47, 0.30);
   border-radius: 12px;
-  max-height: 220px;
+  max-height: min(42dvh, 300px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow-soft);
+}
+.wd-sug-count {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 10px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--muted);
+  background: var(--paper-soft);
+  border-bottom: 1px solid rgba(34, 27, 37, 0.08);
 }
 .wd-sug-item {
   width: 100%;
@@ -5880,6 +5893,11 @@ button,
   }
   .wd-sug-done {
     background: rgba(255, 255, 255, 0.10);
+    color: #b5a9c2;
+  }
+  .wd-sug-count {
+    background: #231c2e;
+    border-bottom-color: rgba(255, 232, 180, 0.10);
     color: #b5a9c2;
   }
 }

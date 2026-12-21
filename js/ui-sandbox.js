@@ -4,13 +4,13 @@
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 // - All active buffs displayed clearly alongside stat values & in card preview modal.
 
-import { STATS } from './config.js?v=72';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=72';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=72';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=72';
-import { createCompactCardElement } from './ui-card.js?v=72';
+import { STATS } from './config.js?v=73';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=73';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=73';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=73';
+import { createCompactCardElement } from './ui-card.js?v=73';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=72';
+import { getTodayDateKey } from './ui-wordle.js?v=73';
 
 // 5 distinct battlefield slot names paired 1-to-1 with the 5 identities (excluding 威望)
 export const SANDBOX_ROLES = [

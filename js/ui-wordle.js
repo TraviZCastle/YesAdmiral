@@ -3,15 +3,15 @@
 // Supports searchable dropdown selection; first daily win rewards 传奇名将金包 (goldLegends) ×1.
 // Pure 5-Feature + 6-Stat deduction — NO representative battle or quote hints.
 
-import { RARITY_INDEX } from './config.js?v=72';
-import { computeCardScore, addPacks } from './engine.js?v=72';
-import { HISTORICAL_NAME_ALIASES } from './data-generals.js?v=72';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=72';
-import { createFullCardElement } from './ui-card.js?v=72';
+import { RARITY_INDEX } from './config.js?v=73';
+import { computeCardScore, addPacks } from './engine.js?v=73';
+import { HISTORICAL_NAME_ALIASES } from './data-generals.js?v=73';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=73';
+import { createFullCardElement } from './ui-card.js?v=73';
 
 export const WORDLE_MAX_ATTEMPTS = 6;
-export const WORDLE_MIN_OWNED = 25; // SSR + UR 合计至少 25 位解锁
-export const WORDLE_DAILY_CANDIDATES = 25; // 每日随机抽选 25 位候选，谜底仅在其中产生
+export const WORDLE_MIN_OWNED = 50; // SSR + UR 合计至少 50 位解锁
+export const WORDLE_DAILY_CANDIDATES = 50; // 每日精选与谜底五维/总战力最相近的 50 位候选
 export const WORDLE_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
 
 const ERA_ORDER = { classical: 0, medieval: 1, earlymodern: 2, modern: 3 };
@@ -129,6 +129,28 @@ export function isWordlePendingToday(state) {
   return w.status === 'playing';
 }
 
+function computeCandidateSimilarity(card, target, tf, tScore, rng) {
+  const cf = getGeneralFeatures(card);
+  let sim = 0;
+
+  // 5-Feature similarity (era, region, branch, terrain, role)
+  const eraDiff = Math.abs((ERA_ORDER[cf.era] ?? 0) - (ERA_ORDER[tf.era] ?? 0));
+  if (eraDiff === 0) sim += 22;
+  else if (eraDiff === 1) sim += 8;
+  if (cf.region === tf.region) sim += 22;
+  if (cf.branch === tf.branch) sim += 22;
+  if (cf.terrain === tf.terrain) sim += 18;
+  if (cf.role === tf.role) sim += 20;
+
+  // Total power similarity (rarity is already tied to score bounds, so no redundant rarity weight)
+  const scoreDiff = Math.abs(getScore(card) - tScore);
+  sim += Math.max(0, 36 - scoreDiff * 3.2);
+
+  // Gentle daily jitter so distractors vary & target is not trivially deducible as exact centroid
+  sim += rng() * 14;
+  return sim;
+}
+
 function resolveDailyPuzzle(state, pool) {
   const w = ensureWordleState(state);
   if (!pool.length) return { candidates: [], target: null, changed: false };
@@ -151,19 +173,27 @@ function resolveDailyPuzzle(state, pool) {
     if (nextG.some((v, i) => v !== w.guesses[i])) { w.guesses = [...new Set(nextG)]; migrated = true; }
   }
 
+  const limit = Math.min(WORDLE_DAILY_CANDIDATES, pool.length);
   const savedCands = (w.candidates || []).map((n) => byName.get(n)).filter(Boolean);
   const existingTarget = w.targetName ? byName.get(w.targetName) || null : null;
 
-  // Reuse today's locked candidate list & target when both remain valid
-  if (savedCands.length > 0 && existingTarget && savedCands.some((c) => c.name === existingTarget.name)) {
+  // Reuse today's locked candidate list & target when both remain valid (upgrade old <50 playing list smoothly)
+  const countOk = w.status !== 'playing' ? savedCands.length > 0 : savedCands.length >= limit;
+  if (countOk && existingTarget && savedCands.some((c) => c.name === existingTarget.name)) {
     return { candidates: sortDisplayPool(savedCands), target: existingTarget, changed: migrated };
   }
 
-  const limit = Math.min(WORDLE_DAILY_CANDIDATES, pool.length);
   const sortedByName = [...pool].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-  const rng = mulberry32(fnv1aHash(`baiwan_wordle_cands25_v4_${w.date}_${sortedByName.map((c) => c.name).join('|')}`));
+  const poolSig = sortedByName.map((c) => c.name).join('|');
 
-  // Keep existing valid target & prior guesses if transitioning an already-started today puzzle
+  // 1. Resolve today's target first (preserve existing valid target if already started today)
+  let target = existingTarget;
+  if (!target) {
+    const tIdx = fnv1aHash(`baiwan_wordle_target50_v5_${w.date}_${poolSig}`) % sortedByName.length;
+    target = sortedByName[tIdx];
+  }
+
+  // 2. Pin target + any prior guesses, then pick the most similar cards by 5-Feature & Total Power
   const pinned = [];
   const pinnedNames = new Set();
   const tryPin = (card) => {
@@ -172,25 +202,21 @@ function resolveDailyPuzzle(state, pool) {
       pinned.push(card);
     }
   };
-  if (existingTarget) {
-    tryPin(existingTarget);
-    for (const gName of w.guesses) tryPin(byName.get(gName));
-  }
+  tryPin(target);
+  for (const gName of w.guesses) tryPin(byName.get(gName));
 
-  const rest = sortedByName.filter((c) => !pinnedNames.has(c.name));
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
+  const rng = mulberry32(fnv1aHash(`baiwan_wordle_sim50_v5_${w.date}_${target.name}_${sortedByName.length}`));
+  const tf = getGeneralFeatures(target);
+  const tScore = getScore(target);
+
+  const rest = sortedByName
+    .filter((c) => !pinnedNames.has(c.name))
+    .map((c) => ({ c, sim: computeCandidateSimilarity(c, target, tf, tScore, rng) }))
+    .sort((a, b) => b.sim - a.sim)
+    .map((x) => x.c);
 
   const picked = [...pinned, ...rest.slice(0, Math.max(0, limit - pinned.length))];
   const candidates = sortDisplayPool(picked);
-
-  let target = existingTarget;
-  if (!target || !candidates.some((c) => c.name === target.name)) {
-    const tIdx = fnv1aHash(`baiwan_wordle_target25_v4_${w.date}_${candidates.map((c) => c.name).join('|')}`) % candidates.length;
-    target = candidates[tIdx];
-  }
 
   w.candidates = candidates.map((c) => c.name);
   w.targetName = target.name;
@@ -477,7 +503,7 @@ export function createWordleModalContent(stateOrGetter, callbacks = {}) {
 
     const emptyHint =
       w.guesses.length === 0
-        ? `<div class="wd-empty-hint">今日从你已收集的 SSR/UR 名将中随机抽选 <strong>${candidates.length}</strong> 位作为候选，谜底仅在其中产生。点击下方输入框可<strong>直接下拉选取</strong>或输入搜索，依据五维特征与六维数值方向推演谜底。</div>`
+        ? `<div class="wd-empty-hint">今日从你已收集的 SSR/UR 名将中精选五维特征与总战力相近的 <strong>${candidates.length}</strong> 位作为候选，谜底就在其中。可按五维筛选或直接下拉选取，推演最终谜底。</div>`
         : '';
 
     let controlHtml = '';
@@ -620,7 +646,8 @@ export function createWordleModalContent(stateOrGetter, callbacks = {}) {
           return;
         }
 
-        listEl.innerHTML = currentMatches
+        const countBar = `<div class="wd-sug-count">显示 ${currentMatches.length} / ${candidates.length} 位 · 按总战力降序</div>`;
+        listEl.innerHTML = countBar + currentMatches
           .map((c, i) => {
             const cf = getGeneralFeatures(c);
             const isGuessed = guessedSet.has(c.name);
