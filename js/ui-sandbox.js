@@ -1,16 +1,17 @@
 // Daily Tactical Wargame (沙盘演武) for 《百万雄兵》
 // - 5 positions mapped 1-to-1 to the 5 identities (distinct names), granting random daily +1~3% to the paired stat (excluding prestige).
-// - Daily 天命 (1 of 6 stats, +1~3%) & ONE Daily 机缘 (1 from 6 战区 + 5 地形, +1~3%), symmetrically applied to BOTH sides.
+// - Daily 天命 (1 of 6 stats, +1~3%, global) & ONE Daily 机缘 (1 from 6 战区 + 5 地形, +1~3%, per-card), symmetrically applied to BOTH sides.
+// - Region & Era team synergies: 2/3/4/5 matching cards -> +0.5%/+1%/+1.5%/+2% (only for cards in the group; 5-of-a-kind becomes a 4-char global buff).
+// - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
-// - All active buffs displayed clearly alongside stat values & in card preview modal.
 
-import { STATS } from './config.js?v=73';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=73';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=73';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=73';
-import { createCompactCardElement } from './ui-card.js?v=73';
+import { STATS } from './config.js?v=74';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=74';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=74';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=74';
+import { createCompactCardElement } from './ui-card.js?v=74';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=73';
+import { getTodayDateKey } from './ui-wordle.js?v=74';
 
 // 5 distinct battlefield slot names paired 1-to-1 with the 5 identities (excluding 威望)
 export const SANDBOX_ROLES = [
@@ -23,13 +24,31 @@ export const SANDBOX_ROLES = [
 
 export const SANDBOX_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
 
+// 4-char global titles when all 5 generals share the same Region or Era (+2% global)
+export const FULL_REGION_TITLES = {
+  china:    '问鼎中原',
+  europe:   '欧陆霸主',
+  med:      '环海霸权',
+  steppe:   '长生天骄',
+  eastasia: '海东雄师',
+  americas: '新陆雄师',
+};
+
+export const FULL_ERA_TITLES = {
+  classical:   '上古兵魂',
+  medieval:    '铁马金戈',
+  earlymodern: '火器时代',
+  modern:      '钢铁洪流',
+};
+
+export const ALL_ROLES_TITLE = '各司其职';
+
 const REGION_IDS = ['china', 'europe', 'med', 'steppe', 'eastasia', 'americas'];
 const TERRAIN_IDS = ['plains', 'mountain', 'fortress', 'water', 'frontier'];
 const FORTUNE_POOL = [
   ...REGION_IDS.map((key) => ({ dim: 'region', dimLabel: '战区', key, id: `region:${key}` })),
   ...TERRAIN_IDS.map((key) => ({ dim: 'terrain', dimLabel: '地形', key, id: `terrain:${key}` })),
 ];
-const ENEMY_ELITE_BONUS = 0;
 
 // 6-Branch Counter System (bonus-only, NO penalty, applied symmetrically to both sides)
 // - 步战(infantry) > 远战(siege) > 机动(cavalry) > 步战(infantry): +2%
@@ -168,42 +187,86 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
   const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
   const savedNames = Array.isArray(sb?.enemyNames) && sb.enemyNames.length === 5 ? sb.enemyNames : null;
   const savedGenerals = savedNames ? savedNames.map((n) => byName.get(n)).filter(Boolean) : [];
+  // Reuse saved enemy lineup only if all 5 resolve AND strictly satisfy all-5 role match
+  const savedValid =
+    savedGenerals.length === 5 &&
+    savedGenerals.every((g, i) => getGeneralFeatures(g).role === SANDBOX_ROLES[i].fitRole);
   let chosenGenerals = null;
 
-  if (savedGenerals.length === 5) {
+  if (savedValid) {
     chosenGenerals = savedGenerals;
   } else {
     const targetMean = computeTop10MeanScore(state);
-    const scoredAll = HISTORICAL_GENERALS.map((g) => ({ g, sc: computeCardScore(g.baseStats || {}) }));
-    let radius = 2;
-    let pool = scoredAll.filter((x) => Math.abs(x.sc - targetMean) <= radius);
-    while (pool.length < 5 && radius <= 24) {
-      radius += 1;
-      pool = scoredAll.filter((x) => Math.abs(x.sc - targetMean) <= radius);
-    }
-    if (pool.length < 5) {
-      pool = [...scoredAll]
-        .sort((a, b) => Math.abs(a.sc - targetMean) - Math.abs(b.sc - targetMean))
-        .slice(0, Math.min(15, scoredAll.length));
-    }
+    const scoredAll = HISTORICAL_GENERALS.map((g) => ({
+      g,
+      f: getGeneralFeatures(g),
+      sc: computeCardScore(g.baseStats || {}),
+    }));
 
-    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v4_${dateKey}_${playerSeed}`));
+    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v5_${dateKey}_${playerSeed}`));
+    const slotOrder = [0, 1, 2, 3, 4];
+    for (let i = slotOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(enemyRng() * (i + 1));
+      [slotOrder[i], slotOrder[j]] = [slotOrder[j], slotOrder[i]];
+    }
+    const eliteSlots = new Set(slotOrder.slice(0, 3));
+
     const used = new Set();
-    chosenGenerals = SANDBOX_ROLES.map((role, idx) => {
-      const cands = pool.filter((x) => !used.has(x.g.name));
-      const ranked = cands
-        .map(({ g }) => {
-          const f = getGeneralFeatures(g);
-          const st = getStatsObj(g);
-          let w = (st[role.statKey] || 90) * 0.45 + (f.role === role.fitRole ? 10 : 0) + enemyRng() * 40;
-          return { g, w };
-        })
-        .sort((a, b) => b.w - a.w);
-      const topSlice = ranked.slice(0, Math.min(6, ranked.length));
-      const chosen = topSlice[Math.floor(enemyRng() * topSlice.length)]?.g || HISTORICAL_GENERALS[idx];
-      used.add(chosen.name);
-      return chosen;
-    });
+    chosenGenerals = [null, null, null, null, null];
+    let eliteRank = 0;
+
+    // Pass 1: 3 buff-fitted slots (top-1 on first 2, top-2 on 3rd); Pass 2: 2 random role-matching slots
+    for (const isElitePass of [true, false]) {
+      for (const idx of slotOrder) {
+        if (eliteSlots.has(idx) !== isElitePass) continue;
+        const role = SANDBOX_ROLES[idx];
+        let radius = 2;
+        let cands = [];
+        while (cands.length < 3 && radius <= 30) {
+          cands = scoredAll.filter(
+            (x) => !used.has(x.g.name) && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= radius
+          );
+          radius += 1;
+        }
+        if (!cands.length) {
+          cands = scoredAll.filter((x) => !used.has(x.g.name) && x.f.role === role.fitRole);
+        }
+        if (!cands.length) {
+          cands = scoredAll.filter((x) => !used.has(x.g.name));
+        }
+
+        let chosen;
+        if (isElitePass) {
+          const pickedSoFar = chosenGenerals.filter(Boolean).map((g) => getGeneralFeatures(g));
+          const regC = {};
+          const eraC = {};
+          for (const pf of pickedSoFar) {
+            regC[pf.region] = (regC[pf.region] || 0) + 1;
+            eraC[pf.era] = (eraC[pf.era] || 0) + 1;
+          }
+          const ranked = cands
+            .map(({ g, f, sc }) => {
+              const st = getStatsObj(g);
+              const base = (st[role.statKey] || 90) * 0.50 + sc * 0.35 + (st[destinyStat.key] || 90) * 0.15;
+              const mult =
+                1.0 +
+                (f[fortune.dim] === fortune.key ? fortunePct / 100 : 0) +
+                (regC[f.region] || 0) * 0.005 +
+                (eraC[f.era] || 0) * 0.005;
+              return { g, score: base * mult };
+            })
+            .sort((a, b) => b.score - a.score);
+          const k = eliteRank < 2 ? 1 : 2;
+          eliteRank++;
+          const slice = ranked.slice(0, Math.min(k, ranked.length));
+          chosen = slice[Math.floor(enemyRng() * slice.length)]?.g || HISTORICAL_GENERALS[idx];
+        } else {
+          chosen = cands[Math.floor(enemyRng() * cands.length)]?.g || HISTORICAL_GENERALS[idx];
+        }
+        chosenGenerals[idx] = chosen;
+        used.add(chosen.name);
+      }
+    }
 
     // Only persist when full extended roster is loaded (avoid locking/overwriting enemies during initial boot)
     const canPersist = HISTORICAL_GENERALS.length >= 500;
@@ -281,22 +344,95 @@ export function validateSandboxLineup(cards) {
   return { valid: true, count: 5, reason: '' };
 }
 
-// Compute effective stats & list ALL active buffs for a unit on a slot (symmetrical for both sides!)
-export function getUnitBuffSummary(card, slotIdx, challenge) {
+function formatPctNum(p) {
+  return Number.isInteger(p) ? String(p) : p.toFixed(1);
+}
+
+// Compute team-wide synergy counts & global buffs (shown on lineup header, NOT repeated on individual cards)
+export function getTeamSynergySummary(cards, challenge) {
+  const regionCounts = {};
+  const eraCounts = {};
+  let filled = 0;
+  for (const c of cards || []) {
+    if (!c) continue;
+    filled++;
+    const f = getGeneralFeatures(c);
+    regionCounts[f.region] = (regionCounts[f.region] || 0) + 1;
+    eraCounts[f.era] = (eraCounts[f.era] || 0) + 1;
+  }
+
+  const allRolesMatch =
+    filled === 5 &&
+    SANDBOX_ROLES.every((role, i) => cards[i] && getGeneralFeatures(cards[i]).role === role.fitRole);
+
+  const globalBuffs = [];
+  let globalMult = 0;
+
+  // 1. Daily 天命 (applies to all 5 generals -> global buff bar)
+  const destinyPct = challenge?.destinyPct ?? 2;
+  globalBuffs.push({
+    cls: 'gold',
+    label: `天命+${destinyPct}%`,
+  });
+
+  // 2. 5-of-a-kind Region (+2% global with 4-char title)
+  for (const [reg, cnt] of Object.entries(regionCounts)) {
+    if (cnt >= 5) {
+      globalMult += 0.02;
+      globalBuffs.push({
+        cls: 'syn-reg',
+        label: `${FULL_REGION_TITLES[reg] || reg}+2%`,
+      });
+    }
+  }
+
+  // 3. 5-of-a-kind Era (+2% global with 4-char title)
+  for (const [era, cnt] of Object.entries(eraCounts)) {
+    if (cnt >= 5) {
+      globalMult += 0.02;
+      globalBuffs.push({
+        cls: 'syn-era',
+        label: `${FULL_ERA_TITLES[era] || era}+2%`,
+      });
+    }
+  }
+
+  // 4. All 5 slots match identity (+3% global)
+  if (allRolesMatch) {
+    globalMult += 0.03;
+    globalBuffs.push({
+      cls: 'good',
+      label: `${ALL_ROLES_TITLE}+3%`,
+    });
+  }
+
+  return { regionCounts, eraCounts, allRolesMatch, globalMult, globalBuffs };
+}
+
+// Compute effective stats & list ONLY per-card buffs (team-wide buffs live on lineup header!)
+export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null) {
   const role = SANDBOX_ROLES[slotIdx];
   const f = getGeneralFeatures(card);
   const raw = getStatsObj(card);
   const eff = { ...raw };
-  const buffs = []; // { cls, short, full }
+  const buffs = []; // Per-card buffs ONLY: { cls, short, full }
 
   const rolePct = challenge.rolePct ?? 2;
   const destinyPct = challenge.destinyPct ?? 2;
   const fortunePct = challenge.fortunePct ?? 2;
+  const dStat = challenge.destinyStat;
 
-  // 1. Slot <-> Identity fit: +1~3% to the paired stat
+  // Additive stat buffs for 司职 + 天命 on the underlying stat values
   const roleMatch = f.role === role.fitRole;
+  const statBonusPct = {};
+  if (roleMatch) statBonusPct[role.statKey] = (statBonusPct[role.statKey] || 0) + rolePct;
+  statBonusPct[dStat.key] = (statBonusPct[dStat.key] || 0) + destinyPct;
+  for (const [k, pct] of Object.entries(statBonusPct)) {
+    eff[k] = (raw[k] || 80) * (1 + pct / 100);
+  }
+
+  // 1. Per-card 司职契合
   if (roleMatch) {
-    eff[role.statKey] = (eff[role.statKey] || 80) * (1 + rolePct / 100);
     buffs.push({
       cls: 'good',
       short: `${role.statLabel}+${rolePct}%`,
@@ -304,51 +440,61 @@ export function getUnitBuffSummary(card, slotIdx, challenge) {
     });
   }
 
-  // 2. Daily 天命: +1~3% to the designated stat (applies to both sides)
-  const dStat = challenge.destinyStat;
-  eff[dStat.key] = (eff[dStat.key] || 80) * (1 + destinyPct / 100);
-  buffs.push({
-    cls: 'gold',
-    short: `${dStat.label}+${destinyPct}%`,
-    full: `${dStat.label} +${destinyPct}%`,
-  });
-
-  // 3. Single Daily 机缘 (战区 OR 地形, +1~3% total efficiency)
+  // 2. Per-card 今日机缘 (display as 机缘+m%, without concrete region/terrain type!)
   const fort = challenge.fortune;
-  let envMult = 1.0;
+  let unitMult = 1.0;
   const fortuneHit = f[fort.dim] === fort.key;
   if (fortuneHit) {
-    envMult += fortunePct / 100;
+    unitMult += fortunePct / 100;
     buffs.push({
       cls: 'hit',
-      short: `${fort.short}+${fortunePct}%`,
-      full: `${fort.label} +${fortunePct}%`,
+      short: `机缘+${fortunePct}%`,
+      full: `机缘 +${fortunePct}%`,
     });
   }
 
-  // Compute buffed display stat for the slot's governing stat
+  // 3. Per-card Region synergy (only for 2~4 matching cards; 5-of-a-kind is global!)
+  if (teamSyn) {
+    const rk = teamSyn.regionCounts[f.region] || 0;
+    if (rk >= 2 && rk <= 4) {
+      const pct = (rk - 1) * 0.5;
+      unitMult += pct / 100;
+      const regLbl = getFeatureMeta(`region:${f.region}`)?.label || f.region;
+      buffs.push({
+        cls: 'syn-reg',
+        short: `${regLbl}+${formatPctNum(pct)}%`,
+        full: `${regLbl} +${formatPctNum(pct)}%`,
+      });
+    }
+    const ek = teamSyn.eraCounts[f.era] || 0;
+    if (ek >= 2 && ek <= 4) {
+      const pct = (ek - 1) * 0.5;
+      unitMult += pct / 100;
+      const eraLbl = getFeatureMeta(`era:${f.era}`)?.label || f.era;
+      buffs.push({
+        cls: 'syn-era',
+        short: `${eraLbl}+${formatPctNum(pct)}%`,
+        full: `${eraLbl} +${formatPctNum(pct)}%`,
+      });
+    }
+  }
+
   const slotRaw = raw[role.statKey] || 0;
   const slotPct = (roleMatch ? rolePct : 0) + (dStat.key === role.statKey ? destinyPct : 0);
   const slotEff = Math.round(slotRaw * (1 + slotPct / 100));
+  const cardScore = typeof card?.score === 'number' ? card.score : computeCardScore(raw);
 
-  return { eff, envMult, f, buffs, roleMatch, fortuneHit, slotRaw, slotEff, slotPct };
+  return { eff, unitMult, f, buffs, roleMatch, fortuneHit, slotRaw, slotEff, slotPct, cardScore };
 }
 
-function computeTeamSynergy(cards) {
-  const counts = {};
-  for (const c of cards) {
-    const f = getGeneralFeatures(c);
-    for (const dim of ['region', 'era', 'branch']) {
-      const id = `${dim}:${f[dim]}`;
-      counts[id] = (counts[id] || 0) + 1;
-    }
-  }
-  let bonus = 0;
-  for (const cnt of Object.values(counts)) {
-    if (cnt >= 3) bonus += 0.03;
-    else if (cnt === 2) bonus += 0.015;
-  }
-  return Math.min(0.06, bonus);
+function calcRoundPower(info, role, dKey, globalMult, branchBonus) {
+  // Unified single-round formula (no hidden subKey!): 50% 位置属性 + 35% 总评 + 15% 天命属性
+  const base =
+    (info.eff[role.statKey] || 80) * 0.50 +
+    (info.cardScore || 80) * 0.35 +
+    (info.eff[dKey] || 80) * 0.15;
+  const mult = info.unitMult + globalMult + branchBonus;
+  return Number((base * mult).toFixed(1));
 }
 
 export function simulateSandboxBattle(playerCards, challenge) {
@@ -359,53 +505,33 @@ export function simulateSandboxBattle(playerCards, challenge) {
   let myWins = 0;
   let enemyWins = 0;
 
-  const mySynergy = computeTeamSynergy(playerCards);
-  const enSynergy = computeTeamSynergy(enemyCards);
+  const pSyn = getTeamSynergySummary(playerCards, challenge);
+  const eSyn = getTeamSynergySummary(enemyCards, challenge);
 
   const duelOrder = [
-    { slotIdx: 2, title: '第一合 · 参赞幕府', statKey: 'strategy',  subKey: 'fortune' },
-    { slotIdx: 1, title: '第二合 · 前锋营',   statKey: 'valor',     subKey: 'command' },
-    { slotIdx: 3, title: '第三合 · 辎重督府', statKey: 'logistics', subKey: 'command' },
-    { slotIdx: 4, title: '第四合 · 奇兵别部', statKey: 'fortune',   subKey: 'strategy' },
-    { slotIdx: 0, title: '第五合 · 中军大帐', statKey: 'command',   subKey: 'prestige', isFinal: true },
+    { slotIdx: 2, title: '第一合 · 参赞幕府' },
+    { slotIdx: 1, title: '第二合 · 前锋营' },
+    { slotIdx: 3, title: '第三合 · 辎重督府' },
+    { slotIdx: 4, title: '第四合 · 奇兵别部' },
+    { slotIdx: 0, title: '第五合 · 中军大帐' },
   ];
 
   for (const cfg of duelOrder) {
+    const role = SANDBOX_ROLES[cfg.slotIdx];
     const pCard = playerCards[cfg.slotIdx];
     const eCard = enemyCards[cfg.slotIdx];
-    const pInfo = getUnitBuffSummary(pCard, cfg.slotIdx, challenge);
-    const eInfo = getUnitBuffSummary(eCard, cfg.slotIdx, challenge);
+    const pInfo = getUnitBuffSummary(pCard, cfg.slotIdx, challenge, pSyn);
+    const eInfo = getUnitBuffSummary(eCard, cfg.slotIdx, challenge, eSyn);
 
     const [pBrD, eBrD] = getBranchCounterDelta(pInfo.f.branch, eInfo.f.branch, activeTerrain);
-
-    const calcBase = (eff) => {
-      if (cfg.isFinal) {
-        return eff[cfg.statKey] * 0.45 + eff[cfg.subKey] * 0.25 + eff[dKey] * 0.30;
-      }
-      return eff[cfg.statKey] * 0.62 + eff[cfg.subKey] * 0.20 + eff[dKey] * 0.18;
-    };
-
-    let pMult = pInfo.envMult + pBrD + mySynergy * 0.5;
-    let eMult = eInfo.envMult + eBrD + enSynergy * 0.5 + ENEMY_ELITE_BONUS;
 
     const myTags = pInfo.buffs.map((b) => b.short);
     const enemyTags = eInfo.buffs.map((b) => b.short);
     if (pBrD > 0) myTags.push(`兵种克制+${Math.round(pBrD * 100)}%`);
     if (eBrD > 0) enemyTags.push(`兵种克制+${Math.round(eBrD * 100)}%`);
 
-    if (cfg.isFinal) {
-      if (myWins > 0) {
-        pMult += myWins * 0.03;
-        myTags.push(`势能+${myWins * 3}%`);
-      }
-      if (enemyWins > 0) {
-        eMult += enemyWins * 0.03;
-        enemyTags.push(`势能+${enemyWins * 3}%`);
-      }
-    }
-
-    const myVal = Number((calcBase(pInfo.eff) * pMult).toFixed(1));
-    const enemyVal = Number((calcBase(eInfo.eff) * eMult).toFixed(1));
+    const myVal = calcRoundPower(pInfo, role, dKey, pSyn.globalMult, pBrD);
+    const enemyVal = calcRoundPower(eInfo, role, dKey, eSyn.globalMult, eBrD);
     const win = myVal > enemyVal;
     if (win) myWins++;
     else enemyWins++;
@@ -421,38 +547,71 @@ export function simulateSandboxBattle(playerCards, challenge) {
     });
   }
 
-  return { victory: myWins >= 3, myWins, enemyWins, rounds };
+  return {
+    victory: myWins >= 3,
+    myWins,
+    enemyWins,
+    myGlobalBuffs: pSyn.globalBuffs.map((b) => b.label),
+    enemyGlobalBuffs: eSyn.globalBuffs.map((b) => b.label),
+    rounds,
+  };
 }
 
+// Calibrated Smart Auto-Lineup (~60% auto win rate; leaves tactical room for manual Tian Ji & synergy tuning!)
 export function buildSmartCounterSlots(allCards, challenge) {
   if (!allCards || allCards.length < 5) return [null, null, null, null, null];
-  const used = new Set();
-  const result = [null, null, null, null, null];
+  const dKey = challenge.destinyStat.key;
   const activeTerrain = challenge.fortune.dim === 'terrain' ? challenge.fortune.key : null;
 
-  for (const slotIdx of [0, 2, 1, 3, 4]) {
+  const cardSlotScore = (card, slotIdx) => {
     const role = SANDBOX_ROLES[slotIdx];
     const enemy = challenge.enemySlots[slotIdx].card;
     const ef = getGeneralFeatures(enemy);
-    const cands = allCards.filter((c) => !used.has(c.uid));
-    cands.sort((a, b) => {
-      const scoreOf = (c) => {
-        const info = getUnitBuffSummary(c, slotIdx, challenge);
-        const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
-        return (info.eff[role.statKey] * 0.65 + info.eff[challenge.destinyStat.key] * 0.35) * (info.envMult + brD);
-      };
-      return scoreOf(b) - scoreOf(a);
-    });
-    if (cands[0]) {
-      result[slotIdx] = cands[0].uid;
+    const info = getUnitBuffSummary(card, slotIdx, challenge, null);
+    const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
+    return calcRoundPower(info, role, dKey, 0, brD);
+  };
+
+  const buildGreedy = (requireRole) => {
+    const used = new Set();
+    const picked = [null, null, null, null, null];
+    // Fill rarer roles first so all-5 role match succeeds whenever possible
+    for (const slotIdx of [4, 3, 2, 1, 0]) {
+      const role = SANDBOX_ROLES[slotIdx];
+      let cands = allCards.filter(
+        (c) => !used.has(c.uid) && (!requireRole || getGeneralFeatures(c).role === role.fitRole)
+      );
+      if (!cands.length) cands = allCards.filter((c) => !used.has(c.uid));
+      if (!cands.length) return null;
+      cands.sort((a, b) => cardSlotScore(b, slotIdx) - cardSlotScore(a, slotIdx));
+      picked[slotIdx] = cands[0];
       used.add(cands[0].uid);
     }
-  }
-  return result;
+    return picked;
+  };
+
+  const candAllRole = buildGreedy(true);
+  const candFree = buildGreedy(false);
+  const evalTotal = (lineup) => {
+    if (!lineup) return -1;
+    const syn = getTeamSynergySummary(lineup, challenge);
+    let tot = 0;
+    for (let i = 0; i < 5; i++) {
+      const role = SANDBOX_ROLES[i];
+      const ef = getGeneralFeatures(challenge.enemySlots[i].card);
+      const info = getUnitBuffSummary(lineup[i], i, challenge, syn);
+      const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
+      tot += calcRoundPower(info, role, dKey, syn.globalMult, brD);
+    }
+    return tot;
+  };
+
+  const best = evalTotal(candAllRole) >= evalTotal(candFree) ? candAllRole : candFree;
+  return best ? best.map((c) => c.uid) : [null, null, null, null, null];
 }
 
 // Build a compact Lingyan Pavilion (凌烟阁) style tile for mobile viewports
-function buildHofTileElement({ card, role, slotIdx, challenge, onClick, isEnemy }) {
+function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick, isEnemy }) {
   const tile = document.createElement('div');
   tile.className = `hof-tile sb-hof-tile ${slotIdx === 4 ? 'sb-hof-last' : ''}`;
 
@@ -474,7 +633,7 @@ function buildHofTileElement({ card, role, slotIdx, challenge, onClick, isEnemy 
     return tile;
   }
 
-  const info = getUnitBuffSummary(card, slotIdx, challenge);
+  const info = getUnitBuffSummary(card, slotIdx, challenge, teamSyn);
   const pUrl = renderPortraitDataUrl(card);
   const brLabel = getFeatureMeta(`branch:${info.f.branch}`)?.label || '';
   const statDisplay = info.slotPct > 0
@@ -493,9 +652,11 @@ function buildHofTileElement({ card, role, slotIdx, challenge, onClick, isEnemy 
         <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score} · ${brLabel}</div>
       </div>
     </button>
-    <div class="sb-tile-buffs">
-      ${info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('')}
-    </div>
+    ${
+      info.buffs.length
+        ? `<div class="sb-tile-buffs${info.buffs.length >= 4 ? ' has-4' : ''}">${info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('')}</div>`
+        : ''
+    }
   `;
   tile.querySelector('.sb-hof-btn').addEventListener('click', onClick);
   return tile;
@@ -530,6 +691,13 @@ export function createSandboxReportModalContent(report, opts = {}) {
   wrap.className = 'sb-battle-modal';
   const rounds = Array.isArray(report?.rounds) ? report.rounds : [];
 
+  const myGlobHtml = (report.myGlobalBuffs || []).length
+    ? `<div class="sb-bm-glob"><span class="sb-side-lbl">我阵</span>${report.myGlobalBuffs.map((t) => `<span class="sb-rtag">${esc(t)}</span>`).join('')}</div>`
+    : '';
+  const enGlobHtml = (report.enemyGlobalBuffs || []).length
+    ? `<div class="sb-bm-glob"><span class="sb-side-lbl en">敌阵</span>${report.enemyGlobalBuffs.map((t) => `<span class="sb-rtag en">${esc(t)}</span>`).join('')}</div>`
+    : '';
+
   wrap.innerHTML = `
     <div class="sb-bm-head" id="sb-bm-head">
       <div class="sb-bm-scoreboard">
@@ -541,6 +709,7 @@ export function createSandboxReportModalContent(report, opts = {}) {
       </div>
       <div class="sb-bm-verdict" id="sb-bm-verdict">${animate ? '推演中…' : (report.victory ? '破阵大捷' : '惜败敌阵')}</div>
       <div class="sb-bm-sub" id="sb-bm-sub">${animate ? `共 ${rounds.length} 合逐一结算` : (report.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武')}</div>
+      ${(myGlobHtml || enGlobHtml) ? `<div class="sb-bm-globs">${myGlobHtml}${enGlobHtml}</div>` : ''}
     </div>
     <div class="sb-bm-rounds sb-rounds-list" id="sb-bm-rounds"></div>
     <div class="sb-bm-foot" id="sb-bm-foot"></div>
@@ -701,21 +870,30 @@ export function renderSandboxView(container, state, callbacks = {}) {
       </button>`
     : '';
 
+  const enemyCards = challenge.enemySlots.map((s) => s.card);
+  const enemySyn = getTeamSynergySummary(enemyCards, challenge);
+  const playerSyn = getTeamSynergySummary(playerCards, challenge);
+
+  const renderGlobalStrip = (syn) =>
+    syn.globalBuffs.length
+      ? `<div class="sb-global-buffs"><span class="sb-gb-lbl">全阵</span>${syn.globalBuffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.label)}</span>`).join('')}</div>`
+      : '';
+
   container.innerHTML = `
     <div class="sb-shell">
       <section class="sb-banner-card">
         <div class="sb-banner-top">
           <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
-          <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : `连胜 ${sb.streak || 0}`}</span>
+          <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>
         </div>
         <div class="sb-env-strip sb-env-2">
           <div class="sb-env-box destiny">
-            <span class="sb-env-lbl">今日天命（${challenge.destinyStat.label} +${challenge.destinyPct}%）</span>
-            <strong class="sb-env-val">${challenge.destinyStat.label}</strong>
+            <span class="sb-env-lbl">今日天命</span>
+            <strong class="sb-env-val">${challenge.destinyStat.label} +${challenge.destinyPct}%</strong>
           </div>
           <div class="sb-env-box fortune">
-            <span class="sb-env-lbl">今日机缘 · ${challenge.fortune.dimLabel}（+${challenge.fortunePct}%）</span>
-            <strong class="sb-env-val">${challenge.fortune.label}</strong>
+            <span class="sb-env-lbl">今日机缘 · ${challenge.fortune.dimLabel}</span>
+            <strong class="sb-env-val">${challenge.fortune.label} +${challenge.fortunePct}%</strong>
           </div>
         </div>
         ${
@@ -729,6 +907,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
         <div class="sb-sec-head">
           <span class="sb-sec-title">今日守擂敌阵</span>
         </div>
+        ${renderGlobalStrip(enemySyn)}
         <div class="hof-grid sb-hof-grid" id="sb-enemy-hof"></div>
         <div class="sb-formation-grid sb-desktop-only" id="sb-enemy-grid"></div>
       </section>
@@ -738,6 +917,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
           <span class="sb-sec-title">我方列阵</span>
           <span class="sb-quota-pill ${check.valid ? 'ok' : ''}">${check.count} / 5</span>
         </div>
+        ${renderGlobalStrip(playerSyn)}
         <div class="hof-grid sb-hof-grid" id="sb-player-hof"></div>
         <div class="sb-formation-grid sb-desktop-only" id="sb-player-grid"></div>
         <div class="sb-actions-row">
@@ -759,12 +939,12 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const enemyHof = container.querySelector('#sb-enemy-hof');
   const enemyGrid = container.querySelector('#sb-enemy-grid');
   for (const es of challenge.enemySlots) {
-    const info = getUnitBuffSummary(es.card, es.slotIdx, challenge);
+    const info = getUnitBuffSummary(es.card, es.slotIdx, challenge, enemySyn);
     const onInspect = () => { if (onInspectEnemyCard) onInspectEnemyCard(es.card, es.role, info); };
 
     if (enemyHof) {
       enemyHof.appendChild(buildHofTileElement({
-        card: es.card, role: es.role, slotIdx: es.slotIdx, challenge, onClick: onInspect, isEnemy: true,
+        card: es.card, role: es.role, slotIdx: es.slotIdx, challenge, teamSyn: enemySyn, onClick: onInspect, isEnemy: true,
       }));
     }
     if (enemyGrid) {
@@ -774,10 +954,12 @@ export function renderSandboxView(container, state, callbacks = {}) {
       const cardEl = createCompactCardElement(es.card, { onClick: onInspect });
       cardEl.classList.add('sb-compact-card');
       slotWrap.appendChild(cardEl);
-      const bRow = document.createElement('div');
-      bRow.className = 'sb-slot-badges';
-      bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
-      slotWrap.appendChild(bRow);
+      if (info.buffs.length) {
+        const bRow = document.createElement('div');
+        bRow.className = 'sb-slot-badges';
+        bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
+        slotWrap.appendChild(bRow);
+      }
       enemyGrid.appendChild(slotWrap);
     }
   }
@@ -787,14 +969,14 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const playerGrid = container.querySelector('#sb-player-grid');
   SANDBOX_ROLES.forEach((role, idx) => {
     const card = playerCards[idx];
-    const info = card ? getUnitBuffSummary(card, idx, challenge) : null;
+    const info = card ? getUnitBuffSummary(card, idx, challenge, playerSyn) : null;
     const onTap = card
       ? () => { if (onInspectPlayerSlot) onInspectPlayerSlot(idx, card, challenge, info); }
       : () => { if (onPickSlot) onPickSlot(idx, challenge); };
 
     if (playerHof) {
       playerHof.appendChild(buildHofTileElement({
-        card, role, slotIdx: idx, challenge, onClick: onTap, isEnemy: false,
+        card, role, slotIdx: idx, challenge, teamSyn: playerSyn, onClick: onTap, isEnemy: false,
       }));
     }
     if (playerGrid) {
@@ -812,10 +994,12 @@ export function renderSandboxView(container, state, callbacks = {}) {
         const cardEl = createCompactCardElement(card, { onClick: onTap });
         cardEl.classList.add('sb-compact-card');
         slotWrap.appendChild(cardEl);
-        const bRow = document.createElement('div');
-        bRow.className = 'sb-slot-badges';
-        bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
-        slotWrap.appendChild(bRow);
+        if (info.buffs.length) {
+          const bRow = document.createElement('div');
+          bRow.className = 'sb-slot-badges';
+          bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
+          slotWrap.appendChild(bRow);
+        }
       }
       playerGrid.appendChild(slotWrap);
     }

@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=73';
+} from './config.js?v=74';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=73';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=73';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=73';
+} from './data-generals.js?v=74';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=74';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=74';
 import {
   loadState,
   saveState,
@@ -51,21 +51,21 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=73';
+} from './engine.js?v=74';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=73';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=73';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=73';
-import { renderStarMapView } from './ui-starmap.js?v=73';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=73';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=74';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=74';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=74';
+import { renderStarMapView } from './ui-starmap.js?v=74';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=74';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=73';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=73';
+} from './ui-sandbox.js?v=74';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=74';
 import {
   getCloudSession,
   registerAccount,
@@ -1705,13 +1705,16 @@ function openSandboxPickerModal(slotIdx, challenge) {
   const allCards = [...state.cards].sort((a, b) => {
     const scoreOf = (c) => {
       const f = getGeneralFeatures(c);
-      return (
-        (f.role === role.fitRole ? 12 : 0) +
-        (f[challenge.fortune.dim] === challenge.fortune.key ? 8 : 0) +
-        (c.stats?.[role.statKey] || 0) * 0.4 +
-        (c.stats?.[challenge.destinyStat.key] || 0) * 0.25 +
-        (c.score || 0) * 0.6
-      );
+      const roleMatch = f.role === role.fitRole;
+      const rPct = challenge.rolePct ?? 2;
+      const dPct = challenge.destinyPct ?? 2;
+      const fPct = challenge.fortunePct ?? 2;
+      const dKey = challenge.destinyStat.key;
+      const slotEff = (c.stats?.[role.statKey] || 0) * (1 + ((roleMatch ? rPct : 0) + (dKey === role.statKey ? dPct : 0)) / 100);
+      const dEff = (c.stats?.[dKey] || 0) * (1 + ((roleMatch && dKey === role.statKey ? rPct : 0) + dPct) / 100);
+      const base = slotEff * 0.50 + (c.score || 0) * 0.35 + dEff * 0.15;
+      const mult = 1 + (f[challenge.fortune.dim] === challenge.fortune.key ? fPct / 100 : 0) + (roleMatch ? 0.02 : 0);
+      return base * mult;
     };
     return scoreOf(b) - scoreOf(a);
   });
@@ -1787,8 +1790,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
               ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+${challenge.rolePct ?? 2}%</span>` : ''}
-              <span class="sb-ft-mini gold">${challenge.destinyStat.label}+${challenge.destinyPct ?? 2}%</span>
-              ${fortHit ? `<span class="sb-ft-mini hit">${challenge.fortune.short}+${challenge.fortunePct ?? 2}%</span>` : ''}
+              ${fortHit ? `<span class="sb-ft-mini hit">机缘+${challenge.fortunePct ?? 2}%</span>` : ''}
             </div>
           </div>
         </button>

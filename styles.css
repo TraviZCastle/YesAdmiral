@@ -5522,7 +5522,7 @@ button,
 
 .sb-hof-tile {
   gap: 5px;
-  padding: 7px 8px;
+  padding: 7px 6px;
 }
 .sb-hof-tile.sb-hof-last {
   grid-column: 1 / -1;
@@ -5556,17 +5556,26 @@ button,
 }
 .sb-tile-buffs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
   padding-top: 3px;
   border-top: 1px dashed rgba(34, 27, 37, 0.08);
+  overflow: hidden;
 }
 .sb-tile-buffs .sb-ft-mini {
-  font-size: 0.49rem;
+  font-size: 0.50rem;
   padding: 1px 3px;
   letter-spacing: -0.02em;
   line-height: 1.25;
+}
+.sb-tile-buffs.has-4 {
+  gap: 1.5px;
+}
+.sb-tile-buffs.has-4 .sb-ft-mini {
+  font-size: 0.43rem;
+  padding: 1px 2px;
+  letter-spacing: -0.04em;
 }
 .sb-preview-buffs {
   display: flex;
@@ -5899,5 +5908,82 @@ button,
     background: #231c2e;
     border-bottom-color: rgba(255, 232, 180, 0.10);
     color: #b5a9c2;
+  }
+}
+
+
+/* ============================================================
+   V74: SANDBOX GLOBAL BUFF STRIP & REGION/ERA SYNERGY PILLS
+   ============================================================ */
+.sb-global-buffs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: rgba(167, 119, 47, 0.08);
+  border: 1px solid rgba(167, 119, 47, 0.18);
+  overflow: hidden;
+}
+.sb-gb-lbl {
+  font-size: 0.58rem;
+  font-weight: 900;
+  color: var(--muted);
+  margin-right: 1px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sb-global-buffs .sb-ft-mini {
+  font-size: 0.56rem;
+  padding: 2px 5px;
+  border-radius: 999px;
+  letter-spacing: -0.02em;
+}
+.sb-ft-mini.syn-reg {
+  background: rgba(139, 92, 246, 0.15);
+  color: #6d28d9;
+}
+.sb-ft-mini.syn-era {
+  background: rgba(14, 165, 233, 0.15);
+  color: #0369a1;
+}
+.sb-bm-globs {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(34, 27, 37, 0.10);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+.sb-bm-glob {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+}
+.sb-bm-glob .sb-rtag {
+  font-size: 0.55rem;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sb-global-buffs {
+    background: rgba(245, 205, 121, 0.08);
+    border-color: rgba(245, 205, 121, 0.22);
+  }
+  .sb-ft-mini.syn-reg {
+    background: rgba(167, 139, 250, 0.22);
+    color: #ddd6fe;
+  }
+  .sb-ft-mini.syn-era {
+    background: rgba(56, 189, 248, 0.22);
+    color: #bae6fd;
+  }
+  .sb-bm-globs {
+    border-top-color: rgba(255, 232, 180, 0.14);
   }
 }
