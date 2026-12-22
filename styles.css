@@ -3006,36 +3006,36 @@ html, body {
   }
 }
 .shelf-tile.tier-blue {
-  background: linear-gradient(160deg, #2b6be6, #163b99);
-  color: #fff;
+  background: linear-gradient(160deg, #eff5ff, #dce9ff);
+  border-color: rgba(37, 99, 235, 0.32);
+  color: var(--ink);
 }
 .shelf-tile.tier-purple {
-  background: linear-gradient(160deg, #7c3aed, #3b0764);
-  color: #fff;
+  background: linear-gradient(160deg, #f5f0ff, #e7dcff);
+  border-color: rgba(124, 58, 237, 0.34);
+  color: var(--ink);
 }
 .shelf-tile.tier-gold {
-  background: linear-gradient(160deg, #ca8a04, #713f12);
-  color: #fff;
+  background: linear-gradient(160deg, #fef9e7, #fae8b4);
+  border-color: rgba(202, 138, 4, 0.42);
+  color: var(--ink);
 }
 .shelf-tile.claimed { opacity: 0.56; }
 
 .st-name { font-size: 0.84rem; font-weight: 800; text-align: center; }
 .st-btn {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
   border: none;
   border-radius: 999px;
-  padding: 8px 10px;
-  font-size: 0.82rem;
+  padding: 6px 8px;
+  font-size: 0.76rem;
   font-weight: 800;
+  line-height: 1.25;
   background: #231b28;
   color: #fff;
   cursor: pointer;
-}
-.shelf-tile.tier-blue .st-btn,
-.shelf-tile.tier-purple .st-btn,
-.shelf-tile.tier-gold .st-btn {
-  background: rgba(255, 255, 255, 0.92);
-  color: #1e1824;
 }
 .st-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -4346,13 +4346,28 @@ button:disabled {
     color: #ffe58f;
   }
 
-  /* Market colored shelf tiles use rich obsidian-gold button in dark mode (zero white glare) */
+  /* Market colored shelf tiles keep subtle jewel surfaces while sharing the exact same unified gold .st-btn */
+  .shelf-tile.tier-blue {
+    background: linear-gradient(160deg, #1e3f8a, #14285c);
+    border-color: rgba(96, 165, 250, 0.42);
+    color: #f3ece0;
+  }
+  .shelf-tile.tier-purple {
+    background: linear-gradient(160deg, #4c1d8a, #2c1052);
+    border-color: rgba(192, 132, 252, 0.44);
+    color: #f3ece0;
+  }
+  .shelf-tile.tier-gold {
+    background: linear-gradient(160deg, #6e4a10, #3f2808);
+    border-color: rgba(250, 204, 21, 0.48);
+    color: #fff6e0;
+  }
   .shelf-tile.tier-blue .st-btn,
   .shelf-tile.tier-purple .st-btn,
   .shelf-tile.tier-gold .st-btn {
-    background: rgba(20, 15, 28, 0.74);
-    color: #fff6e0;
-    border: 1px solid rgba(255, 232, 180, 0.45);
+    background: #dfb05c;
+    color: #1c1522;
+    border: none;
   }
 
   /* Multi-open custom input & empty-state */
@@ -5985,5 +6000,192 @@ button,
   }
   .sb-bm-globs {
     border-top-color: rgba(255, 232, 180, 0.14);
+  }
+}
+
+
+/* ============================================================
+   V75: SANDBOX RULES BUTTON & TOOLTIP MODAL
+   ============================================================ */
+.sb-banner-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sb-rules-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(167, 119, 47, 0.42);
+  background: rgba(167, 119, 47, 0.10);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sb-rules-btn:hover {
+  background: rgba(167, 119, 47, 0.22);
+}
+.sb-rules-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sb-rule-sec {
+  background: var(--paper);
+  border: 1px solid rgba(34, 27, 37, 0.09);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.sb-rule-hdr {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+.sb-rule-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sb-rule-list strong {
+  color: var(--ink);
+}
+.sb-rule-badges {
+  list-style: none;
+  padding-left: 0;
+  gap: 6px;
+}
+.sb-rule-badges .sb-ft-mini {
+  display: inline-block;
+  vertical-align: 1px;
+  margin-right: 5px;
+  font-size: 0.64rem;
+  padding: 1px 6px;
+}
+.sb-ft-mini.luck,
+.sb-rtag.luck {
+  background: rgba(236, 72, 153, 0.14);
+  color: #be185d;
+  border-color: rgba(236, 72, 153, 0.28);
+}
+.sb-rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.sb-rule-chip {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sb-rule-chip.syn-reg {
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+.sb-rule-chip.syn-era {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0369a1;
+}
+.sb-counter-grid {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.sb-tri-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+}
+.sb-tri-svg {
+  width: 96px;
+  height: auto;
+  display: block;
+  color: var(--gold);
+  overflow: visible;
+}
+.sb-tri-edge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+}
+.sb-tri-node {
+  fill: rgba(167, 119, 47, 0.14);
+  stroke: rgba(167, 119, 47, 0.55);
+  stroke-width: 1.15;
+}
+.sb-tri-lbl {
+  font-size: 10px;
+  font-weight: 900;
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.sb-tri-pct {
+  font-family: var(--font-mono);
+  font-size: 8.2px;
+  font-weight: 900;
+  fill: var(--gold);
+  text-anchor: middle;
+}
+.sb-counter-notes {
+  padding-left: 14px;
+  gap: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sb-rules-btn {
+    border-color: rgba(245, 205, 121, 0.45);
+    background: rgba(245, 205, 121, 0.12);
+    color: #fde68a;
+  }
+  .sb-rule-sec {
+    background: #1c1726;
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .sb-rule-chip.syn-reg {
+    background: rgba(167, 139, 250, 0.22);
+    color: #ddd6fe;
+  }
+  .sb-rule-chip.syn-era {
+    background: rgba(56, 189, 248, 0.22);
+    color: #bae6fd;
+  }
+  .sb-tri-svg {
+    color: #f5cd79;
+  }
+  .sb-tri-node {
+    fill: rgba(245, 205, 121, 0.16);
+    stroke: rgba(245, 205, 121, 0.52);
+  }
+  .sb-tri-lbl {
+    fill: #f3ece0;
+  }
+  .sb-tri-pct {
+    fill: #fde68a;
+  }
+  .sb-ft-mini.luck,
+  .sb-rtag.luck {
+    background: rgba(244, 114, 182, 0.22);
+    color: #fbcfe8;
+    border-color: rgba(244, 114, 182, 0.36);
   }
 }

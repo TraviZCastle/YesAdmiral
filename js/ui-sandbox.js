@@ -5,21 +5,21 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=74';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=74';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=74';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=74';
-import { createCompactCardElement } from './ui-card.js?v=74';
+import { STATS } from './config.js?v=81';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=81';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=81';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=81';
+import { createCompactCardElement } from './ui-card.js?v=81';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=74';
+import { getTodayDateKey } from './ui-wordle.js?v=81';
 
-// 5 distinct battlefield slot names paired 1-to-1 with the 5 identities (excluding 威望)
+// 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
-  { key: 'command_tent',  label: '中军大帐', fitRole: 'marshal',       statKey: 'command',   statLabel: '统帅', roleLabel: '大军统帅' },
-  { key: 'vanguard_camp', label: '前锋营',   fitRole: 'vanguard',      statKey: 'valor',     statLabel: '武勇', roleLabel: '陷阵虎将' },
-  { key: 'counsel_hall',  label: '参赞幕府', fitRole: 'advisor',       statKey: 'strategy',  statLabel: '谋略', roleLabel: '帷幄军师' },
-  { key: 'supply_bureau', label: '辎重督府', fitRole: 'quartermaster', statKey: 'logistics', statLabel: '后勤', roleLabel: '经略督帅' },
-  { key: 'flank_corps',   label: '奇兵别部', fitRole: 'destined',      statKey: 'fortune',   statLabel: '天运', roleLabel: '天命奇才' },
+  { key: 'command_tent',  label: '大军统帅', fitRole: 'marshal',       statKey: 'command',   statLabel: '统帅', roleLabel: '大军统帅' },
+  { key: 'vanguard_camp', label: '陷阵虎将', fitRole: 'vanguard',      statKey: 'valor',     statLabel: '武勇', roleLabel: '陷阵虎将' },
+  { key: 'counsel_hall',  label: '帷幄军师', fitRole: 'advisor',       statKey: 'strategy',  statLabel: '谋略', roleLabel: '帷幄军师' },
+  { key: 'supply_bureau', label: '经略督帅', fitRole: 'quartermaster', statKey: 'logistics', statLabel: '后勤', roleLabel: '经略督帅' },
+  { key: 'flank_corps',   label: '威震天下', fitRole: 'destined',      statKey: 'prestige',  statLabel: '威望', roleLabel: '威震天下' },
 ];
 
 export const SANDBOX_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
@@ -166,9 +166,10 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
     short: (meta?.label || pick.key).slice(0, pick.dim === 'terrain' ? 2 : 3),
   };
 
-  // Daily random buff percentages (1% ~ 3% each, locked per day)
+  // Daily buff percentages: 司职 fixed 1%; 天命 & 机缘 random 1% ~ 3% each (locked per day)
   const buffRng = seededRng(fnv1a(`baiwan_sandbox_buffs_v4_${dateKey}`));
-  const rolePct = rollBuffPct(buffRng);
+  rollBuffPct(buffRng); // consume 1st roll to preserve existing daily destiny/fortune roll sequence
+  const rolePct = 1;
   const destinyPct = rollBuffPct(buffRng);
   const fortunePct = rollBuffPct(buffRng);
 
@@ -417,7 +418,7 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null) {
   const eff = { ...raw };
   const buffs = []; // Per-card buffs ONLY: { cls, short, full }
 
-  const rolePct = challenge.rolePct ?? 2;
+  const rolePct = challenge.rolePct ?? 1;
   const destinyPct = challenge.destinyPct ?? 2;
   const fortunePct = challenge.fortunePct ?? 2;
   const dStat = challenge.destinyStat;
@@ -487,13 +488,30 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null) {
   return { eff, unitMult, f, buffs, roleMatch, fortuneHit, slotRaw, slotEff, slotPct, cardScore };
 }
 
-function calcRoundPower(info, role, dKey, globalMult, branchBonus) {
+// Divine Blessing (神佑) dual-scaling Scheme B (real-time roll per round, symmetric for BOTH player & defender):
+// - Trigger probability: clamp(5% + (effFortune - 105) / 900, 1.5%, 10%) -> 项羽(105)=5.0%, 刘秀(150)=10.0%
+// - Discrete 4-tier boost strictly in {1, 1.5, 2, 2.5}% based on effFortune:
+//   <105 -> 1%, 105~124 -> 1.5%, 125~139 -> 2%, >=140 -> 2.5%
+export function getLuckParams(fortuneVal) {
+  const f = fortuneVal || 80;
+  const prob = Math.max(0.015, Math.min(0.10, 0.05 + (f - 105) / 900));
+  const pct = f >= 140 ? 2.5 : f >= 125 ? 2 : f >= 105 ? 1.5 : 1;
+  return { prob, pct, expected: prob * (pct / 100) };
+}
+
+function rollLuckBonus(fortuneVal) {
+  const { prob, pct } = getLuckParams(fortuneVal);
+  if (Math.random() < prob) return { delta: pct / 100, pct };
+  return { delta: 0, pct: 0 };
+}
+
+function calcRoundPower(info, role, dKey, globalMult, branchBonus, luckBonus = 0) {
   // Unified single-round formula (no hidden subKey!): 50% 位置属性 + 35% 总评 + 15% 天命属性
   const base =
     (info.eff[role.statKey] || 80) * 0.50 +
     (info.cardScore || 80) * 0.35 +
     (info.eff[dKey] || 80) * 0.15;
-  const mult = info.unitMult + globalMult + branchBonus;
+  const mult = info.unitMult + globalMult + branchBonus + luckBonus;
   return Number((base * mult).toFixed(1));
 }
 
@@ -509,11 +527,11 @@ export function simulateSandboxBattle(playerCards, challenge) {
   const eSyn = getTeamSynergySummary(enemyCards, challenge);
 
   const duelOrder = [
-    { slotIdx: 2, title: '第一合 · 参赞幕府' },
-    { slotIdx: 1, title: '第二合 · 前锋营' },
-    { slotIdx: 3, title: '第三合 · 辎重督府' },
-    { slotIdx: 4, title: '第四合 · 奇兵别部' },
-    { slotIdx: 0, title: '第五合 · 中军大帐' },
+    { slotIdx: 1, title: '第一合 · 陷阵虎将' },
+    { slotIdx: 3, title: '第二合 · 经略督帅' },
+    { slotIdx: 2, title: '第三合 · 帷幄军师' },
+    { slotIdx: 4, title: '第四合 · 威震天下' },
+    { slotIdx: 0, title: '第五合 · 大军统帅' },
   ];
 
   for (const cfg of duelOrder) {
@@ -524,14 +542,18 @@ export function simulateSandboxBattle(playerCards, challenge) {
     const eInfo = getUnitBuffSummary(eCard, cfg.slotIdx, challenge, eSyn);
 
     const [pBrD, eBrD] = getBranchCounterDelta(pInfo.f.branch, eInfo.f.branch, activeTerrain);
+    const pLuck = rollLuckBonus(pInfo.eff.fortune);
+    const eLuck = rollLuckBonus(eInfo.eff.fortune);
 
     const myTags = pInfo.buffs.map((b) => b.short);
     const enemyTags = eInfo.buffs.map((b) => b.short);
     if (pBrD > 0) myTags.push(`兵种克制+${Math.round(pBrD * 100)}%`);
     if (eBrD > 0) enemyTags.push(`兵种克制+${Math.round(eBrD * 100)}%`);
+    if (pLuck.delta > 0) myTags.push(`神佑+${formatPctNum(pLuck.pct)}%`);
+    if (eLuck.delta > 0) enemyTags.push(`神佑+${formatPctNum(eLuck.pct)}%`);
 
-    const myVal = calcRoundPower(pInfo, role, dKey, pSyn.globalMult, pBrD);
-    const enemyVal = calcRoundPower(eInfo, role, dKey, eSyn.globalMult, eBrD);
+    const myVal = calcRoundPower(pInfo, role, dKey, pSyn.globalMult, pBrD, pLuck.delta);
+    const enemyVal = calcRoundPower(eInfo, role, dKey, eSyn.globalMult, eBrD, eLuck.delta);
     const win = myVal > enemyVal;
     if (win) myWins++;
     else enemyWins++;
@@ -569,7 +591,7 @@ export function buildSmartCounterSlots(allCards, challenge) {
     const ef = getGeneralFeatures(enemy);
     const info = getUnitBuffSummary(card, slotIdx, challenge, null);
     const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
-    return calcRoundPower(info, role, dKey, 0, brD);
+    return calcRoundPower(info, role, dKey, 0, brD, getLuckParams(info.eff.fortune).expected);
   };
 
   const buildGreedy = (requireRole) => {
@@ -601,7 +623,7 @@ export function buildSmartCounterSlots(allCards, challenge) {
       const ef = getGeneralFeatures(challenge.enemySlots[i].card);
       const info = getUnitBuffSummary(lineup[i], i, challenge, syn);
       const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
-      tot += calcRoundPower(info, role, dKey, syn.globalMult, brD);
+      tot += calcRoundPower(info, role, dKey, syn.globalMult, brD, getLuckParams(info.eff.fortune).expected);
     }
     return tot;
   };
@@ -625,7 +647,7 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
         </div>
         <div class="sb-hof-pick-txt">＋ 选择将领</div>
         <div class="sb-tile-buffs">
-          <span class="sb-ft-mini">${role.roleLabel} · ${role.statLabel}+${challenge.rolePct ?? 2}%</span>
+          <span class="sb-ft-mini">${role.statLabel}+1%</span>
         </div>
       </button>
     `;
@@ -670,8 +692,8 @@ function buildRoundRowHTML(r) {
     </div>
     <div class="sb-rr-sub">${esc(r.subtitle)}</div>
     <div class="sb-rr-sides">
-      <div class="sb-rr-tags"><span class="sb-side-lbl">我方</span>${(r.myTags || []).map((t) => `<span class="sb-rtag">${esc(t)}</span>`).join('')}</div>
-      <div class="sb-rr-tags"><span class="sb-side-lbl en">敌方</span>${(r.enemyTags || []).map((t) => `<span class="sb-rtag en">${esc(t)}</span>`).join('')}</div>
+      <div class="sb-rr-tags"><span class="sb-side-lbl">我方</span>${(r.myTags || []).map((t) => `<span class="sb-rtag${t.startsWith('神佑+') ? ' luck' : ''}">${esc(t)}</span>`).join('')}</div>
+      <div class="sb-rr-tags"><span class="sb-side-lbl en">敌方</span>${(r.enemyTags || []).map((t) => `<span class="sb-rtag en${t.startsWith('神佑+') ? ' luck' : ''}">${esc(t)}</span>`).join('')}</div>
     </div>
   `;
 }
@@ -841,6 +863,65 @@ export function createSandboxReportModalContent(report, opts = {}) {
   return wrap;
 }
 
+// Build streamlined rules popup content with compact SVG land-triangle diagram
+export function createSandboxRulesModalContent() {
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-rules-modal';
+
+  wrap.innerHTML = `
+    <div class="sb-rule-sec">
+      <div class="sb-rule-hdr">一、单合结算</div>
+      <ul class="sb-rule-list">
+        <li>按「陷阵虎将 → 经略督帅 → 帷幄军师 → 威震天下 → 大军统帅」五合逐一对位，先胜 <strong>3 合</strong> 获胜。</li>
+      </ul>
+    </div>
+
+    <div class="sb-rule-sec">
+      <div class="sb-rule-hdr">二、战场加成</div>
+      <ul class="sb-rule-list sb-rule-badges">
+        <li><span class="sb-ft-mini gold">天命</span>每日随机 1 项六维属性随机获得 <strong>+1～3%</strong>。</li>
+        <li><span class="sb-ft-mini hit">机缘</span>命中当日随机战区或地形，全效能随机获得 <strong>+1～3%</strong>。</li>
+        <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>（满 5 人升格全阵称号）。</li>
+        <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong>+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵 5 个位置均契合对应身份，全体 <strong>+3%</strong>。</li>
+      </ul>
+    </div>
+
+    <div class="sb-rule-sec">
+      <div class="sb-rule-hdr">三、兵种克制</div>
+      <div class="sb-counter-grid">
+        <div class="sb-tri-box" aria-label="步战克远战，远战克机动，机动克步战，各加2%">
+          <svg class="sb-tri-svg" viewBox="0 0 112 96" role="img">
+            <defs>
+              <marker id="sbTriArrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="currentColor"/>
+              </marker>
+            </defs>
+            <!-- Clockwise arrows: 步战(top) -> 远战(right) -> 机动(left) -> 步战(top) -->
+            <path d="M 68 24 L 84 62" class="sb-tri-edge" marker-end="url(#sbTriArrow)"/>
+            <path d="M 70 76 L 43 76" class="sb-tri-edge" marker-end="url(#sbTriArrow)"/>
+            <path d="M 28 62 L 44 24" class="sb-tri-edge" marker-end="url(#sbTriArrow)"/>
+            <text x="92" y="45" class="sb-tri-pct">+2%</text>
+            <text x="56" y="90" class="sb-tri-pct">+2%</text>
+            <text x="20" y="45" class="sb-tri-pct">+2%</text>
+            <!-- Nodes -->
+            <rect x="37" y="3" width="38" height="20" rx="10" class="sb-tri-node"/>
+            <text x="56" y="16.5" class="sb-tri-lbl">步战</text>
+            <rect x="72" y="66" width="38" height="20" rx="10" class="sb-tri-node"/>
+            <text x="91" y="79.5" class="sb-tri-lbl">远战</text>
+            <rect x="2" y="66" width="38" height="20" rx="10" class="sb-tri-node"/>
+            <text x="21" y="79.5" class="sb-tri-lbl">机动</text>
+          </svg>
+        </div>
+        <ul class="sb-rule-list sb-counter-notes">
+          <li><strong>军团与谋略</strong>：军团克除谋略外其余兵种 <strong>+1%</strong>；谋略克制军团 <strong>+2%</strong>。</li>
+          <li><strong>海空制霸</strong>：机缘为「江海岛屿」时克制其余所有兵种 <strong>+2%</strong>。</li>
+        </ul>
+      </div>
+    </div>
+  `;
+  return wrap;
+}
+
 export function renderSandboxView(container, state, callbacks = {}) {
   if (!container) return;
   const {
@@ -851,6 +932,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
     onToast,
     onPromptClaimReward,
     onShowBattleReport,
+    onShowRules,
     onWinCelebration,
   } = callbacks;
 
@@ -883,7 +965,10 @@ export function renderSandboxView(container, state, callbacks = {}) {
     <div class="sb-shell">
       <section class="sb-banner-card">
         <div class="sb-banner-top">
-          <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
+          <div class="sb-banner-title-wrap">
+            <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
+            <button type="button" id="sb-btn-rules" class="sb-rules-btn" title="查看加成与演武规则" aria-label="查看加成与演武规则">?</button>
+          </div>
           <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>
         </div>
         <div class="sb-env-strip sb-env-2">
@@ -987,7 +1072,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
         const emptyBtn = document.createElement('button');
         emptyBtn.type = 'button';
         emptyBtn.className = 'binder-card sb-empty-card';
-        emptyBtn.innerHTML = `<span class="sb-add-plus">＋</span><span class="sb-add-lbl">选择将领</span><span class="sb-add-sub">${role.roleLabel} · ${role.statLabel}+${challenge.rolePct ?? 2}%</span>`;
+        emptyBtn.innerHTML = `<span class="sb-add-plus">＋</span><span class="sb-add-lbl">选择将领</span><span class="sb-add-sub">${role.statLabel}+1%</span>`;
         emptyBtn.addEventListener('click', onTap);
         slotWrap.appendChild(emptyBtn);
       } else {
@@ -1003,6 +1088,10 @@ export function renderSandboxView(container, state, callbacks = {}) {
       }
       playerGrid.appendChild(slotWrap);
     }
+  });
+
+  container.querySelector('#sb-btn-rules')?.addEventListener('click', () => {
+    if (onShowRules) onShowRules(challenge);
   });
 
   container.querySelector('#sb-btn-claim-banner')?.addEventListener('click', () => {

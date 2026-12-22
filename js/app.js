@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=74';
+} from './config.js?v=81';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=74';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=74';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=74';
+} from './data-generals.js?v=81';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=81';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=81';
 import {
   loadState,
   saveState,
@@ -51,21 +51,22 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=74';
+} from './engine.js?v=81';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=74';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=74';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=74';
-import { renderStarMapView } from './ui-starmap.js?v=74';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=74';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=81';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=81';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=81';
+import { renderStarMapView } from './ui-starmap.js?v=81';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=81';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
+  createSandboxRulesModalContent,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=74';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=74';
+} from './ui-sandbox.js?v=81';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=81';
 import {
   getCloudSession,
   registerAccount,
@@ -1378,6 +1379,10 @@ function renderFormation() {
         triggerRarityConfetti('UR');
       },
       onShowBattleReport: (report, opts) => openSandboxBattleReportModal(report, opts),
+      onShowRules: (challenge) => {
+        sound.playClick();
+        openModal('沙盘演武 · 加成规则', createSandboxRulesModalContent(challenge), { wide: true });
+      },
       onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
     });
     return;
@@ -1706,7 +1711,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
     const scoreOf = (c) => {
       const f = getGeneralFeatures(c);
       const roleMatch = f.role === role.fitRole;
-      const rPct = challenge.rolePct ?? 2;
+      const rPct = challenge.rolePct ?? 1;
       const dPct = challenge.destinyPct ?? 2;
       const fPct = challenge.fortunePct ?? 2;
       const dKey = challenge.destinyStat.key;
@@ -1732,7 +1737,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
   let rarityFilter = '';
 
   wrap.innerHTML = `
-    <p class="modal-lead"><strong>${role.label}</strong>（对应身份：${role.roleLabel} · ${role.statLabel}+${challenge.rolePct ?? 2}%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
+    <p class="modal-lead"><strong>${role.label}</strong>（${role.statLabel}+${challenge.rolePct ?? 1}%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
     <div class="picker-filter-bar">
       <input type="search" id="sb-picker-search" class="picker-search-input" placeholder="搜索姓名、时代、战区、兵种、地形、身份..." autocomplete="off" />
       <div class="picker-rar-row">
@@ -1789,7 +1794,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
               <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
-              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+${challenge.rolePct ?? 2}%</span>` : ''}
+              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+${challenge.rolePct ?? 1}%</span>` : ''}
               ${fortHit ? `<span class="sb-ft-mini hit">机缘+${challenge.fortunePct ?? 2}%</span>` : ''}
             </div>
           </div>
