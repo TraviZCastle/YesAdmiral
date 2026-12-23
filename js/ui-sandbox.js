@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=81';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=81';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=81';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=81';
-import { createCompactCardElement } from './ui-card.js?v=81';
+import { STATS } from './config.js?v=82';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=82';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=82';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=82';
+import { createCompactCardElement } from './ui-card.js?v=82';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=81';
+import { getTodayDateKey } from './ui-wordle.js?v=82';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -879,10 +879,10 @@ export function createSandboxRulesModalContent() {
     <div class="sb-rule-sec">
       <div class="sb-rule-hdr">二、战场加成</div>
       <ul class="sb-rule-list sb-rule-badges">
-        <li><span class="sb-ft-mini gold">天命</span>每日随机 1 项六维属性随机获得 <strong>+1～3%</strong>。</li>
-        <li><span class="sb-ft-mini hit">机缘</span>命中当日随机战区或地形，全效能随机获得 <strong>+1～3%</strong>。</li>
+        <li><span class="sb-ft-mini gold">天命</span>每日随机 1 项六维属性随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
+        <li><span class="sb-ft-mini hit">机缘</span>命中当日随机战区或地形，全效能随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
         <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>（满 5 人升格全阵称号）。</li>
-        <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong>+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵 5 个位置均契合对应身份，全体 <strong>+3%</strong>。</li>
+        <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong class="sb-nowrap">+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵 5 个位置均契合对应身份，全体 <strong class="sb-nowrap">+3%</strong>。</li>
       </ul>
     </div>
 
@@ -965,11 +965,11 @@ export function renderSandboxView(container, state, callbacks = {}) {
     <div class="sb-shell">
       <section class="sb-banner-card">
         <div class="sb-banner-top">
-          <div class="sb-banner-title-wrap">
-            <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
+          <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
+          <div class="sb-banner-right">
+            <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>
             <button type="button" id="sb-btn-rules" class="sb-rules-btn" title="查看加成与演武规则" aria-label="查看加成与演武规则">?</button>
           </div>
-          <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>
         </div>
         <div class="sb-env-strip sb-env-2">
           <div class="sb-env-box destiny">
@@ -1090,7 +1090,8 @@ export function renderSandboxView(container, state, callbacks = {}) {
     }
   });
 
-  container.querySelector('#sb-btn-rules')?.addEventListener('click', () => {
+  container.querySelector('#sb-btn-rules')?.addEventListener('click', (e) => {
+    e.stopPropagation();
     if (onShowRules) onShowRules(challenge);
   });
 

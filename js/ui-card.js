@@ -10,11 +10,11 @@ import {
   RARITY_INDEX,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=81';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=81';
-import { formatSerial } from './engine.js?v=81';
+} from './config.js?v=82';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=82';
+import { formatSerial } from './engine.js?v=82';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getOrderedFeatureLabels } from './data-features.js?v=81';
+import { getOrderedFeatureLabels } from './data-features.js?v=82';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
