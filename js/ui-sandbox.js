@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=82';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=82';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=82';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=82';
-import { createCompactCardElement } from './ui-card.js?v=82';
+import { STATS } from './config.js?v=86';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=86';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=86';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=86';
+import { createCompactCardElement } from './ui-card.js?v=86';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=82';
+import { getTodayDateKey } from './ui-wordle.js?v=86';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -522,6 +522,7 @@ export function simulateSandboxBattle(playerCards, challenge) {
   const rounds = [];
   let myWins = 0;
   let enemyWins = 0;
+  let draws = 0;
 
   const pSyn = getTeamSynergySummary(playerCards, challenge);
   const eSyn = getTeamSynergySummary(enemyCards, challenge);
@@ -554,9 +555,11 @@ export function simulateSandboxBattle(playerCards, challenge) {
 
     const myVal = calcRoundPower(pInfo, role, dKey, pSyn.globalMult, pBrD, pLuck.delta);
     const enemyVal = calcRoundPower(eInfo, role, dKey, eSyn.globalMult, eBrD, eLuck.delta);
-    const win = myVal > enemyVal;
-    if (win) myWins++;
-    else enemyWins++;
+    const result = myVal > enemyVal ? 'win' : (myVal < enemyVal ? 'lose' : 'draw');
+    const win = result === 'win';
+    if (result === 'win') myWins++;
+    else if (result === 'lose') enemyWins++;
+    else draws++;
 
     rounds.push({
       title: cfg.title,
@@ -564,15 +567,21 @@ export function simulateSandboxBattle(playerCards, challenge) {
       myVal,
       enemyVal,
       win,
+      result,
       myTags,
       enemyTags,
     });
   }
 
+  // Strict best-of-5 (first to 3 wins): if neither side reaches 3 wins (due to tied rounds), the match is a draw.
+  const outcome = myWins >= 3 ? 'win' : (enemyWins >= 3 ? 'lose' : 'draw');
+
   return {
-    victory: myWins >= 3,
+    victory: outcome === 'win',
+    outcome,
     myWins,
     enemyWins,
+    draws,
     myGlobalBuffs: pSyn.globalBuffs.map((b) => b.label),
     enemyGlobalBuffs: eSyn.globalBuffs.map((b) => b.label),
     rounds,
@@ -684,11 +693,25 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
   return tile;
 }
 
+function getRoundResult(r) {
+  if (r?.result === 'win' || r?.result === 'draw' || r?.result === 'lose') return r.result;
+  return r?.win ? 'win' : 'lose';
+}
+
+function getReportOutcome(report) {
+  if (report?.outcome === 'win' || report?.outcome === 'draw' || report?.outcome === 'lose') return report.outcome;
+  if ((report?.myWins || 0) >= 3) return 'win';
+  if ((report?.enemyWins || 0) >= 3) return 'lose';
+  return report?.victory ? 'win' : 'lose';
+}
+
 function buildRoundRowHTML(r) {
+  const res = getRoundResult(r);
+  const resLbl = res === 'win' ? '胜' : (res === 'draw' ? '平' : '负');
   return `
     <div class="sb-rr-top">
       <span class="sb-rr-title">${r.title}</span>
-      <span class="sb-rr-score ${r.win ? 'win' : 'lose'}">${r.myVal} : ${r.enemyVal} · ${r.win ? '胜' : '负'}</span>
+      <span class="sb-rr-score ${res}">${r.myVal} : ${r.enemyVal} · ${resLbl}</span>
     </div>
     <div class="sb-rr-sub">${esc(r.subtitle)}</div>
     <div class="sb-rr-sides">
@@ -712,6 +735,15 @@ export function createSandboxReportModalContent(report, opts = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sb-battle-modal';
   const rounds = Array.isArray(report?.rounds) ? report.rounds : [];
+  const outcome = getReportOutcome(report);
+  const totalDraws = typeof report?.draws === 'number'
+    ? report.draws
+    : rounds.filter((r) => getRoundResult(r) === 'draw').length;
+
+  const verdictText = outcome === 'win' ? '破阵大捷' : (outcome === 'draw' ? '旗鼓相当 · 战平' : '惜败敌阵');
+  const subText = outcome === 'win'
+    ? '成功击溃今日守擂敌阵'
+    : (outcome === 'draw' ? '双方均未满 3 胜，微调阵位或克制即可破阵' : '可调整对位与将领后重新演武');
 
   const myGlobHtml = (report.myGlobalBuffs || []).length
     ? `<div class="sb-bm-glob"><span class="sb-side-lbl">我阵</span>${report.myGlobalBuffs.map((t) => `<span class="sb-rtag">${esc(t)}</span>`).join('')}</div>`
@@ -728,9 +760,10 @@ export function createSandboxReportModalContent(report, opts = {}) {
         <span class="sb-bm-colon">:</span>
         <strong class="sb-bm-num" id="sb-bm-en">${animate ? 0 : report.enemyWins}</strong>
         <span class="sb-bm-side en">敌方</span>
+        <span class="sb-bm-draw-pill ${(!animate && totalDraws > 0) ? '' : 'hidden'}" id="sb-bm-draw-pill">${totalDraws}平</span>
       </div>
-      <div class="sb-bm-verdict" id="sb-bm-verdict">${animate ? '推演中…' : (report.victory ? '破阵大捷' : '惜败敌阵')}</div>
-      <div class="sb-bm-sub" id="sb-bm-sub">${animate ? `共 ${rounds.length} 合逐一结算` : (report.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武')}</div>
+      <div class="sb-bm-verdict" id="sb-bm-verdict">${animate ? '推演中…' : verdictText}</div>
+      <div class="sb-bm-sub" id="sb-bm-sub">${animate ? `共 ${rounds.length} 合逐一结算` : subText}</div>
       ${(myGlobHtml || enGlobHtml) ? `<div class="sb-bm-globs">${myGlobHtml}${enGlobHtml}</div>` : ''}
     </div>
     <div class="sb-bm-rounds sb-rounds-list" id="sb-bm-rounds"></div>
@@ -740,6 +773,7 @@ export function createSandboxReportModalContent(report, opts = {}) {
   const headEl = wrap.querySelector('#sb-bm-head');
   const myEl = wrap.querySelector('#sb-bm-my');
   const enEl = wrap.querySelector('#sb-bm-en');
+  const drawPillEl = wrap.querySelector('#sb-bm-draw-pill');
   const verdictEl = wrap.querySelector('#sb-bm-verdict');
   const subEl = wrap.querySelector('#sb-bm-sub');
   const listEl = wrap.querySelector('#sb-bm-rounds');
@@ -748,6 +782,7 @@ export function createSandboxReportModalContent(report, opts = {}) {
   const timers = [];
   let myCount = 0;
   let enCount = 0;
+  let drawCount = 0;
   let revealed = 0;
   let finished = false;
   let destroyed = false;
@@ -757,24 +792,33 @@ export function createSandboxReportModalContent(report, opts = {}) {
   };
 
   const popNum = (el) => {
+    if (!el) return;
     el.classList.remove('pop');
     void el.offsetWidth;
     el.classList.add('pop');
   };
 
   const appendRound = (r, isInstant) => {
+    const res = getRoundResult(r);
     const row = document.createElement('div');
-    row.className = `sb-round-row ${r.win ? 'win' : 'lose'}${isInstant ? '' : ' sb-round-enter'}`;
+    row.className = `sb-round-row ${res}${isInstant ? '' : ' sb-round-enter'}`;
     row.innerHTML = buildRoundRowHTML(r);
     listEl.appendChild(row);
-    if (r.win) {
+    if (res === 'win') {
       myCount++;
       myEl.textContent = String(myCount);
       if (!isInstant) popNum(myEl);
-    } else {
+    } else if (res === 'lose') {
       enCount++;
       enEl.textContent = String(enCount);
       if (!isInstant) popNum(enEl);
+    } else {
+      drawCount++;
+      if (drawPillEl) {
+        drawPillEl.textContent = `${drawCount}平`;
+        drawPillEl.classList.remove('hidden');
+        if (!isInstant) popNum(drawPillEl);
+      }
     }
     if (!isInstant) {
       row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -782,7 +826,7 @@ export function createSandboxReportModalContent(report, opts = {}) {
   };
 
   const renderFinalFooter = () => {
-    if (canClaimReward && report.victory) {
+    if (canClaimReward && outcome === 'win') {
       footEl.innerHTML = `
         <button type="button" id="sb-bm-close" class="pill-btn-white sb-bm-btn">稍后</button>
         <button type="button" id="sb-bm-claim" class="pill-btn-primary sb-bm-btn">领取今日首胜奖励</button>
@@ -804,12 +848,16 @@ export function createSandboxReportModalContent(report, opts = {}) {
     if (finished || destroyed) return;
     finished = true;
     clearTimers();
-    headEl.classList.add(report.victory ? 'win' : 'lose');
-    verdictEl.textContent = report.victory ? '破阵大捷' : '惜败敌阵';
+    headEl.classList.add(outcome);
+    verdictEl.textContent = verdictText;
     verdictEl.classList.add('done');
-    subEl.textContent = report.victory ? '成功击溃今日守擂敌阵' : '可调整对位与将领后重新演武';
+    subEl.textContent = subText;
     myEl.textContent = String(report.myWins);
     enEl.textContent = String(report.enemyWins);
+    if (drawPillEl) {
+      drawPillEl.textContent = `${totalDraws}平`;
+      drawPillEl.classList.toggle('hidden', totalDraws <= 0);
+    }
     renderFinalFooter();
     if (triggerCallback && onRevealComplete) onRevealComplete(report);
   };
@@ -872,7 +920,7 @@ export function createSandboxRulesModalContent() {
     <div class="sb-rule-sec">
       <div class="sb-rule-hdr">一、单合结算</div>
       <ul class="sb-rule-list">
-        <li>按「陷阵虎将 → 经略督帅 → 帷幄军师 → 威震天下 → 大军统帅」五合逐一对位，先胜 <strong>3 合</strong> 获胜。</li>
+        <li>按「陷阵虎将 → 经略督帅 → 帷幄军师 → 威震天下 → 大军统帅」五合逐一对位，同分记平，先胜 <strong>3 合</strong> 获胜（均未满 3 胜则战平）。</li>
       </ul>
     </div>
 
@@ -944,10 +992,13 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const wonToday = sb.wonDate === sb.date;
   const rewardPending = wonToday && sb.rewardClaimedDate !== sb.date;
 
+  const lastOut = sb.lastReport ? getReportOutcome(sb.lastReport) : null;
+  const lastDraws = sb.lastReport ? (sb.lastReport.draws || 0) : 0;
+  const lastLbl = lastOut === 'win' ? '破阵大捷' : (lastOut === 'draw' ? '旗鼓相当' : '惜败敌阵');
   const lastReportBtnHtml = sb.lastReport
-    ? `<button type="button" id="sb-btn-last-report" class="sb-last-report-btn ${sb.lastReport.victory ? 'win' : 'lose'}">
+    ? `<button type="button" id="sb-btn-last-report" class="sb-last-report-btn ${lastOut}">
         <span>上次战报</span>
-        <strong>${sb.lastReport.victory ? '破阵大捷' : '惜败敌阵'}（${sb.lastReport.myWins} : ${sb.lastReport.enemyWins}）</strong>
+        <strong>${lastLbl}（${sb.lastReport.myWins} : ${sb.lastReport.enemyWins}${lastDraws ? ` · ${lastDraws}平` : ''}）</strong>
         <span class="sb-lr-arrow">查看 ▸</span>
       </button>`
     : '';

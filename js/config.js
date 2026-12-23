@@ -102,10 +102,11 @@ function getLevelBonusProgress(level) {
   return 0.45 + 0.55 * (1 - Math.pow(1 - (lv - 250) / 750, 1.4));
 }
 
-// Exact Lv.1000 cap target distributions (sum = 1000) for tiered packs:
-// - rare / mega (特殊包): UR 0.20% -> 1.50%
+// Exact Lv.1000 cap target distributions (sum = 1000) for tiered & special themed packs:
+// - rare / mega / all themed special packs (tier === 'normal'): UR 0.20% -> 1.50% (R+ guaranteed, identical to Blue Pack!)
 // - superRare (名将紫包): UR 1.00% -> 2.50%
 // - goldLegends (传奇名将金包): UR 5.00% -> 7.50%
+export const RARE_START_WEIGHTS = [0, 820, 160, 18, 2];
 export const PACK_1000_WEIGHTS = {
   rare:        [0, 690, 230,  65, 15],
   mega:        [0, 690, 230,  65, 15],
@@ -115,11 +116,14 @@ export const PACK_1000_WEIGHTS = {
 
 // Effective weights for ANY pack at a given player level (hard capped at Lv.1000)
 export function getPackWeights(packDef, level) {
-  if (!packDef?.weights) return getLevelWeights(level);
+  // All themed special packs (tier === 'normal': 战区/时代/身份/兵种) share exact Blue Pack (rare) drop rates!
+  const isSpecialNormal = packDef?.tier === 'normal';
+  const rawStart = packDef?.weights || (isSpecialNormal ? RARE_START_WEIGHTS : null);
+  if (!rawStart) return getLevelWeights(level);
   const p = getLevelBonusProgress(level);
-  const baseSum = packDef.weights.reduce((a, b) => a + b, 0) || 1;
-  const startNorm = packDef.weights.map((w) => (w / baseSum) * 1000);
-  const endNorm = PACK_1000_WEIGHTS[packDef.id];
+  const baseSum = rawStart.reduce((a, b) => a + b, 0) || 1;
+  const startNorm = rawStart.map((w) => (w / baseSum) * 1000);
+  const endNorm = PACK_1000_WEIGHTS[packDef.id] || (isSpecialNormal ? PACK_1000_WEIGHTS.rare : null);
   if (endNorm) {
     return startNorm.map((s, i) => s + (endNorm[i] - s) * p);
   }

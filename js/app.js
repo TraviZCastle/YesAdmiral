@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=82';
+} from './config.js?v=86';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=82';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=82';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=82';
+} from './data-generals.js?v=86';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=86';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=86';
 import {
   loadState,
   saveState,
@@ -51,13 +51,13 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=82';
+} from './engine.js?v=86';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=82';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=82';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=82';
-import { renderStarMapView } from './ui-starmap.js?v=82';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=82';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=86';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=86';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=86';
+import { renderStarMapView } from './ui-starmap.js?v=86';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=86';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
@@ -65,8 +65,8 @@ import {
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=82';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=82';
+} from './ui-sandbox.js?v=86';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=86';
 import {
   getCloudSession,
   registerAccount,
@@ -1646,8 +1646,10 @@ function openSandboxBattleReportModal(report, { animate = true, canClaimReward =
     animate,
     canClaimReward,
     onRoundReveal: (round) => {
-      if (round.win) {
+      if (round.result === 'win' || (!round.result && round.win)) {
         sound.playFlip();
+      } else if (round.result === 'draw') {
+        sound.playTone(392, 0.1, 'sine', 0.05);
       } else {
         sound.playTone(220, 0.1, 'triangle', 0.055);
       }
@@ -1656,6 +1658,8 @@ function openSandboxBattleReportModal(report, { animate = true, canClaimReward =
       if (rep.victory) {
         sound.playRarity('UR');
         triggerRarityConfetti('UR');
+      } else if (rep.outcome === 'draw') {
+        sound.playTone(330, 0.14, 'sine', 0.055);
       } else {
         sound.playTone(185, 0.18, 'sine', 0.06);
       }

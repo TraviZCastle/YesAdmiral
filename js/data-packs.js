@@ -1,11 +1,12 @@
 // Booster Pack Definitions for 《百万雄兵》
-// Balanced 21-pack lineup aligned with the updated Feature system:
-// Core (5) + Era (4, incl. merged 上古) + Region (6, 中亚) + Identity & Prestige (6) = 21 packs
+// Balanced 27-pack lineup aligned with the updated Feature system:
+// Core (5) + Era (4, incl. merged 上古) + Region (6, 中亚) + Identity & Fortune (6) + Branch (6) = 27 packs
 
 export const PACK_GROUPS = [
   { key: 'core',   label: '核心卡包' },
   { key: 'era',    label: '时代主题' },
   { key: 'region', label: '战区主题' },
+  { key: 'branch', label: '兵种专精' },
   { key: 'role',   label: '身份与威望' },
 ];
 
@@ -250,36 +251,111 @@ export const PACK_KINDS = {
     icon: '✨',
     filter: { minStat: { key: 'fortune', val: 120 } },
   },
+
+  // Branch Specialization Packs (6 — aligned with the 6 cross-era branches)
+  branch_infantry: {
+    id: 'branch_infantry',
+    group: 'branch',
+    name: '步战精锐包',
+    sub: '兵种「步战」· 步阵如山之百战劲旅',
+    cards: 3,
+    tier: 'normal',
+    theme: 'crimson',
+    icon: '🛡️',
+    filter: { branch: 'infantry' },
+  },
+  branch_cavalry: {
+    id: 'branch_cavalry',
+    group: 'branch',
+    name: '机动铁骑包',
+    sub: '兵种「机动」· 疾风突击与装甲闪击名将',
+    cards: 3,
+    tier: 'normal',
+    theme: 'ochre',
+    icon: '🐎',
+    filter: { branch: 'cavalry' },
+  },
+  branch_siege: {
+    id: 'branch_siege',
+    group: 'branch',
+    name: '远战破阵包',
+    sub: '兵种「远战」· 弓弩火炮与攻城拔寨名帅',
+    cards: 3,
+    tier: 'normal',
+    theme: 'bronze',
+    icon: '🎯',
+    filter: { branch: 'siege' },
+  },
+  branch_combined: {
+    id: 'branch_combined',
+    group: 'branch',
+    name: '军团统御包',
+    sub: '兵种「军团」· 统筹大兵团与诸兵协同统帅',
+    cards: 3,
+    tier: 'normal',
+    theme: 'royal',
+    icon: '⚔️',
+    filter: { branch: 'combined' },
+  },
+  branch_navy: {
+    id: 'branch_navy',
+    group: 'branch',
+    name: '海空制霸包',
+    sub: '兵种「海空」· 纵横江海与制空决战名将',
+    cards: 3,
+    tier: 'normal',
+    theme: 'ocean',
+    icon: '⚓',
+    filter: { branch: 'navy' },
+  },
+  branch_strategist: {
+    id: 'branch_strategist',
+    group: 'branch',
+    name: '谋略奇正包',
+    sub: '兵种「谋略」· 运筹帷幄与以奇制胜智将',
+    cards: 3,
+    tier: 'normal',
+    theme: 'emerald',
+    icon: '📜',
+    filter: { branch: 'strategist' },
+  },
 };
 
 export const SHELF_POOL_BY_TIER = {
   normal: [
     'china', 'europe', 'med', 'eastasia', 'steppe', 'americas',
     'classical', 'medieval', 'earlymodern', 'modern',
+    'branch_infantry', 'branch_cavalry', 'branch_siege', 'branch_combined', 'branch_navy', 'branch_strategist',
     'command', 'valor', 'strategist', 'logistics', 'prestige', 'fortune',
   ],
   blue:   ['rare'],
   purple: ['superRare', 'mega'],
 };
 
-// Sqrt-proportional weights based on actual roster pool sizes so small pools (e.g. 中亚 18) don't flood the shelf
+// Sqrt-proportional weights based on actual 1,452 roster pool sizes
 export const NORMAL_SHELF_WEIGHTS = {
-  europe:      27, // 711
-  modern:      24, // 589
-  earlymodern: 22, // 478
-  valor:       22, // 496
-  logistics:   21, // 459
-  prestige:    18, // 449
-  china:       17, // 300
-  classical:   14, // 191 (merged 上古)
-  command:     14, // 188
-  fortune:     13, // 162
-  med:         12, // 151
-  americas:    12, // 141
-  medieval:    12, // 140
-  strategist:  10, // 93
-  eastasia:     9, // 77
-  steppe:       5, // 18
+  europe:            27, // 719
+  modern:            24, // 594
+  branch_infantry:   23, // 511
+  earlymodern:       22, // 493
+  logistics:         23, // 551
+  valor:             21, // 446
+  china:             18, // 314
+  branch_navy:       16, // 272
+  classical:         14, // 201
+  branch_combined:   14, // 201
+  branch_cavalry:    14, // 195
+  command:           14, // 187
+  prestige:          13, // 170
+  branch_siege:      13, // 168
+  medieval:          13, // 164
+  med:               13, // 158
+  fortune:           13, // ~160+
+  americas:          12, // 144
+  branch_strategist: 10, // 105
+  strategist:        10, // 98
+  eastasia:           9, // 85
+  steppe:             6, // 32
 };
 
 export const SHELF_TIER_WEIGHTS = [

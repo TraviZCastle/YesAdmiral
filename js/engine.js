@@ -21,7 +21,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=82';
+} from './config.js?v=86';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -31,10 +31,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=82';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS } from './data-packs.js?v=82';
-import { TROPHY_TRACKS } from './data-trophies.js?v=82';
-import { getGeneralFeatures, normEra, ROLE_TO_STAT } from './data-features.js?v=82';
+} from './data-generals.js?v=86';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS } from './data-packs.js?v=86';
+import { TROPHY_TRACKS } from './data-trophies.js?v=86';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=86';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -518,7 +518,7 @@ function rollOneCard(state, packDef) {
     const matchFilter = (g) => {
       if (filter.region && g.region !== filter.region) return false;
       if (filter.era && normEra(g.era) !== normEra(filter.era)) return false;
-      if (filter.branch && g.branch !== filter.branch) return false;
+      if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
       if (filter.role && getGeneralFeatures(g).role !== filter.role) return false;
       if (filter.minStat && (g.baseStats?.[filter.minStat.key] || 0) < filter.minStat.val) return false;
       return true;
@@ -530,7 +530,7 @@ function rollOneCard(state, packDef) {
       pool = tierBucket.filter((g) => {
         if (filter.region && g.region !== filter.region) return false;
         if (filter.era && g.era !== filter.era) return false;
-        if (filter.branch && g.branch !== filter.branch) return false;
+        if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
         return true;
       });
     }
