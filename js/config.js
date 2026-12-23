@@ -103,13 +103,12 @@ function getLevelBonusProgress(level) {
 }
 
 // Exact Lv.1000 cap target distributions (sum = 1000) for tiered & special themed packs:
-// - rare / mega / all themed special packs (tier === 'normal'): UR 0.20% -> 1.50% (R+ guaranteed, identical to Blue Pack!)
+// - rare & all themed special packs (tier === 'normal'): UR 0.20% -> 1.50% (R+ guaranteed, identical to Blue Pack!)
 // - superRare (名将紫包): UR 1.00% -> 2.50%
 // - goldLegends (传奇名将金包): UR 5.00% -> 7.50%
 export const RARE_START_WEIGHTS = [0, 820, 160, 18, 2];
 export const PACK_1000_WEIGHTS = {
   rare:        [0, 690, 230,  65, 15],
-  mega:        [0, 690, 230,  65, 15],
   superRare:   [0,   0, 825, 150, 25],
   goldLegends: [0,   0,   0, 925, 75],
 };

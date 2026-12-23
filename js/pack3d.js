@@ -3,7 +3,7 @@
 // radiating foil creases, Blinn-Phong specular + Fresnel rim, and two-pass 3D curling tear strip
 // from 100bcards-cloud.pages.dev, themed for 《百万雄兵》!
 
-import { PACK_KINDS } from './data-packs.js?v=86';
+import { PACK_KINDS } from './data-packs.js?v=87';
 
 const PACK_THEMES = {
   indigo:   { bg: ['#382b78', '#221c52', '#141136'], glow: '#8fa8ff', accent: '#6d5bd0', foil: false },
@@ -11,6 +11,7 @@ const PACK_THEMES = {
   royal:    { bg: ['#874ef0', '#5825b8', '#2f1169'], glow: '#d4a6ff', accent: '#9333ea', foil: true },
   amethyst: { bg: ['#a64ef2', '#6a1cb8', '#390b66'], glow: '#e2a6ff', accent: '#a855f7', foil: true },
   gold:     { bg: ['#e8b638', '#b57412', '#5e3504'], glow: '#fff0a6', accent: '#eab308', foil: true },
+  prism:    { bg: ['#ec4899', '#7c3aed', '#0284c7'], glow: '#fde68a', accent: '#f472b6', foil: true },
   crimson:  { bg: ['#c42b2b', '#821818', '#420a0c'], glow: '#ff9e8a', accent: '#dc2626', foil: false },
   navy:     { bg: ['#244da8', '#17306e', '#0c1a40'], glow: '#8eb8ff', accent: '#2563eb', foil: false },
   teal:     { bg: ['#14857c', '#0e5954', '#083330'], glow: '#7ef2e6', accent: '#14b8a6', foil: false },
@@ -293,8 +294,8 @@ function buildPackTextureCanvas(packId) {
   ctx.fillRect(0, 64, W, 2);
   ctx.fillRect(0, H - 66, W, 2);
 
-  // 3. Top-right white card-count pill ("1 张卡" / "5 张卡")
-  const pillText = `${def.cards} 张卡`;
+  // 3. Top-right white card-count pill ("1 张卡" / "3 张卡" / "1~8 张卡")
+  const pillText = def.cardsLabel || `${def.cards} 张卡`;
   ctx.font = '900 24px -apple-system, "PingFang SC", sans-serif';
   const tw = ctx.measureText(pillText).width;
   const pw = tw + 34;

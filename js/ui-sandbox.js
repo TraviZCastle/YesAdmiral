@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=86';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=86';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=86';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=86';
-import { createCompactCardElement } from './ui-card.js?v=86';
+import { STATS } from './config.js?v=87';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=87';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=87';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=87';
+import { createCompactCardElement } from './ui-card.js?v=87';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=86';
+import { getTodayDateKey } from './ui-wordle.js?v=87';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [

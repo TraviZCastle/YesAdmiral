@@ -27,8 +27,8 @@ export const PACK_KINDS = {
     id: 'rare',
     group: 'core',
     name: '精锐蓝包',
-    sub: '必出 R 及以上将领',
-    cards: 2,
+    sub: '一次开启 3 张 R 及以上将领',
+    cards: 3,
     tier: 'blue',
     theme: 'cobalt',
     icon: '🛡️',
@@ -38,23 +38,12 @@ export const PACK_KINDS = {
     id: 'superRare',
     group: 'core',
     name: '名将紫包',
-    sub: '必出 SR 及以上史实名将',
-    cards: 1,
+    sub: '一次开启 3 张 SR 及以上史实名将',
+    cards: 3,
     tier: 'purple',
     theme: 'royal',
     icon: '👑',
     weights: [0, 0, 910, 80, 10],
-  },
-  mega: {
-    id: 'mega',
-    group: 'core',
-    name: '五连统帅包',
-    sub: '一次开启 5 张 R 及以上将领',
-    cards: 5,
-    tier: 'purple',
-    theme: 'amethyst',
-    icon: '🎖️',
-    weights: [0, 820, 160, 18, 2],
   },
   goldLegends: {
     id: 'goldLegends',
@@ -67,6 +56,23 @@ export const PACK_KINDS = {
     icon: '🏛️',
     weights: [0, 0, 0, 95, 5],
     filter: { historicalOnly: true },
+  },
+  lucky: {
+    id: 'lucky',
+    group: 'core',
+    name: '幸运包',
+    sub: '极稀现世 · 1张UR / 3张SSR / 5张SR / 8张R',
+    cards: 1,
+    cardsLabel: '1~8 张卡',
+    tier: 'lucky',
+    theme: 'prism',
+    icon: '🍀',
+    luckyOutcomes: [
+      { weight: 10, rarity: 'UR',  count: 1, label: '1 张 UR 兵圣' },
+      { weight: 15, rarity: 'SSR', count: 3, label: '3 张 SSR 统帅' },
+      { weight: 25, rarity: 'SR',  count: 5, label: '5 张 SR 名将' },
+      { weight: 50, rarity: 'R',   count: 8, label: '8 张 R 精锐' },
+    ],
   },
 
   // Region Packs (6 — aligned with Star Map & Sandbox)
@@ -321,6 +327,8 @@ export const PACK_KINDS = {
   },
 };
 
+export const LUCKY_SPAWN_CHANCE = 0.001; // 0.1% rare spawn rate on shelf refresh & level-up chests
+
 export const SHELF_POOL_BY_TIER = {
   normal: [
     'china', 'europe', 'med', 'eastasia', 'steppe', 'americas',
@@ -329,7 +337,8 @@ export const SHELF_POOL_BY_TIER = {
     'command', 'valor', 'strategist', 'logistics', 'prestige', 'fortune',
   ],
   blue:   ['rare'],
-  purple: ['superRare', 'mega'],
+  purple: ['superRare'],
+  lucky:  ['lucky'],
 };
 
 // Sqrt-proportional weights based on actual 1,452 roster pool sizes

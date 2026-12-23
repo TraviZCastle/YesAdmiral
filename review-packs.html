@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《百万雄兵》卡包包皮审阅与批注台</title>
+  <style>
+    :root {
+      --bg: #efeee9;
+      --card: #faf7f0;
+      --card-muted: #f1eadc;
+      --stage: #e7e1d3;
+      --border: rgba(154, 104, 32, 0.22);
+      --fg: #221b25;
+      --muted: #6e6576;
+      --primary: #9a6820;
+      --primary-bg: rgba(154, 104, 32, 0.10);
+      --ok: #15803d;
+      --ok-bg: rgba(21, 128, 61, 0.12);
+      --warn: #c2410c;
+      --warn-bg: rgba(194, 65, 12, 0.12);
+      --shadow: 0 6px 20px rgba(34, 27, 37, 0.08);
+    }
+    html[data-theme="dark"] {
+      --bg: #14111a;
+      --card: #1e1927;
+      --card-muted: #262031;
+      --stage: #120e19;
+      --border: rgba(245, 205, 121, 0.20);
+      --fg: #f3ece0;
+      --muted: #a69bb2;
+      --primary: #dfb05c;
+      --primary-bg: rgba(223, 176, 92, 0.15);
+      --ok: #4ade80;
+      --ok-bg: rgba(74, 222, 128, 0.14);
+      --warn: #fb923c;
+      --warn-bg: rgba(251, 146, 60, 0.16);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .page { max-width: 1460px; margin: 0 auto; padding: 16px 18px 40px; }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 900; letter-spacing: 0.2px; }
+    .header p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { background: var(--primary-bg); border-color: var(--primary); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: var(--primary);
+      color: #191208;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover { filter: brightness(1.06); background: var(--primary); }
+    .btn-danger { color: var(--warn); }
+
+    /* KPIs */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 12px;
+    }
+    .kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .search {
+      flex: 1 1 200px;
+      min-width: 170px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 13px;
+    }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .pill.active {
+      background: var(--primary);
+      color: #191208;
+      border-color: var(--primary);
+    }
+    select.ctrl {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Group sections */
+    .group-section { margin-bottom: 24px; }
+    .group-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0 0 10px 2px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .group-head h2 { margin: 0; font-size: 15px; font-weight: 900; }
+    .group-head span { font-size: 12px; color: var(--muted); font-weight: 700; }
+
+    .pack-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    /* Individual Pack Review Card */
+    .pack-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .pack-card.status-ok { border-color: var(--ok); }
+    .pack-card.status-revise { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn), var(--shadow); }
+
+    .pc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-muted);
+    }
+    .pc-title-wrap { min-width: 0; }
+    .pc-title { font-size: 14.5px; font-weight: 900; display: flex; align-items: center; gap: 6px; }
+    .pc-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--bg);
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+    .pc-idx {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* Artwork Stage */
+    .pc-stage {
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.16), transparent 68%), var(--stage);
+      padding: 18px 16px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .pc-art-img {
+      width: 164px;
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.34));
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+    }
+    .pc-stage:hover .pc-art-img {
+      transform: translateY(-4px) scale(1.03);
+    }
+    .pc-3d-chip {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(18, 14, 28, 0.72);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    .pc-3d-chip:hover { background: rgba(18, 14, 28, 0.92); }
+    .pc-status-ribbon {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      display: none;
+    }
+    .pack-card.status-ok .pc-status-ribbon {
+      display: inline-block;
+      background: var(--ok);
+      color: #fff;
+    }
+    .pack-card.status-revise .pc-status-ribbon {
+      display: inline-block;
+      background: var(--warn);
+      color: #fff;
+    }
+
+    /* Meta + Annotation */
+    .pc-body {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+    .pc-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .meta-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.45);
+      display: inline-block;
+    }
+    .pc-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .status-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .st-opt {
+      padding: 5px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s ease;
+    }
+    .st-opt.active[data-st="none"] {
+      background: var(--card-muted);
+      color: var(--fg);
+      border-color: var(--primary);
+    }
+    .st-opt.active[data-st="ok"] {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-color: var(--ok);
+    }
+    .st-opt.active[data-st="revise"] {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+
+    .note-box {
+      width: 100%;
+      min-height: 68px;
+      resize: vertical;
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.45;
+      transition: border-color 0.15s ease;
+    }
+    .note-box:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .note-box.has-note {
+      border-color: var(--primary);
+      background: var(--card);
+    }
+    .note-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .note-clear {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .note-clear:hover { color: var(--warn); }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* 3D Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 6, 14, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 720px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-muted);
+    }
+    .modal-head h3 { margin: 0; font-size: 16px; font-weight: 900; }
+    .modal-body {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    @media (max-width: 680px) {
+      .modal-body { grid-template-columns: 1fr; }
+    }
+    .m-stage {
+      background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.12), transparent 70%), var(--stage);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      height: 390px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .m-canvas {
+      width: 280px;
+      height: 360px;
+      display: block;
+      cursor: grab;
+    }
+    .m-hint {
+      position: absolute;
+      bottom: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .m-side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .m-kv {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 6px 8px;
+      font-size: 12px;
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .m-kv .k { color: var(--muted); font-weight: 700; }
+    .m-kv .v { font-weight: 800; }
+    .m-nav {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #1f1a29;
+      color: #fff7e6;
+      border: 1px solid rgba(223, 176, 92, 0.45);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 200;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+<div class="page">
+  <div class="header">
+    <div>
+      <h1>🎨 《百万雄兵》卡包包皮审阅与批注台</h1>
+      <p>实时直连当前 27 种卡包的真实包皮渲染 · 支持点击放大 3D 金属光效预览 · 每张包皮可单独标记状态与批注（本地自动保存）</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" id="btn-copy">📋 一键复制批注</button>
+      <button class="btn" id="btn-export">📥 导出 Markdown</button>
+      <button class="btn" id="btn-theme">🌗 切换明暗</button>
+      <button class="btn btn-danger" id="btn-clear-all">🗑️ 清空批注</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-lbl">全部卡包包皮</div><div class="kpi-val" id="k-total">-</div></div>
+    <div class="kpi"><div class="kpi-lbl">已通过</div><div class="kpi-val" style="color:var(--ok)" id="k-ok">0</div></div>
+    <div class="kpi"><div class="kpi-lbl">需修改</div><div class="kpi-val" style="color:var(--warn)" id="k-revise">0</div></div>
+    <div class="kpi"><div class="kpi-lbl">已填写批注</div><div class="kpi-val" style="color:var(--primary)" id="k-noted">0</div></div>
+    <div class="kpi"><div class="kpi-lbl">当前筛选展示</div><div class="kpi-val" id="k-shown">-</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input id="q" class="search" type="search" placeholder="搜索卡包名、ID、配色主题、徽字或批注内容..." />
+    <div class="pill-group" id="group-pills">
+      <button class="pill active" data-group="ALL">全部分组</button>
+    </div>
+    <select id="f-status" class="ctrl">
+      <option value="ALL">审阅状态：全部</option>
+      <option value="NOTED">仅看已批注</option>
+      <option value="revise">仅看需修改</option>
+      <option value="ok">仅看已通过</option>
+      <option value="none">仅看未审</option>
+    </select>
+  </div>
+
+  <div id="content"></div>
+</div>
+
+<!-- 3D Live Preview & Quick Annotate Modal -->
+<div class="modal-bg" id="modal-bg" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h3 id="m-title">3D 包皮预览</h3>
+      <button class="btn" id="m-close">✕ 关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="m-stage" id="m-stage">
+        <canvas class="m-canvas" id="m-canvas"></canvas>
+        <div class="m-hint">移动鼠标 / 滑动可旋转查看 3D 金属高光</div>
+      </div>
+      <div class="m-side">
+        <div class="m-kv" id="m-kv"></div>
+        <div class="status-row" id="m-status-row">
+          <button type="button" class="st-opt" data-st="none">未审</button>
+          <button type="button" class="st-opt" data-st="ok">✅ 通过</button>
+          <button type="button" class="st-opt" data-st="revise">✏️ 需修改</button>
+        </div>
+        <textarea id="m-note" class="note-box" style="min-height:130px" placeholder="在这里填写针对此包皮的修改建议（配色、徽章、文字、材质、细节等）..."></textarea>
+        <div class="m-nav">
+          <button type="button" class="btn" id="m-prev">← 上一个</button>
+          <button type="button" class="btn" id="m-next">下一个 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+  import { PACK_GROUPS, PACK_KINDS } from './js/data-packs.js?v=87';
+  import { getPackMiniArtworkUrl, Pack3DRenderer } from './js/pack3d.js?v=87';
+
+  const STORAGE_KEY = 'baiwan_pack_wrapper_review_v1';
+  const THEME_KEY = 'baiwan_pack_review_theme';
+
+  const THEME_META = {
+    indigo:   { label: '靛青 indigo',    bg: ['#382b78', '#141136'], foil: false },
+    cobalt:   { label: '钴蓝 cobalt',    bg: ['#2f74e8', '#102b75'], foil: true },
+    royal:    { label: '皇紫 royal',     bg: ['#874ef0', '#2f1169'], foil: true },
+    amethyst: { label: '紫晶 amethyst',  bg: ['#a64ef2', '#390b66'], foil: true },
+    gold:     { label: '鎏金 gold',      bg: ['#e8b638', '#5e3504'], foil: true },
+    prism:    { label: '虹彩 prism',     bg: ['#ec4899', '#0284c7'], foil: true },
+    crimson:  { label: '朱红 crimson',   bg: ['#c42b2b', '#420a0c'], foil: false },
+    navy:     { label: '深海 navy',      bg: ['#244da8', '#0c1a40'], foil: false },
+    teal:     { label: '青碧 teal',      bg: ['#14857c', '#083330'], foil: false },
+    burgundy: { label: '酒红 burgundy',  bg: ['#a81d46', '#3b0717'], foil: false },
+    ochre:    { label: '赭黄 ochre',     bg: ['#c26519', '#472004'], foil: false },
+    slate:    { label: '玄铁 slate',     bg: ['#52657d', '#1b2430'], foil: false },
+    bronze:   { label: '青铜 bronze',    bg: ['#a66232', '#3b1e0a'], foil: false },
+    ocean:    { label: '蔚蓝 ocean',     bg: ['#0e87cc', '#063152'], foil: false },
+    emerald:  { label: '翠绿 emerald',   bg: ['#0f9668', '#053827'], foil: false },
+  };
+
+  const MARK_MAP = {
+    goldLegends: '圣',
+    command: '统',
+    strategist: '谋',
+    logistics: '粮',
+    prestige: '威',
+    fortune: '运',
+    valor: '勇',
+    steppe: '骑',
+  };
+
+  // Ordered flat list of all 27 packs grouped by PACK_GROUPS
+  const GROUP_LABEL = Object.fromEntries(PACK_GROUPS.map((g) => [g.key, g.label]));
+  const ALL_PACKS = [];
+  for (const grp of PACK_GROUPS) {
+    for (const def of Object.values(PACK_KINDS)) {
+      if (def.group === grp.key) {
+        ALL_PACKS.push({
+          ...def,
+          groupLabel: grp.label,
+          mark: MARK_MAP[def.id] || '将',
+          themeInfo: THEME_META[def.theme] || { label: def.theme, bg: ['#444', '#111'], foil: false },
+          cardsDisplay: def.cardsLabel || `${def.cards} 张卡`,
+        });
+      }
+    }
+  }
+  ALL_PACKS.forEach((p, idx) => { p.order = idx + 1; });
+
+  // Load/save review annotations
+  let reviews = {};
+  try {
+    reviews = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+  } catch {
+    reviews = {};
+  }
+
+  function getReview(id) {
+    const r = reviews[id];
+    return {
+      status: r?.status || 'none',
+      note: typeof r?.note === 'string' ? r.note : '',
+      updatedAt: r?.updatedAt || 0,
+    };
+  }
+
+  function setReview(id, patch) {
+    const cur = getReview(id);
+    const next = { ...cur, ...patch, updatedAt: Date.now() };
+    if (next.status === 'none' && !next.note.trim()) {
+      delete reviews[id];
+    } else {
+      reviews[id] = next;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(reviews));
+    } catch {}
+    updateKPIs();
+  }
+
+  // Theme initialization
+  const savedTheme = localStorage.getItem(THEME_KEY);
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = savedTheme || (prefersDark ? 'dark' : 'light');
+
+  // Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // Filter state
+  let activeGroup = 'ALL';
+  let activeStatus = 'ALL';
+  let searchQuery = '';
+
+  // Build group pills
+  const pillsWrap = document.getElementById('group-pills');
+  for (const grp of PACK_GROUPS) {
+    const cnt = ALL_PACKS.filter((p) => p.group === grp.key).length;
+    const btn = document.createElement('button');
+    btn.className = 'pill';
+    btn.dataset.group = grp.key;
+    btn.textContent = `${grp.label} (${cnt})`;
+    pillsWrap.appendChild(btn);
+  }
+  pillsWrap.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pill');
+    if (!btn) return;
+    activeGroup = btn.dataset.group;
+    pillsWrap.querySelectorAll('.pill').forEach((b) => b.classList.toggle('active', b === btn));
+    renderGrid();
+  });
+
+  document.getElementById('f-status').addEventListener('change', (e) => {
+    activeStatus = e.target.value;
+    renderGrid();
+  });
+  document.getElementById('q').addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderGrid();
+  });
+
+  function getFilteredPacks() {
+    return ALL_PACKS.filter((p) => {
+      if (activeGroup !== 'ALL' && p.group !== activeGroup) return false;
+      const rev = getReview(p.id);
+      if (activeStatus === 'NOTED' && !rev.note.trim()) return false;
+      if (activeStatus !== 'ALL' && activeStatus !== 'NOTED' && rev.status !== activeStatus) return false;
+      if (searchQuery) {
+        const hay = `${p.name} ${p.id} ${p.sub} ${p.theme} ${p.themeInfo.label} ${p.mark} ${p.groupLabel} ${rev.note}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateKPIs() {
+    let ok = 0, revise = 0, noted = 0;
+    for (const p of ALL_PACKS) {
+      const r = getReview(p.id);
+      if (r.status === 'ok') ok++;
+      if (r.status === 'revise') revise++;
+      if (r.note.trim()) noted++;
+    }
+    document.getElementById('k-total').textContent = ALL_PACKS.length;
+    document.getElementById('k-ok').textContent = ok;
+    document.getElementById('k-revise').textContent = revise;
+    document.getElementById('k-noted').textContent = noted;
+  }
+
+  function syncCardVisual(cardEl, packId) {
+    const rev = getReview(packId);
+    cardEl.classList.remove('status-ok', 'status-revise');
+    if (rev.status === 'ok') cardEl.classList.add('status-ok');
+    if (rev.status === 'revise') cardEl.classList.add('status-revise');
+    const ribbon = cardEl.querySelector('.pc-status-ribbon');
+    if (ribbon) ribbon.textContent = rev.status === 'ok' ? '已通过' : rev.status === 'revise' ? '需修改' : '';
+    cardEl.querySelectorAll('.st-opt').forEach((b) => {
+      b.classList.toggle('active', b.dataset.st === rev.status);
+    });
+    const ta = cardEl.querySelector('.note-box');
+    if (ta) {
+      if (document.activeElement !== ta && ta.value !== rev.note) ta.value = rev.note;
+      ta.classList.toggle('has-note', Boolean(rev.note.trim()));
+    }
+    const savedEl = cardEl.querySelector('.note-saved');
+    if (savedEl) {
+      savedEl.textContent = rev.note.trim() ? `已保存 · ${rev.note.trim().length} 字` : '未填写批注';
+    }
+  }
+
+  function renderGrid() {
+    const filtered = getFilteredPacks();
+    document.getElementById('k-shown').textContent = filtered.length;
+    const container = document.getElementById('content');
+    container.innerHTML = '';
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="empty">当前筛选条件下没有匹配的卡包包皮。</div>`;
+      return;
+    }
+
+    for (const grp of PACK_GROUPS) {
+      const items = filtered.filter((p) => p.group === grp.key);
+      if (!items.length) continue;
+
+      const sec = document.createElement('section');
+      sec.className = 'group-section';
+      sec.innerHTML = `
+        <div class="group-head">
+          <h2>${grp.label}</h2>
+          <span>${items.length} 款</span>
+        </div>
+        <div class="pack-grid"></div>
+      `;
+      const grid = sec.querySelector('.pack-grid');
+
+      for (const p of items) {
+        const rev = getReview(p.id);
+        const artUrl = getPackMiniArtworkUrl(p.id);
+        const card = document.createElement('article');
+        card.className = 'pack-card';
+        card.dataset.packId = p.id;
+        card.innerHTML = `
+          <div class="pc-head">
+            <div class="pc-title-wrap">
+              <div class="pc-title">
+                <span>${p.name}</span>
+                <span class="pc-id">${p.id}</span>
+              </div>
+            </div>
+            <span class="pc-idx">#${String(p.order).padStart(2, '0')}</span>
+          </div>
+          <div class="pc-stage" title="点击打开 3D 金属光效预览">
+            <span class="pc-status-ribbon"></span>
+            <img class="pc-art-img" src="${artUrl}" alt="${p.name}" draggable="false" />
+            <button type="button" class="pc-3d-chip">✨ 3D 预览</button>
+          </div>
+          <div class="pc-body">
+            <div class="pc-meta">
+              <span class="meta-tag">
+                <span class="swatch" style="background:linear-gradient(135deg,${p.themeInfo.bg[0]},${p.themeInfo.bg[1]})"></span>
+                ${p.themeInfo.label}
+              </span>
+              <span class="meta-tag">${p.themeInfo.foil ? '✨ 镭射箔' : '哑光金属'}</span>
+              <span class="meta-tag">徽字「${p.mark}」</span>
+              <span class="meta-tag">${p.cardsDisplay}</span>
+            </div>
+            <div class="pc-sub">${p.sub}</div>
+            <div class="status-row">
+              <button type="button" class="st-opt" data-st="none">未审</button>
+              <button type="button" class="st-opt" data-st="ok">✅ 通过</button>
+              <button type="button" class="st-opt" data-st="revise">✏️ 需修改</button>
+            </div>
+            <textarea class="note-box" placeholder="输入对「${p.name}」包皮的批注（配色、盾牌徽字、装饰元素、卡数标等）..."></textarea>
+            <div class="note-foot">
+              <span class="note-saved"></span>
+              <button type="button" class="note-clear">清空此条</button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector('.note-box').value = rev.note;
+        syncCardVisual(card, p.id);
+
+        // Open 3D preview on artwork click
+        card.querySelector('.pc-stage').addEventListener('click', () => open3DModal(p.id));
+
+        // Status buttons
+        card.querySelector('.status-row').addEventListener('click', (e) => {
+          const btn = e.target.closest('.st-opt');
+          if (!btn) return;
+          setReview(p.id, { status: btn.dataset.st });
+          syncCardVisual(card, p.id);
+        });
+
+        // Textarea live auto-save
+        const ta = card.querySelector('.note-box');
+        ta.addEventListener('input', () => {
+          const cur = getReview(p.id);
+          // If user types a note on an unreviewed card, keep status or let them choose freely
+          setReview(p.id, { status: cur.status, note: ta.value });
+          syncCardVisual(card, p.id);
+        });
+
+        // Clear single entry
+        card.querySelector('.note-clear').addEventListener('click', () => {
+          setReview(p.id, { status: 'none', note: '' });
+          ta.value = '';
+          syncCardVisual(card, p.id);
+          showToast(`已清空「${p.name}」批注`);
+        });
+
+        grid.appendChild(card);
+      }
+
+      container.appendChild(sec);
+    }
+  }
+
+  // ============================================================
+  // 3D WebGL Interactive Preview Modal
+  // ============================================================
+  const modalBg = document.getElementById('modal-bg');
+  const modalCanvas = document.getElementById('m-canvas');
+  const modalNote = document.getElementById('m-note');
+  const modalStatusRow = document.getElementById('m-status-row');
+  let modalRenderer = null;
+  let modalPackId = null;
+
+  function open3DModal(packId) {
+    modalPackId = packId;
+    const p = ALL_PACKS.find((x) => x.id === packId);
+    if (!p) return;
+
+    document.getElementById('m-title').textContent = `#${String(p.order).padStart(2, '0')} ${p.name} (${p.id})`;
+    document.getElementById('m-kv').innerHTML = `
+      <div class="k">分组</div><div class="v">${p.groupLabel}</div>
+      <div class="k">配色主题</div><div class="v">${p.themeInfo.label}</div>
+      <div class="k">表面材质</div><div class="v">${p.themeInfo.foil ? '✨ 虹彩镭射箔' : '哑光金属膜'}</div>
+      <div class="k">盾牌徽字</div><div class="v">「${p.mark}」</div>
+      <div class="k">卡数角标</div><div class="v">${p.cardsDisplay}</div>
+      <div class="k">说明文案</div><div class="v">${p.sub}</div>
+    `;
+
+    const rev = getReview(packId);
+    modalNote.value = rev.note;
+    modalStatusRow.querySelectorAll('.st-opt').forEach((b) => {
+      b.classList.toggle('active', b.dataset.st === rev.status);
+    });
+
+    modalBg.classList.add('open');
+    modalBg.setAttribute('aria-hidden', 'false');
+
+    if (!modalRenderer) {
+      modalRenderer = new Pack3DRenderer(modalCanvas);
+    }
+    modalRenderer.setPack(packId, true);
+  }
+
+  function close3DModal() {
+    modalBg.classList.remove('open');
+    modalBg.setAttribute('aria-hidden', 'true');
+    if (modalRenderer) {
+      modalRenderer.destroy();
+      modalRenderer = null;
+    }
+    modalPackId = null;
+  }
+
+  modalCanvas.addEventListener('pointermove', (e) => {
+    if (!modalRenderer) return;
+    const r = modalCanvas.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width - 0.5;
+    const ny = (e.clientY - r.top) / r.height - 0.5;
+    modalRenderer.pointerYaw = nx * 0.7;
+    modalRenderer.pointerPitch = -ny * 0.4;
+  });
+  modalCanvas.addEventListener('pointerleave', () => {
+    if (!modalRenderer) return;
+    modalRenderer.pointerYaw = 0;
+    modalRenderer.pointerPitch = 0;
+  });
+
+  modalStatusRow.addEventListener('click', (e) => {
+    const btn = e.target.closest('.st-opt');
+    if (!btn || !modalPackId) return;
+    setReview(modalPackId, { status: btn.dataset.st });
+    modalStatusRow.querySelectorAll('.st-opt').forEach((b) => {
+      b.classList.toggle('active', b.dataset.st === btn.dataset.st);
+    });
+    const cardEl = document.querySelector(`.pack-card[data-pack-id="${modalPackId}"]`);
+    if (cardEl) syncCardVisual(cardEl, modalPackId);
+  });
+
+  modalNote.addEventListener('input', () => {
+    if (!modalPackId) return;
+    const cur = getReview(modalPackId);
+    setReview(modalPackId, { status: cur.status, note: modalNote.value });
+    const cardEl = document.querySelector(`.pack-card[data-pack-id="${modalPackId}"]`);
+    if (cardEl) syncCardVisual(cardEl, modalPackId);
+  });
+
+  document.getElementById('m-prev').addEventListener('click', () => {
+    const list = getFilteredPacks();
+    const idx = list.findIndex((x) => x.id === modalPackId);
+    if (idx >= 0) open3DModal(list[(idx - 1 + list.length) % list.length].id);
+  });
+  document.getElementById('m-next').addEventListener('click', () => {
+    const list = getFilteredPacks();
+    const idx = list.findIndex((x) => x.id === modalPackId);
+    if (idx >= 0) open3DModal(list[(idx + 1) % list.length].id);
+  });
+  document.getElementById('m-close').addEventListener('click', close3DModal);
+  modalBg.addEventListener('click', (e) => {
+    if (e.target === modalBg) close3DModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!modalBg.classList.contains('open')) return;
+    if (e.key === 'Escape') close3DModal();
+  });
+
+  // ============================================================
+  // Export / Copy / Clear / Theme
+  // ============================================================
+  function buildReviewMarkdown() {
+    const lines = [
+      `# 《百万雄兵》卡包包皮审阅批注`,
+      ``,
+      `生成时间：${new Date().toLocaleString('zh-CN')}`,
+      ``,
+    ];
+    let count = 0;
+    const statusText = { none: '已批注', ok: '通过', revise: '需修改' };
+
+    for (const grp of PACK_GROUPS) {
+      const grpItems = ALL_PACKS.filter((p) => {
+        if (p.group !== grp.key) return false;
+        const r = getReview(p.id);
+        return r.status !== 'none' || r.note.trim();
+      });
+      if (!grpItems.length) continue;
+      lines.push(`## ${grp.label}`);
+      for (const p of grpItems) {
+        const r = getReview(p.id);
+        count++;
+        const noteStr = r.note.trim() ? r.note.trim().replace(/\n+/g, ' / ') : '（无文字说明）';
+        lines.push(`- **${p.name}** (\`${p.id}\` · ${p.themeInfo.label} · 徽字「${p.mark}」) [${statusText[r.status]}]：${noteStr}`);
+      }
+      lines.push('');
+    }
+    if (count === 0) return null;
+    return lines.join('\n');
+  }
+
+  document.getElementById('btn-copy').addEventListener('click', async () => {
+    const md = buildReviewMarkdown();
+    if (!md) {
+      showToast('还没有填写任何批注或标记状态');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(md);
+      showToast('已复制全部批注（可直接粘贴发给我修改）');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('已复制全部批注');
+    }
+  });
+
+  document.getElementById('btn-export').addEventListener('click', () => {
+    const md = buildReviewMarkdown();
+    if (!md) {
+      showToast('还没有填写任何批注或标记状态');
+      return;
+    }
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pack-wrapper-review-${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('已导出 Markdown 批注文件');
+  });
+
+  document.getElementById('btn-theme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(THEME_KEY, next);
+  });
+
+  document.getElementById('btn-clear-all').addEventListener('click', () => {
+    if (!Object.keys(reviews).length) {
+      showToast('当前没有可清空的批注');
+      return;
+    }
+    if (!confirm('确定要清空所有卡包包皮的审阅状态和批注吗？')) return;
+    reviews = {};
+    localStorage.removeItem(STORAGE_KEY);
+    updateKPIs();
+    renderGrid();
+    showToast('已清空全部批注');
+  });
+
+  updateKPIs();
+  renderGrid();
+</script>
+</body>
+</html>

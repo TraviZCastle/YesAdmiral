@@ -21,7 +21,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=86';
+} from './config.js?v=87';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -31,10 +31,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=86';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS } from './data-packs.js?v=86';
-import { TROPHY_TRACKS } from './data-trophies.js?v=86';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=86';
+} from './data-generals.js?v=87';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=87';
+import { TROPHY_TRACKS } from './data-trophies.js?v=87';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=87';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -359,8 +359,20 @@ export function generateShelfOffers(bucket) {
     sandboxFeatured: true,
   });
 
+  // 0.1% rare chance per shelf refresh to spawn a Lucky Pack in one of slots 1..5
+  const luckySlot = rng() < LUCKY_SPAWN_CHANCE ? 1 + Math.floor(rng() * 5) : -1;
+
   // Slots 1..5: Weighted by tier, with normal packs weighted by sqrt(poolSize)
   for (let i = 1; i < 6; i++) {
+    if (i === luckySlot) {
+      used.add('lucky');
+      offers.push({
+        slotId: `${bucket}_${i}`,
+        packId: 'lucky',
+        tier: 'lucky',
+      });
+      continue;
+    }
     const tierObj = pickWeighted(SHELF_TIER_WEIGHTS, rng);
     let packId;
     if (tierObj.tier === 'normal') {
@@ -414,6 +426,11 @@ export function loadState() {
       settings: { ...base.settings, ...(parsed.settings || {}) },
       stats: { ...base.stats, ...(parsed.stats || {}) },
     };
+    // Migrate removed legacy mega packs into superRare so players keep full value
+    if (merged.packs && merged.packs.mega > 0) {
+      merged.packs.superRare = (merged.packs.superRare || 0) + merged.packs.mega;
+      delete merged.packs.mega;
+    }
     // Remove deprecated pack IDs (ancient / historical) cleanly if present in older saves
     for (const pid of Object.keys(merged.packs || {})) {
       if (!PACK_KINDS[pid]) delete merged.packs[pid];
@@ -475,10 +492,63 @@ export function getOwnedPackTypes(state) {
     .filter((x) => x.def);
 }
 
+// Draw a single card of a specific rarityKey, updating pity counters & prioritizing unowned historical generals
+function drawCardOfRarity(state, rarityKey, filter = {}) {
+  const rIdx = RARITY_INDEX[rarityKey] ?? 0;
+
+  // Update pity counters
+  if (rIdx >= 1) state.pity.rMiss = 0;
+  else state.pity.rMiss++;
+
+  if (rIdx >= 2) state.pity.srMiss = 0;
+  else state.pity.srMiss++;
+
+  if (rIdx === 4) state.pity.urCount = 0;
+  else state.pity.urCount++;
+
+  // IRONCLAD RULE: SR, SSR, and UR MUST ALWAYS be verified real historical generals!
+  // R and N use procedural 百万雄兵 commanders.
+  const isHistoricalTier = rarityKey === 'UR' || rarityKey === 'SSR' || rarityKey === 'SR';
+  if (isHistoricalTier || filter.historicalOnly) {
+    const tierBucket = HISTORICAL_BY_RARITY[rarityKey] || HISTORICAL_GENERALS;
+    const matchFilter = (g) => {
+      if (filter.region && g.region !== filter.region) return false;
+      if (filter.era && normEra(g.era) !== normEra(filter.era)) return false;
+      if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
+      if (filter.role && getGeneralFeatures(g).role !== filter.role) return false;
+      if (filter.minStat && (g.baseStats?.[filter.minStat.key] || 0) < filter.minStat.val) return false;
+      return true;
+    };
+
+    let pool = tierBucket.filter(matchFilter);
+    if (pool.length === 0 && filter.minStat) {
+      // Relax minStat first while preserving region/era/branch
+      pool = tierBucket.filter((g) => {
+        if (filter.region && g.region !== filter.region) return false;
+        if (filter.era && normEra(g.era) !== normEra(filter.era)) return false;
+        if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
+        return true;
+      });
+    }
+    if (pool.length === 0) {
+      pool = tierBucket.length > 0 ? tierBucket : HISTORICAL_GENERALS;
+    }
+
+    // 100% prioritize uncollected historical generals until the filtered pool is exhausted!
+    const ownedHistNames = new Set(state.cards.filter((c) => c.historical && c.name).map((c) => c.name));
+    const ownedHistIds = new Set(state.cards.filter((c) => c.historical).map((c) => c.id));
+    const unowned = pool.filter((g) => !ownedHistNames.has(g.name) && !ownedHistIds.has(g.id));
+    const pickFrom = unowned.length > 0 ? unowned : pool;
+    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    return buildHistoricalCard(chosen, Date.now() + Math.floor(Math.random() * 99999));
+  }
+
+  return buildProceduralCard(rarityKey, filter);
+}
+
 // Roll a single card from a pack kind, applying pity & historical chance
 function rollOneCard(state, packDef) {
   const baseWeights = getPackWeights(packDef, state.level);
-  const probs = weightsToProbs(baseWeights);
 
   // Apply R pity & SR pity if pack can drop lower rarities
   const w = [...baseWeights];
@@ -498,56 +568,7 @@ function rollOneCard(state, packDef) {
   }
 
   const rarityKey = RARITIES[rIdx].key;
-
-  // Update pity counters
-  if (rIdx >= 1) state.pity.rMiss = 0;
-  else state.pity.rMiss++;
-
-  if (rIdx >= 2) state.pity.srMiss = 0;
-  else state.pity.srMiss++;
-
-  if (rIdx === 4) state.pity.urCount = 0;
-  else state.pity.urCount++;
-
-  // IRONCLAD RULE: SR, SSR, and UR MUST ALWAYS be verified real historical generals (~5,000 SR+ pool)!
-  // R and N use procedural 百万雄兵 commanders.
-  const filter = packDef.filter || {};
-  const isHistoricalTier = rarityKey === 'UR' || rarityKey === 'SSR' || rarityKey === 'SR';
-  if (isHistoricalTier || filter.historicalOnly) {
-    const tierBucket = HISTORICAL_BY_RARITY[rarityKey] || HISTORICAL_GENERALS;
-    const matchFilter = (g) => {
-      if (filter.region && g.region !== filter.region) return false;
-      if (filter.era && normEra(g.era) !== normEra(filter.era)) return false;
-      if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
-      if (filter.role && getGeneralFeatures(g).role !== filter.role) return false;
-      if (filter.minStat && (g.baseStats?.[filter.minStat.key] || 0) < filter.minStat.val) return false;
-      return true;
-    };
-
-    let pool = tierBucket.filter(matchFilter);
-    if (pool.length === 0 && filter.minStat) {
-      // Relax minStat first while preserving region/era/branch
-      pool = tierBucket.filter((g) => {
-        if (filter.region && g.region !== filter.region) return false;
-        if (filter.era && g.era !== filter.era) return false;
-        if (filter.branch && normBranch(g.branch) !== normBranch(filter.branch)) return false;
-        return true;
-      });
-    }
-    if (pool.length === 0) {
-      pool = tierBucket.length > 0 ? tierBucket : HISTORICAL_GENERALS;
-    }
-
-    // 100% prioritize uncollected historical generals until the filtered pool is exhausted!
-    const ownedHistNames = new Set(state.cards.filter((c) => c.historical && c.name).map((c) => c.name));
-    const ownedHistIds = new Set(state.cards.filter((c) => c.historical).map((c) => c.id));
-    const unowned = pool.filter((g) => !ownedHistNames.has(g.name) && !ownedHistIds.has(g.id));
-    const pickFrom = unowned.length > 0 ? unowned : pool;
-    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-    return buildHistoricalCard(chosen, Date.now() + Math.floor(Math.random() * 99999));
-  }
-
-  return buildProceduralCard(rarityKey, filter);
+  return drawCardOfRarity(state, rarityKey, packDef.filter || {});
 }
 
 // Exact 100bcards gainExp(tier) helper: [1, 2, 4, 8, 16] XP per tier, flat 10 cells/level with color tints
@@ -651,8 +672,14 @@ export function openPacks(state, packId, qty = 1) {
     state.stats.packKindsOpened[packId] = (state.stats.packKindsOpened[packId] || 0) + 1;
 
     let packBestRarity = 0;
-    for (let c = 0; c < packDef.cards; c++) {
-      const card = rollOneCard(state, packDef);
+    const luckyOutcome = Array.isArray(packDef.luckyOutcomes)
+      ? pickWeighted(packDef.luckyOutcomes)
+      : null;
+    const cardsInPack = luckyOutcome ? luckyOutcome.count : packDef.cards;
+    for (let c = 0; c < cardsInPack; c++) {
+      const card = luckyOutcome
+        ? drawCardOfRarity(state, luckyOutcome.rarity, packDef.filter || {})
+        : rollOneCard(state, packDef);
       const isNew = card.historical ? !prevNames.has(card.name) : !prevIds.has(card.id);
       if (card.historical && card.name) prevNames.add(card.name);
       prevIds.add(card.id);
@@ -717,24 +744,31 @@ export function openAllChests(state) {
   state.chests = 0;
   const countsByPack = {};
   let bestPackId = 'base';
-  const tierRank = { base: 0, normal: 1, blue: 2, purple: 3, gold: 4 };
+  const tierRank = { base: 0, normal: 1, blue: 2, purple: 3, gold: 4, lucky: 5 };
   let bestTierRank = -1;
 
   for (let i = 0; i < count; i++) {
-    const roll = pickWeighted(CHEST_ODDS);
     let packId = 'base';
-    if (roll.tier !== 'base') {
-      if (roll.tier === 'normal') {
-        packId = pickWeightedNormalPack(Math.random, new Set());
-      } else {
-        const pool = SHELF_POOL_BY_TIER[roll.tier] || ['base'];
-        packId = pool[Math.floor(Math.random() * pool.length)];
+    let rollTier = 'base';
+    if (Math.random() < LUCKY_SPAWN_CHANCE) {
+      packId = 'lucky';
+      rollTier = 'lucky';
+    } else {
+      const roll = pickWeighted(CHEST_ODDS);
+      rollTier = roll.tier;
+      if (roll.tier !== 'base') {
+        if (roll.tier === 'normal') {
+          packId = pickWeightedNormalPack(Math.random, new Set());
+        } else {
+          const pool = SHELF_POOL_BY_TIER[roll.tier] || ['base'];
+          packId = pool[Math.floor(Math.random() * pool.length)];
+        }
       }
     }
     addPacks(state, packId, 1);
     countsByPack[packId] = (countsByPack[packId] || 0) + 1;
-    if ((tierRank[roll.tier] || 0) > bestTierRank) {
-      bestTierRank = tierRank[roll.tier] || 0;
+    if ((tierRank[rollTier] || 0) > bestTierRank) {
+      bestTierRank = tierRank[rollTier] || 0;
       bestPackId = packId;
     }
   }
@@ -775,6 +809,7 @@ export function checkAndAwardTrophies(state) {
 }
 
 const LEGACY_PACK_REMAP = {
+  mega: 'superRare',
   historical: 'superRare',
   gold: 'goldLegends',
   chinaRare: 'china',

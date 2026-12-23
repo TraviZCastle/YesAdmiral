@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=86';
+} from './config.js?v=87';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=86';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=86';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=86';
+} from './data-generals.js?v=87';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=87';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=87';
 import {
   loadState,
   saveState,
@@ -51,13 +51,13 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=86';
+} from './engine.js?v=87';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=86';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=86';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=86';
-import { renderStarMapView } from './ui-starmap.js?v=86';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=86';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=87';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=87';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=87';
+import { renderStarMapView } from './ui-starmap.js?v=87';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=87';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
@@ -65,8 +65,8 @@ import {
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=86';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=86';
+} from './ui-sandbox.js?v=87';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=87';
 import {
   getCloudSession,
   registerAccount,
@@ -572,6 +572,34 @@ function openAllPacksModal() {
 function openDropRatesModal() {
   sound.playClick();
   const packDef = PACK_KINDS[state.activePack] || PACK_KINDS.base;
+
+  if (Array.isArray(packDef.luckyOutcomes)) {
+    const totW = packDef.luckyOutcomes.reduce((s, o) => s + o.weight, 0) || 100;
+    const rows = packDef.luckyOutcomes.map((o) => `
+      <div class="rate-row">
+        <span class="rarity-badge rar-${o.rarity}">${o.rarity}</span>
+        <span class="rate-name">${o.label}</span>
+        <span class="rate-xp">整包</span>
+        <span class="rate-pct">${((o.weight / totW) * 100).toFixed(0)}%</span>
+      </div>
+    `).join('');
+
+    openModal(
+      `掉率说明 · ${packDef.name}`,
+      `
+        <div class="rates-modal">
+          <p class="modal-lead">当前卡包：<strong>${packDef.name}</strong>（整包四选一随机开出）</p>
+          <div class="rates-list">${rows}</div>
+          <div class="rates-note">
+            <div>• 军需货架刷新与升级宝箱开启时，均有 <strong>0.1%</strong> 极稀有概率刷出幸运包。</div>
+            <div>• 开出 SR / SSR / UR 时 100% 优先抽取尚未收录的史实名将。</div>
+          </div>
+        </div>
+      `
+    );
+    return;
+  }
+
   const weights = getPackWeights(packDef, state.level);
   const probs = weightsToProbs(weights);
 
@@ -591,7 +619,7 @@ function openDropRatesModal() {
         <p class="modal-lead">当前卡包：<strong>${packDef.name}</strong>（${packDef.sub}）</p>
         <div class="rates-list">${rows}</div>
         <div class="rates-note">
-          <div>• 每升 1 级自动获得 1 个<strong>升级宝箱</strong>，并提升基础包的稀有掉率。</div>
+          <div>• 每升 1 级自动获得 1 个<strong>升级宝箱</strong>，并提升卡包的稀有掉率（Lv.1000 封顶）。</div>
           <div>• 内置 R / SR / UR 三重保底机制（UR 保底进度：${state.pity.urCount} / 500）。</div>
           <div>• 全卡池共收录 <strong>1,000,000</strong> 名古今中外将领，含 <strong>${HISTORICAL_GENERALS.length}</strong> 位青史留名的史实名将。</div>
         </div>

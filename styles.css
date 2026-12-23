@@ -3020,6 +3020,12 @@ html, body {
   border-color: rgba(202, 138, 4, 0.42);
   color: var(--ink);
 }
+.shelf-tile.tier-lucky {
+  background: linear-gradient(145deg, #fdf2f8, #ede9fe 50%, #e0f2fe);
+  border-color: rgba(236, 72, 153, 0.48);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(236, 72, 153, 0.18);
+}
 .shelf-tile.claimed { opacity: 0.56; }
 
 .st-name { font-size: 0.84rem; font-weight: 800; text-align: center; }
@@ -4362,9 +4368,16 @@ button:disabled {
     border-color: rgba(250, 204, 21, 0.48);
     color: #fff6e0;
   }
+  .shelf-tile.tier-lucky {
+    background: linear-gradient(145deg, #831843, #4c1d95 52%, #0c4a6e);
+    border-color: rgba(244, 114, 182, 0.65);
+    color: #fff6e0;
+    box-shadow: 0 6px 20px rgba(236, 72, 153, 0.28);
+  }
   .shelf-tile.tier-blue .st-btn,
   .shelf-tile.tier-purple .st-btn,
-  .shelf-tile.tier-gold .st-btn {
+  .shelf-tile.tier-gold .st-btn,
+  .shelf-tile.tier-lucky .st-btn {
     background: #dfb05c;
     color: #1c1522;
     border: none;
