@@ -1,8 +1,8 @@
 // Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
-import { BRANCHES, STATS } from './config.js?v=89';
-import { formatSerial } from './engine.js?v=89';
-import { renderPortraitDataUrl } from './pixel-art.js';
+import { BRANCHES, STATS } from './config.js?v=93';
+import { formatSerial } from './engine.js?v=93';
+import { renderPortraitDataUrl } from './pixel-art.js?v=93';
 
 export const MAX_DECKS = 5;
 

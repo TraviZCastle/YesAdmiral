@@ -1,11 +1,20 @@
 // 3D WebGL Foil Booster Pack Mount + Mini Pack Renderer (Faithful to 100bcards-cloud.pages.dev)
 
-import { PACK_KINDS } from './data-packs.js?v=89';
-import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=89';
+import { PACK_KINDS } from './data-packs.js?v=93';
+import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=93';
 
 let activeRenderer = null;
 let ribbonsFX = null;
 let lastPackId = null;
+let activeMount = null; // { container, packId, count, torn, updateInPlace }
+
+export function destroyActivePackRenderer() {
+  if (activeRenderer) {
+    activeRenderer.destroy();
+    activeRenderer = null;
+  }
+  activeMount = null;
+}
 
 function ensureRibbonsFX() {
   if (!ribbonsFX) {
@@ -49,15 +58,33 @@ export function createPackVisualHTML(packId, { mini = false } = {}) {
 }
 
 // Mounts the WebGL 3D inflated foil pouch with real drag-right / tap tear-open choreography!
+// Reuses the live WebGL context & compiled shader when switching packs or updating counts (0ms, no flicker!).
 export function mountInteractivePack(container, packId, count, { onPrepareOpen, onTearComplete, onMultiOpen }) {
+  if (
+    activeMount &&
+    activeMount.container === container &&
+    !activeMount.torn &&
+    activeRenderer &&
+    !activeRenderer.destroyed &&
+    container.querySelector('#pack3d-canvas')
+  ) {
+    activeMount.updateInPlace(packId, count, { onPrepareOpen, onTearComplete, onMultiOpen });
+    return;
+  }
+
   if (activeRenderer) {
     activeRenderer.destroy();
     activeRenderer = null;
   }
+  activeMount = null;
 
-  const def = PACK_KINDS[packId] || PACK_KINDS.base;
-  const didSwap = lastPackId && lastPackId !== packId;
-  lastPackId = packId;
+  let curPackId = packId;
+  let curCount = count;
+  let cbPrepare = onPrepareOpen;
+  let cbTearComplete = onTearComplete;
+  const def = PACK_KINDS[curPackId] || PACK_KINDS.base;
+  const didSwap = lastPackId && lastPackId !== curPackId;
+  lastPackId = curPackId;
 
   container.innerHTML = `
     <div class="hero-pack-wrap">
@@ -69,23 +96,25 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
           <span class="tear-comet-hint" id="tear-comet-hint" aria-hidden="true"></span>
         </button>
       </div>
-      ${
-        count > 1
-          ? `<button type="button" id="btn-multi-open" class="multi-open-pill" aria-label="连开 ${count} 包">×${count}</button>`
-          : `<div class="pack-count-badge">×${count}</div>`
-      }
+      <div id="hero-pack-count-slot">
+        ${
+          curCount > 1
+            ? `<button type="button" id="btn-multi-open" class="multi-open-pill" aria-label="连开 ${curCount} 包">×${curCount}</button>`
+            : `<div class="pack-count-badge">×${curCount}</div>`
+        }
+      </div>
     </div>
   `;
 
   const wrap3d = container.querySelector('#pack-wrap-3d');
   const canvas = container.querySelector('#pack3d-canvas');
   const trigger = container.querySelector('#hero-pack-trigger');
-  const mouth = container.querySelector('#pouch-mouth');
+  const countSlot = container.querySelector('#hero-pack-count-slot');
   const hintComet = container.querySelector('#tear-comet-hint');
 
   const renderer = new Pack3DRenderer(canvas);
   activeRenderer = renderer;
-  renderer.setPack(packId, didSwap);
+  renderer.setPack(curPackId, didSwap);
   const ribbons = ensureRibbonsFX();
 
   const TIER_CSS = [
@@ -107,8 +136,8 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
   let tearQty = 1;
 
   const ensurePending = (qty = tearQty) => {
-    if (!pending && onPrepareOpen) {
-      pending = onPrepareOpen(qty);
+    if (!pending && cbPrepare) {
+      pending = cbPrepare(qty);
       if (pending) {
         const tier = pending.bestTier || 0;
         renderer.setGlowTier(tier);
@@ -135,6 +164,7 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
   const finishTear = () => {
     if (torn) return;
     torn = true;
+    if (activeMount) activeMount.torn = true;
     hintComet.classList.add('hidden');
     wrap3d.classList.add('torn');
     renderer.targetFace = 1;
@@ -157,7 +187,7 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
     wrap3d.classList.add('pack-exiting');
     setTimeout(() => {
       if (ribbons) ribbons.reset();
-      if (onTearComplete) onTearComplete(data);
+      if (cbTearComplete) cbTearComplete(data);
     }, 450);
   };
 
@@ -269,14 +299,45 @@ export function mountInteractivePack(container, packId, count, { onPrepareOpen, 
     }
   });
 
-  const multiBtn = container.querySelector('#btn-multi-open');
-  if (multiBtn) {
-    multiBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (torn) return;
-      if (tearAnimRaf) cancelAnimationFrame(tearAnimRaf);
-      // Directly tear open the pack on stage and sequentially reveal all opened packs!
-      runAutoTear(count);
-    });
-  }
+  const bindMultiBtn = () => {
+    const multiBtn = countSlot.querySelector('#btn-multi-open');
+    if (multiBtn) {
+      multiBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (torn) return;
+        if (tearAnimRaf) cancelAnimationFrame(tearAnimRaf);
+        // Directly tear open the pack on stage and sequentially reveal all opened packs!
+        runAutoTear(curCount);
+      });
+    }
+  };
+  bindMultiBtn();
+
+  activeMount = {
+    container,
+    packId: curPackId,
+    count: curCount,
+    torn: false,
+    updateInPlace(nextPackId, nextCount, cbs) {
+      cbPrepare = cbs.onPrepareOpen;
+      cbTearComplete = cbs.onTearComplete;
+      if (nextPackId !== curPackId) {
+        curPackId = nextPackId;
+        lastPackId = nextPackId;
+        activeMount.packId = nextPackId;
+        const nextDef = PACK_KINDS[nextPackId] || PACK_KINDS.base;
+        trigger.setAttribute('aria-label', `开启 ${nextDef.name}`);
+        renderer.setPack(nextPackId, true);
+      }
+      if (nextCount !== curCount) {
+        curCount = nextCount;
+        activeMount.count = nextCount;
+        countSlot.innerHTML =
+          curCount > 1
+            ? `<button type="button" id="btn-multi-open" class="multi-open-pill" aria-label="连开 ${curCount} 包">×${curCount}</button>`
+            : `<div class="pack-count-badge">×${curCount}</div>`;
+        bindMultiBtn();
+      }
+    },
+  };
 }

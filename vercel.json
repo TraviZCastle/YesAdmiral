@@ -4,5 +4,25 @@
       "source": "/api/:path*",
       "destination": "https://yesadmiral.netlify.app/api/:path*"
     }
+  ],
+  "headers": [
+    {
+      "source": "/(js|data)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/styles.css",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/(index\\.html)?",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    }
   ]
 }

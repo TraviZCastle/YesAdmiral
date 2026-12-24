@@ -938,20 +938,46 @@ async function fetchJsonWithRetry(url, retries = 2) {
 }
 
 let extendedRosterPromise = null;
+const ROSTER_CACHE_KEY = 'baiwan_ext_roster_v90';
+
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=89'],
-    ['SSR', './data/roster-ssr.json?v=89'],
-    ['SR',  './data/roster-sr.json?v=89'],
+    ['UR',  './data/roster-ur.json?v=93'],
+    ['SSR', './data/roster-ssr.json?v=93'],
+    ['SR',  './data/roster-sr.json?v=93'],
   ];
-  extendedRosterPromise = Promise.all(
-    tiers.map(([rar, url]) =>
-      fetchJsonWithRetry(url, 2)
-        .then((rows) => ({ rar, rows, ok: Array.isArray(rows) }))
-        .catch(() => ({ rar, rows: [], ok: false }))
-    )
-  ).then((shards) => {
+
+  // Fast path: reuse parsed shards from sessionStorage within the same browser session (0 network wait!)
+  let cachedShards = null;
+  try {
+    const raw = sessionStorage.getItem(ROSTER_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length === 3 && parsed.every((s) => Array.isArray(s.rows) && s.rows.length > 0)) {
+        cachedShards = parsed;
+      }
+    }
+  } catch {}
+
+  const shardsPromise = cachedShards
+    ? Promise.resolve(cachedShards)
+    : Promise.all(
+        tiers.map(([rar, url]) =>
+          fetchJsonWithRetry(url, 2)
+            .then((rows) => ({ rar, rows, ok: Array.isArray(rows) }))
+            .catch(() => ({ rar, rows: [], ok: false }))
+        )
+      ).then((shards) => {
+        if (shards.every((s) => s.ok && s.rows.length > 0)) {
+          try {
+            sessionStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify(shards));
+          } catch {}
+        }
+        return shards;
+      });
+
+  extendedRosterPromise = shardsPromise.then((shards) => {
     let anyFailed = false;
     for (const { rar, rows, ok } of shards) {
       if (!ok) {

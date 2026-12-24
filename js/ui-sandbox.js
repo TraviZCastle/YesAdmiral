@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=89';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=89';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=89';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=89';
-import { createCompactCardElement } from './ui-card.js?v=89';
-import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=89';
+import { STATS } from './config.js?v=93';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=93';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=93';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=93';
+import { createCompactCardElement } from './ui-card.js?v=93';
+import { renderPortraitDataUrl } from './pixel-art.js?v=93';
+import { getTodayDateKey } from './ui-wordle.js?v=93';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -23,6 +23,8 @@ export const SANDBOX_ROLES = [
 ];
 
 export const SANDBOX_REWARD_PACK = 'goldLegends'; // 传奇名将金包 ×1
+export const SANDBOX_STREAK_DAYS = 7;             // 1-week consecutive daily wins
+export const SANDBOX_STREAK_REWARD_PACK = 'lucky'; // 幸运包 ×1
 
 // 4-char global titles when all 5 generals share the same Region or Era (+2% global)
 export const FULL_REGION_TITLES = {
@@ -378,12 +380,39 @@ export function ensureSandboxState(state) {
   return state.sandbox;
 }
 
+export function getEffectiveSandboxStreak(state) {
+  const sb = ensureSandboxState(state);
+  const today = sb.date;
+  const yest = getTodayDateKey(new Date(Date.now() - 86400000));
+  if (sb.lastWinDate !== today && sb.lastWinDate !== yest) return 0;
+  return Math.max(0, Number(sb.streak) || 0);
+}
+
+export function isSandboxStreakRewardPending(state) {
+  const sb = ensureSandboxState(state);
+  const streak = getEffectiveSandboxStreak(state);
+  return (
+    sb.wonDate === sb.date &&
+    streak >= SANDBOX_STREAK_DAYS &&
+    streak % SANDBOX_STREAK_DAYS === 0 &&
+    sb.streakRewardClaimedDate !== sb.date
+  );
+}
+
 export function claimSandboxDailyReward(state) {
   const sb = ensureSandboxState(state);
-  if (sb.wonDate !== sb.date || sb.rewardClaimedDate === sb.date) return false;
-  sb.rewardClaimedDate = sb.date;
-  addPacks(state, SANDBOX_REWARD_PACK, 1);
-  return true;
+  const claimDaily = sb.wonDate === sb.date && sb.rewardClaimedDate !== sb.date;
+  const claimStreak = isSandboxStreakRewardPending(state);
+  if (!claimDaily && !claimStreak) return { claimedDaily: false, claimedStreak: false };
+  if (claimDaily) {
+    sb.rewardClaimedDate = sb.date;
+    addPacks(state, SANDBOX_REWARD_PACK, 1);
+  }
+  if (claimStreak) {
+    sb.streakRewardClaimedDate = sb.date;
+    addPacks(state, SANDBOX_STREAK_REWARD_PACK, 1);
+  }
+  return { claimedDaily: claimDaily, claimedStreak: claimStreak };
 }
 
 export function validateSandboxLineup(cards) {
@@ -777,13 +806,17 @@ export function buildSmartLineupPresets(allCards, challenge) {
       rankTotal += calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, luck.expected);
       if (info.fortuneHit) fortuneHits++;
       if (brD > 0) counterHits++;
+      const personalBuffs = info.buffs.map((b) => ({ cls: b.cls, short: b.short }));
+      if (brD > 0) {
+        personalBuffs.push({ cls: 'gold', short: `克制+${Math.round(brD * 100)}%` });
+      }
       members.push({
         slotIdx: i,
         role,
         card,
         portraitUrl: renderPortraitDataUrl(card),
-        faction: card.faction || '史实',
-        branchLabel: getFeatureMeta(`branch:${info.f.branch}`)?.label || '',
+        rawScore: info.cardScore,
+        buffs: personalBuffs,
         power,
       });
     }
@@ -875,7 +908,7 @@ export function buildSmartCounterSlots(allCards, challenge) {
   return presets.length ? presets[0].uids : [null, null, null, null, null];
 }
 
-// Build interactive Smart Lineup Presets modal content (2~6 schemes with simplified member rows)
+// Build interactive Smart Lineup Presets modal content (2~6 collapsible schemes; click title block to expand/collapse)
 export function createSmartPresetsModalContent(presets, { onSelectPreset } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sb-presets-modal';
@@ -886,38 +919,47 @@ export function createSmartPresetsModalContent(presets, { onSelectPreset } = {})
   }
 
   wrap.innerHTML = `
-    <p class="modal-lead">已基于你的图鉴与今日战场环境生成 <strong>${presets.length} 套</strong>推荐方案，点击即可一键布阵：</p>
+    <p class="modal-lead">已生成 <strong>${presets.length} 套</strong>推荐方案，点击方案标题展开查看将领与个人加成：</p>
     <div class="sb-presets-list">
       ${presets
         .map(
           (p, idx) => `
         <div class="sb-preset-card${idx === 0 ? ' is-top' : ''}" data-preset-idx="${idx}">
-          <div class="sb-preset-head">
+          <button type="button" class="sb-preset-head" aria-expanded="false">
             <div class="sb-preset-title-row">
               <span class="sb-preset-num">${idx + 1}</span>
               <strong class="sb-preset-name">${esc(p.name)}</strong>
               ${idx === 0 ? `<span class="sb-preset-rec">推荐</span>` : ''}
               <span class="sb-preset-total">总 ${p.totalPower.toFixed(1)}</span>
+              <span class="sb-preset-caret" aria-hidden="true">▾</span>
             </div>
             <div class="sb-preset-buffs">
               ${p.buffTags.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.label)}</span>`).join('')}
             </div>
+          </button>
+          <div class="sb-preset-body">
+            <div class="sb-preset-members">
+              ${p.members
+                .map(
+                  (m) => `
+                <div class="sb-pm-row">
+                  <img class="sb-pm-icon" src="${m.portraitUrl}" alt="${esc(m.card.name)}" />
+                  <span class="sb-pm-name" title="${esc(m.card.name)}">${esc(m.card.name)}</span>
+                  <div class="sb-pm-buffs">
+                    ${
+                      m.buffs && m.buffs.length
+                        ? m.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('')
+                        : `<span class="sb-pm-nobuff">无个人加成</span>`
+                    }
+                  </div>
+                  <span class="sb-pm-pow" title="卡牌原数值">${m.rawScore}</span>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+            <button type="button" class="pill-btn-primary sb-preset-apply-btn" data-apply-idx="${idx}">选用此阵</button>
           </div>
-          <div class="sb-preset-members">
-            ${p.members
-              .map(
-                (m) => `
-              <div class="sb-pm-row">
-                <img class="sb-pm-icon" src="${m.portraitUrl}" alt="${esc(m.card.name)}" />
-                <span class="sb-pm-name">${esc(m.card.name)}</span>
-                <span class="sb-pm-meta">${esc(m.faction)}·${esc(m.branchLabel)}</span>
-                <span class="sb-pm-pow">${m.power.toFixed(1)}</span>
-              </div>
-            `
-              )
-              .join('')}
-          </div>
-          <button type="button" class="pill-btn-primary sb-preset-apply-btn" data-apply-idx="${idx}">选用此阵</button>
         </div>
       `
         )
@@ -925,8 +967,20 @@ export function createSmartPresetsModalContent(presets, { onSelectPreset } = {})
     </div>
   `;
 
+  wrap.querySelectorAll('.sb-preset-card').forEach((cardEl) => {
+    const headBtn = cardEl.querySelector('.sb-preset-head');
+    if (headBtn) {
+      headBtn.addEventListener('click', () => {
+        const nextOpen = !cardEl.classList.contains('is-open');
+        cardEl.classList.toggle('is-open', nextOpen);
+        headBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      });
+    }
+  });
+
   wrap.querySelectorAll('[data-apply-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const idx = Number(btn.dataset.applyIdx);
       const preset = presets[idx];
       if (preset && onSelectPreset) onSelectPreset(preset);
@@ -1286,7 +1340,17 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const playerCards = sb.slots.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null));
   const check = validateSandboxLineup(playerCards);
   const wonToday = sb.wonDate === sb.date;
-  const rewardPending = wonToday && sb.rewardClaimedDate !== sb.date;
+  const dailyPending = wonToday && sb.rewardClaimedDate !== sb.date;
+  const streakPending = isSandboxStreakRewardPending(state);
+  const rewardPending = dailyPending || streakPending;
+  const curStreak = getEffectiveSandboxStreak(state);
+  const cycleDay = curStreak > 0 ? ((curStreak - 1) % SANDBOX_STREAK_DAYS) + 1 : 0;
+  const claimBannerText =
+    dailyPending && streakPending
+      ? '领取今日首胜金包 + 7 日连胜幸运包'
+      : streakPending
+      ? '领取 7 日连胜奖励：幸运包 ×1'
+      : '领取今日首胜奖励：传奇名将金包 ×1';
 
   const lastOut = sb.lastReport ? getReportOutcome(sb.lastReport) : null;
   const lastDraws = sb.lastReport ? (sb.lastReport.draws || 0) : 0;
@@ -1328,9 +1392,16 @@ export function renderSandboxView(container, state, callbacks = {}) {
             <strong class="sb-env-val">${challenge.fortune.label} +${challenge.fortunePct}%</strong>
           </div>
         </div>
+        <div class="sb-streak-strip">
+          <span class="sb-streak-lbl">7日连胜赠幸运包</span>
+          <div class="sb-streak-dots" aria-label="本周连胜进度 ${cycleDay} / ${SANDBOX_STREAK_DAYS} 天">
+            ${Array.from({ length: SANDBOX_STREAK_DAYS }, (_, i) => `<span class="sb-sdot${i < cycleDay ? ' lit' : ''}${i === SANDBOX_STREAK_DAYS - 1 ? ' goal' : ''}"></span>`).join('')}
+          </div>
+          <strong class="sb-streak-cnt">${cycleDay}/${SANDBOX_STREAK_DAYS}天</strong>
+        </div>
         ${
           rewardPending
-            ? `<button type="button" id="sb-btn-claim-banner" class="pill-btn-primary sb-claim-banner-btn">领取今日首胜奖励：传奇名将金包 ×1</button>`
+            ? `<button type="button" id="sb-btn-claim-banner" class="pill-btn-primary sb-claim-banner-btn">${claimBannerText}</button>`
             : ''
         }
       </section>
@@ -1492,7 +1563,9 @@ export function renderSandboxView(container, state, callbacks = {}) {
         sb.lastWinDate = sb.date;
       }
     }
-    const canClaimReward = report.victory && sb.rewardClaimedDate !== sb.date;
+    const canClaimReward =
+      report.victory &&
+      (sb.rewardClaimedDate !== sb.date || isSandboxStreakRewardPending(state));
     if (onStateChanged) onStateChanged();
     renderSandboxView(container, state, callbacks);
     if (onShowBattleReport) {

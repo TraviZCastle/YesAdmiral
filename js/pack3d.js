@@ -3,24 +3,77 @@
 // radiating foil creases, Blinn-Phong specular + Fresnel rim, and two-pass 3D curling tear strip
 // from 100bcards-cloud.pages.dev, themed for 《百万雄兵》!
 
-import { PACK_KINDS } from './data-packs.js?v=89';
+import { PACK_KINDS } from './data-packs.js?v=93';
 
-const PACK_THEMES = {
-  indigo:   { bg: ['#382b78', '#221c52', '#141136'], glow: '#8fa8ff', accent: '#6d5bd0', foil: false },
-  cobalt:   { bg: ['#2f74e8', '#1c4ec0', '#102b75'], glow: '#7ec4ff', accent: '#3b82f6', foil: true },
-  royal:    { bg: ['#874ef0', '#5825b8', '#2f1169'], glow: '#d4a6ff', accent: '#9333ea', foil: true },
-  amethyst: { bg: ['#a64ef2', '#6a1cb8', '#390b66'], glow: '#e2a6ff', accent: '#a855f7', foil: true },
-  gold:     { bg: ['#e8b638', '#b57412', '#5e3504'], glow: '#fff0a6', accent: '#eab308', foil: true },
-  prism:    { bg: ['#ec4899', '#7c3aed', '#0284c7'], glow: '#fde68a', accent: '#f472b6', foil: true },
-  crimson:  { bg: ['#c42b2b', '#821818', '#420a0c'], glow: '#ff9e8a', accent: '#dc2626', foil: false },
-  navy:     { bg: ['#244da8', '#17306e', '#0c1a40'], glow: '#8eb8ff', accent: '#2563eb', foil: false },
-  teal:     { bg: ['#14857c', '#0e5954', '#083330'], glow: '#7ef2e6', accent: '#14b8a6', foil: false },
-  burgundy: { bg: ['#a81d46', '#6b102c', '#3b0717'], glow: '#ff9ec0', accent: '#e11d48', foil: false },
-  ochre:    { bg: ['#c26519', '#823f0d', '#472004'], glow: '#ffd08a', accent: '#d97706', foil: false },
-  slate:    { bg: ['#52657d', '#344254', '#1b2430'], glow: '#b8d0e8', accent: '#64748b', foil: false },
-  bronze:   { bg: ['#a66232', '#6e3d1b', '#3b1e0a'], glow: '#ffcca3', accent: '#b45309', foil: false },
-  ocean:    { bg: ['#0e87cc', '#0b568a', '#063152'], glow: '#82d8ff', accent: '#0284c7', foil: false },
-  emerald:  { bg: ['#0f9668', '#0a6345', '#053827'], glow: '#82f5c8', accent: '#10b981', foil: false },
+// 5 Core Reserved Color Families (Ash-White / Blue / Purple / Gold / UR-Prism)
+// + 22 Balanced Non-Colliding Special Pack Themes (Cinnabar / Rosewood / Orange-Copper / Umber-Wood / Onyx-Charcoal / Teal / Jade-Green)
+export const PACK_THEMES = {
+  // === 5 Exclusive Core Packs ===
+  silver:          { label: '银霜灰白',   bg: ['#eaedf1', '#c7cdd6', '#8993a3'], glow: '#ffffff', accent: '#64748b', foil: false, light: true },
+  cobalt:          { label: '精锐钴蓝',   bg: ['#2563eb', '#1d4ed8', '#0f256e'], glow: '#93c5fd', accent: '#3b82f6', foil: true },
+  royal:           { label: '名将皇紫',   bg: ['#9333ea', '#5b21b6', '#2e1065'], glow: '#d8b4fe', accent: '#a855f7', foil: true },
+  gold:            { label: '传奇鎏金',   bg: ['#eab308', '#b45309', '#5c2d04'], glow: '#fef08a', accent: '#eab308', foil: true },
+  prism:           { label: 'UR 虹彩',    bg: ['#ec4899', '#7c3aed', '#0284c7'], glow: '#fde68a', accent: '#f472b6', foil: true },
+
+  // === 4 Era Packs (Chronicle astrolabe motif) ===
+  bronzeUmber:     { label: '古青铜褐',   bg: ['#7c5836', '#4d341c', '#26180b'], glow: '#e0be96', accent: '#9a6b3e', foil: false, pattern: 'chronicle' },
+  rosewood:        { label: '紫檀红木',   bg: ['#7a2832', '#4d161e', '#24080c'], glow: '#f3b3bc', accent: '#9e3644', foil: false, pattern: 'chronicle' },
+  burntSienna:     { label: '焦赭陶橙',   bg: ['#b54516', '#73270a', '#361004'], glow: '#fdba74', accent: '#d95b26', foil: false, pattern: 'chronicle' },
+  oliveDrab:       { label: '军用橄榄绿', bg: ['#4d5d42', '#313d2a', '#182014'], glow: '#c8d6b9', accent: '#657a56', foil: false, pattern: 'chronicle' },
+
+  // === 6 Region Packs (Cartographic contour motif) ===
+  cinnabarLacquer: { label: '朱砂漆木',   bg: ['#962f23', '#5e1b14', '#2e0b08'], glow: '#f5b0a6', accent: '#b83c2e', foil: false, pattern: 'theater' },
+  onyxSteel:       { label: '玄铁曜黑',   bg: ['#2a2d36', '#191b22', '#0a0b0f'], glow: '#c8d0e0', accent: '#484e5e', foil: false, pattern: 'theater' },
+  turquoise:       { label: '孔雀松石青', bg: ['#0e7490', '#094d61', '#042733'], glow: '#67e8f9', accent: '#06b6d4', foil: false, pattern: 'theater' },
+  bambooGreen:     { label: '幽篁竹青',   bg: ['#2d6a4f', '#1b4332', '#0b2118'], glow: '#95d5b2', accent: '#40916c', foil: false, pattern: 'theater' },
+  camelLeather:    { label: '大漠驼革棕', bg: ['#8c5a2b', '#5c3919', '#2e1b0a'], glow: '#e6c299', accent: '#a86f38', foil: false, pattern: 'theater' },
+  terracotta:      { label: '峡谷赤陶橙', bg: ['#c2561a', '#7d330c', '#3b1604'], glow: '#fdba8c', accent: '#de6928', foil: false, pattern: 'theater' },
+
+  // === 6 Branch Packs (Tactical armor diamond-grid motif) ===
+  ironCharcoal:    { label: '锻铁墨灰',   bg: ['#36322f', '#221f1d', '#0f0e0d'], glow: '#d6cdc5', accent: '#544e49', foil: false, pattern: 'tactical' },
+  saddleCopper:    { label: '赤铜鞍橙',   bg: ['#a84c14', '#6b2d09', '#331303'], glow: '#fdb984', accent: '#c95e1c', foil: false, pattern: 'tactical' },
+  espressoIron:    { label: '黑胡桃焦褐', bg: ['#4f3422', '#301f14', '#170e09'], glow: '#d6b69c', accent: '#6b4d37', foil: false, pattern: 'tactical' },
+  darkMahogany:    { label: '玄漆暗檀',   bg: ['#5c2620', '#381512', '#1a0807'], glow: '#e8b3ad', accent: '#7d362e', foil: false, pattern: 'tactical' },
+  deepTeal:        { label: '深海碧青',   bg: ['#0b6b73', '#07464c', '#032428'], glow: '#7de3eb', accent: '#0e8a94', foil: false, pattern: 'tactical' },
+  celadonSage:     { label: '青瓷翠绿',   bg: ['#3b7a57', '#244f38', '#10261b'], glow: '#a7e8c3', accent: '#4d9c70', foil: false, pattern: 'tactical' },
+
+  // === 6 Identity & Fortune Packs (Imperial seal sunburst motif) ===
+  obsidianBronze:  { label: '玄黑古铜漆', bg: ['#2b241d', '#1a1510', '#0d0a07'], glow: '#e8c492', accent: '#544535', foil: false, pattern: 'seal' },
+  flameOrange:     { label: '烈焰战橘',   bg: ['#d45513', '#8c3208', '#421503'], glow: '#ffc294', accent: '#eb651e', foil: false, pattern: 'seal' },
+  malachite:       { label: '孔雀石翠绿', bg: ['#047857', '#065f46', '#022c22'], glow: '#6ee7b7', accent: '#10b981', foil: false, pattern: 'seal' },
+  walnutWood:      { label: '胡桃粮木棕', bg: ['#6b4f35', '#45311f', '#21160d'], glow: '#dec1a4', accent: '#876545', foil: false, pattern: 'seal' },
+  burgundyOnyx:    { label: '绛墨曜石',   bg: ['#4a1d28', '#2c1018', '#14060a'], glow: '#e6b0bd', accent: '#6e2c3c', foil: false, pattern: 'seal' },
+  mintJade:        { label: '灵玉青碧',   bg: ['#148573', '#0d594d', '#052e28'], glow: '#86f2df', accent: '#1aa68f', foil: false, pattern: 'seal' },
+};
+
+export const PACK_MARK_MAP = {
+  base: '兵',
+  rare: '锐',
+  superRare: '将',
+  goldLegends: '圣',
+  lucky: '幸',
+  china: '华',
+  europe: '欧',
+  med: '海',
+  eastasia: '东',
+  steppe: '亚',
+  americas: '美',
+  classical: '古',
+  medieval: '中',
+  earlymodern: '近',
+  modern: '现',
+  command: '统',
+  valor: '勇',
+  strategist: '谋',
+  logistics: '粮',
+  prestige: '威',
+  fortune: '运',
+  branch_infantry: '步',
+  branch_cavalry: '骑',
+  branch_siege: '远',
+  branch_combined: '军',
+  branch_navy: '舰',
+  branch_strategist: '奇',
 };
 
 export const TIER_GLOW_RGB = [
@@ -219,7 +272,8 @@ function buildPackTextureCanvas(packId) {
   if (textureCanvasCache.has(packId)) return textureCanvasCache.get(packId);
 
   const def = PACK_KINDS[packId] || PACK_KINDS.base;
-  const theme = PACK_THEMES[def.theme] || PACK_THEMES.indigo;
+  const theme = PACK_THEMES[def.theme] || PACK_THEMES.silver;
+  const isLight = Boolean(theme.light);
 
   const W = 512;
   const H = 740;
@@ -228,7 +282,7 @@ function buildPackTextureCanvas(packId) {
   c.height = H;
   const ctx = c.getContext('2d');
 
-  // 1. Deep space / metallic foil gradient background
+  // 1. Metallic foil gradient background
   const bg = ctx.createLinearGradient(0, 0, W * 0.35, H);
   bg.addColorStop(0, theme.bg[0]);
   bg.addColorStop(0.55, theme.bg[1]);
@@ -236,15 +290,81 @@ function buildPackTextureCanvas(packId) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
+  // Bespoke geometric group motif for special packs (distinct silhouette texture per pack category!)
+  if (theme.pattern) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 66, W, H - 132);
+    ctx.clip();
+    const pcx = W * 0.5;
+    const pcy = H * 0.435;
+    ctx.strokeStyle = 'rgba(255, 250, 232, 0.11)';
+    ctx.lineWidth = 1.6;
+    if (theme.pattern === 'chronicle') {
+      // Concentric astrolabe rings & 24 chronicle ticks
+      for (const r of [165, 210, 255, 305]) {
+        ctx.beginPath();
+        ctx.arc(pcx, pcy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 24; i++) {
+        const a = (i * Math.PI * 2) / 24;
+        ctx.beginPath();
+        ctx.moveTo(pcx + Math.cos(a) * 165, pcy + Math.sin(a) * 165);
+        ctx.lineTo(pcx + Math.cos(a) * 210, pcy + Math.sin(a) * 210);
+        ctx.stroke();
+      }
+    } else if (theme.pattern === 'theater') {
+      // Cartographic latitude/longitude arcs across the pouch
+      for (let y = 110; y <= H - 110; y += 54) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.quadraticCurveTo(W * 0.5, y + (y < pcy ? -22 : 22), W, y);
+        ctx.stroke();
+      }
+      for (let x = 64; x <= W - 64; x += 76) {
+        ctx.beginPath();
+        ctx.moveTo(x, 66);
+        ctx.quadraticCurveTo(x + (x < pcx ? -24 : 24), pcy, x, H - 66);
+        ctx.stroke();
+      }
+    } else if (theme.pattern === 'tactical') {
+      // Diagonal armor diamond weave
+      const step = 46;
+      for (let d = -H; d < W + H; d += step) {
+        ctx.beginPath();
+        ctx.moveTo(d, 66);
+        ctx.lineTo(d + H, H - 66);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(d, H - 66);
+        ctx.lineTo(d + H, 66);
+        ctx.stroke();
+      }
+    } else if (theme.pattern === 'seal') {
+      // Imperial seal corner frame + subtle 16-ray sunburst
+      ctx.strokeRect(24, 84, W - 48, H - 168);
+      ctx.strokeRect(34, 94, W - 68, H - 188);
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI * 2) / 16;
+        ctx.beginPath();
+        ctx.moveTo(pcx + Math.cos(a) * 145, pcy + Math.sin(a) * 145);
+        ctx.lineTo(pcx + Math.cos(a) * 340, pcy + Math.sin(a) * 340);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // Radial central nebula / battlefield aura
   const neb = ctx.createRadialGradient(W * 0.5, H * 0.435, 10, W * 0.5, H * 0.435, W * 0.54);
-  neb.addColorStop(0, 'rgba(255, 245, 215, 0.32)');
-  neb.addColorStop(0.45, 'rgba(255, 255, 255, 0.07)');
+  neb.addColorStop(0, isLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 245, 215, 0.28)');
+  neb.addColorStop(0.45, isLight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.06)');
   neb.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = neb;
   ctx.fillRect(0, 0, W, H);
 
-  // Prismatic diagonal foil bands for rare/gold/purple packs
+  // Prismatic diagonal foil bands for rare/gold/purple/lucky packs
   if (theme.foil) {
     ctx.save();
     ctx.globalCompositeOperation = 'soft-light';
@@ -259,14 +379,16 @@ function buildPackTextureCanvas(packId) {
     ctx.restore();
   }
 
-  // Starfield & 4-point foil sparkles (just like 100bcards' paintSpace!)
+  // Starfield & 4-point foil sparkles
   let seed = packId.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0), 17) >>> 0;
   const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < 65; i++) {
     const sx = rand() * W;
     const sy = 70 + rand() * (H - 140);
     const sr = 0.9 + rand() * 2.2;
-    ctx.fillStyle = `rgba(255,255,255,${(0.25 + rand() * 0.65).toFixed(2)})`;
+    ctx.fillStyle = isLight
+      ? `rgba(40, 48, 62, ${(0.12 + rand() * 0.24).toFixed(2)})`
+      : `rgba(255,255,255,${(0.25 + rand() * 0.65).toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
@@ -276,7 +398,7 @@ function buildPackTextureCanvas(packId) {
     const sx = 44 + rand() * (W - 88);
     const sy = 110 + rand() * (H - 220);
     const sz = 6 + rand() * 10;
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.85)';
     ctx.beginPath();
     ctx.moveTo(sx, sy - sz);
     ctx.quadraticCurveTo(sx, sy, sx + sz, sy);
@@ -286,26 +408,26 @@ function buildPackTextureCanvas(packId) {
     ctx.fill();
   }
 
-  // 2. Top & bottom dark crimp seal bars
-  ctx.fillStyle = 'rgba(10, 8, 22, 0.34)';
+  // 2. Top & bottom crimp seal bars
+  ctx.fillStyle = isLight ? 'rgba(42, 50, 64, 0.28)' : 'rgba(10, 8, 22, 0.34)';
   ctx.fillRect(0, 0, W, 64);
   ctx.fillRect(0, H - 64, W, 64);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.fillStyle = isLight ? 'rgba(30, 41, 59, 0.25)' : 'rgba(255, 255, 255, 0.25)';
   ctx.fillRect(0, 64, W, 2);
   ctx.fillRect(0, H - 66, W, 2);
 
-  // 3. Top-right white card-count pill ("1 张卡" / "3 张卡" / "1~8 张卡")
+  // 3. Top-right card-count pill ("1 张卡" / "3 张卡" / "1 或 3 张卡")
   const pillText = def.cardsLabel || `${def.cards} 张卡`;
   ctx.font = '900 24px -apple-system, "PingFang SC", sans-serif';
   const tw = ctx.measureText(pillText).width;
   const pw = tw + 34;
   const px = W - pw - 26;
   const py = 92;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.fillStyle = isLight ? 'rgba(30, 36, 48, 0.88)' : 'rgba(255, 255, 255, 0.94)';
   ctx.beginPath();
   ctx.roundRect(px, py, pw, 42, 21);
   ctx.fill();
-  ctx.fillStyle = '#1d1726';
+  ctx.fillStyle = isLight ? '#f8fafc' : '#1d1726';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(pillText, px + pw / 2, py + 22);
@@ -317,7 +439,7 @@ function buildPackTextureCanvas(packId) {
 
   // Outer luminous halo
   const halo = ctx.createRadialGradient(cx, cy, rad * 0.72, cx, cy, rad * 1.38);
-  halo.addColorStop(0, 'rgba(255, 240, 195, 0.52)');
+  halo.addColorStop(0, isLight ? 'rgba(30, 41, 59, 0.22)' : 'rgba(255, 240, 195, 0.48)');
   halo.addColorStop(1, 'rgba(255, 240, 195, 0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
@@ -326,32 +448,41 @@ function buildPackTextureCanvas(packId) {
 
   // Metallic sphere medallion base
   const sphere = ctx.createRadialGradient(cx - 38, cy - 42, 16, cx, cy, rad);
-  sphere.addColorStop(0, '#fff7dc');
-  sphere.addColorStop(0.28, theme.glow);
-  sphere.addColorStop(0.72, theme.bg[0]);
-  sphere.addColorStop(1, '#120d21');
+  if (isLight) {
+    sphere.addColorStop(0, '#f8fafc');
+    sphere.addColorStop(0.32, '#94a3b8');
+    sphere.addColorStop(0.75, '#475569');
+    sphere.addColorStop(1, '#1e293b');
+  } else {
+    sphere.addColorStop(0, '#fff7dc');
+    sphere.addColorStop(0.28, theme.glow);
+    sphere.addColorStop(0.72, theme.bg[0]);
+    sphere.addColorStop(1, '#120d21');
+  }
   ctx.fillStyle = sphere;
   ctx.beginPath();
   ctx.arc(cx, cy, rad, 0, Math.PI * 2);
   ctx.fill();
 
   // Embossed double laurel/compass rings
-  ctx.strokeStyle = 'rgba(255, 244, 204, 0.82)';
+  const ringCol = isLight ? 'rgba(241, 245, 249, 0.92)' : 'rgba(255, 244, 204, 0.82)';
+  ctx.strokeStyle = ringCol;
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(cx, cy, rad - 8, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255, 244, 204, 0.35)';
+  ctx.strokeStyle = isLight ? 'rgba(241, 245, 249, 0.42)' : 'rgba(255, 244, 204, 0.35)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(cx, cy, rad - 22, 0, Math.PI * 2);
   ctx.stroke();
 
   // Crisp vector crossed halberds & imperial shield inside medallion
+  const metalInk = isLight ? '#f1f5f9' : '#ffe58f';
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.strokeStyle = '#fff9e6';
+  ctx.strokeStyle = isLight ? '#ffffff' : '#fff9e6';
   ctx.lineWidth = 9;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -360,7 +491,7 @@ function buildPackTextureCanvas(packId) {
   ctx.stroke();
 
   // Halberd spear tips
-  ctx.fillStyle = '#ffe58f';
+  ctx.fillStyle = metalInk;
   const drawTip = (tx, ty, flip) => {
     ctx.beginPath();
     ctx.moveTo(tx, ty);
@@ -373,8 +504,8 @@ function buildPackTextureCanvas(packId) {
   drawTip(-72, -70, -1);
 
   // Center Heraldic Shield
-  ctx.fillStyle = 'rgba(22, 16, 36, 0.88)';
-  ctx.strokeStyle = '#ffe58f';
+  ctx.fillStyle = isLight ? 'rgba(30, 41, 59, 0.92)' : 'rgba(22, 16, 36, 0.88)';
+  ctx.strokeStyle = metalInk;
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.moveTo(0, -50);
@@ -387,36 +518,26 @@ function buildPackTextureCanvas(packId) {
   ctx.fill();
   ctx.stroke();
 
-  // Calligraphic "将" or Star emblem inside shield
-  ctx.fillStyle = '#ffe58f';
+  // Calligraphic emblem inside shield (unique per pack!)
+  ctx.fillStyle = metalInk;
   ctx.font = '900 48px "Songti SC", "STSong", "PingFang SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const markMap = {
-    goldLegends: '圣',
-    command: '统',
-    strategist: '谋',
-    logistics: '粮',
-    prestige: '威',
-    fortune: '运',
-    valor: '勇',
-    steppe: '骑',
-  };
-  const mark = markMap[def.id] || '将';
+  const mark = PACK_MARK_MAP[def.id] || '将';
   ctx.fillText(mark, 0, 6);
   ctx.restore();
 
-  // 5. Centered dark title pill (matches 100bcards' "Basic Pack" pill!)
+  // 5. Centered dark title pill
   const title = def.name;
   ctx.font = '900 34px -apple-system, "PingFang SC", sans-serif';
   const tWidth = Math.max(240, ctx.measureText(title).width + 64);
   const bx = (W - tWidth) / 2;
   const by = 486;
-  ctx.fillStyle = 'rgba(18, 14, 30, 0.62)';
+  ctx.fillStyle = isLight ? 'rgba(24, 30, 42, 0.86)' : 'rgba(18, 14, 30, 0.62)';
   ctx.beginPath();
   ctx.roundRect(bx, by, tWidth, 64, 18);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
@@ -453,6 +574,19 @@ function buildPackTextureCanvas(packId) {
 }
 
 const miniArtworkUrlCache = new Map();
+let _supportsWebPEncode = null;
+function supportsWebPEncode() {
+  if (_supportsWebPEncode !== null) return _supportsWebPEncode;
+  try {
+    const t = document.createElement('canvas');
+    t.width = 2;
+    t.height = 2;
+    _supportsWebPEncode = t.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch {
+    _supportsWebPEncode = false;
+  }
+  return _supportsWebPEncode;
+}
 
 // Generates a static 2D foil pack image matching the exact 3D pack artwork & sawtooth silhouette
 // Pure static color shading for metallic material (no animation, matte crimp seal bars)
@@ -550,7 +684,7 @@ export function getPackMiniArtworkUrl(packId) {
   ctx.restore();
   ctx.restore();
 
-  const url = c.toDataURL('image/png');
+  const url = supportsWebPEncode() ? c.toDataURL('image/webp', 0.90) : c.toDataURL('image/png');
   miniArtworkUrlCache.set(packId, url);
   return url;
 }

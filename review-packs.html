@@ -578,39 +578,17 @@
 <div class="toast" id="toast"></div>
 
 <script type="module">
-  import { PACK_GROUPS, PACK_KINDS } from './js/data-packs.js?v=89';
-  import { getPackMiniArtworkUrl, Pack3DRenderer } from './js/pack3d.js?v=89';
+  import { PACK_GROUPS, PACK_KINDS } from './js/data-packs.js?v=93';
+  import { getPackMiniArtworkUrl, Pack3DRenderer, PACK_THEMES, PACK_MARK_MAP } from './js/pack3d.js?v=93';
 
   const STORAGE_KEY = 'baiwan_pack_wrapper_review_v1';
   const THEME_KEY = 'baiwan_pack_review_theme';
 
-  const THEME_META = {
-    indigo:   { label: '靛青 indigo',    bg: ['#382b78', '#141136'], foil: false },
-    cobalt:   { label: '钴蓝 cobalt',    bg: ['#2f74e8', '#102b75'], foil: true },
-    royal:    { label: '皇紫 royal',     bg: ['#874ef0', '#2f1169'], foil: true },
-    amethyst: { label: '紫晶 amethyst',  bg: ['#a64ef2', '#390b66'], foil: true },
-    gold:     { label: '鎏金 gold',      bg: ['#e8b638', '#5e3504'], foil: true },
-    prism:    { label: '虹彩 prism',     bg: ['#ec4899', '#0284c7'], foil: true },
-    crimson:  { label: '朱红 crimson',   bg: ['#c42b2b', '#420a0c'], foil: false },
-    navy:     { label: '深海 navy',      bg: ['#244da8', '#0c1a40'], foil: false },
-    teal:     { label: '青碧 teal',      bg: ['#14857c', '#083330'], foil: false },
-    burgundy: { label: '酒红 burgundy',  bg: ['#a81d46', '#3b0717'], foil: false },
-    ochre:    { label: '赭黄 ochre',     bg: ['#c26519', '#472004'], foil: false },
-    slate:    { label: '玄铁 slate',     bg: ['#52657d', '#1b2430'], foil: false },
-    bronze:   { label: '青铜 bronze',    bg: ['#a66232', '#3b1e0a'], foil: false },
-    ocean:    { label: '蔚蓝 ocean',     bg: ['#0e87cc', '#063152'], foil: false },
-    emerald:  { label: '翠绿 emerald',   bg: ['#0f9668', '#053827'], foil: false },
-  };
-
-  const MARK_MAP = {
-    goldLegends: '圣',
-    command: '统',
-    strategist: '谋',
-    logistics: '粮',
-    prestige: '威',
-    fortune: '运',
-    valor: '勇',
-    steppe: '骑',
+  const PATTERN_LABEL = {
+    chronicle: '编年星环纹',
+    theater:   '山河经纬纹',
+    tactical:  '战术菱甲纹',
+    seal:      '印章星芒纹',
   };
 
   // Ordered flat list of all 27 packs grouped by PACK_GROUPS
@@ -619,11 +597,16 @@
   for (const grp of PACK_GROUPS) {
     for (const def of Object.values(PACK_KINDS)) {
       if (def.group === grp.key) {
+        const th = PACK_THEMES[def.theme] || { label: def.theme, bg: ['#444', '#222', '#111'], foil: false };
         ALL_PACKS.push({
           ...def,
           groupLabel: grp.label,
-          mark: MARK_MAP[def.id] || '将',
-          themeInfo: THEME_META[def.theme] || { label: def.theme, bg: ['#444', '#111'], foil: false },
+          mark: PACK_MARK_MAP[def.id] || '将',
+          themeInfo: {
+            label: `${th.label || def.theme}${th.pattern ? ` · ${PATTERN_LABEL[th.pattern] || ''}` : ''}`,
+            bg: [th.bg[0], th.bg[2] || th.bg[1] || '#111'],
+            foil: Boolean(th.foil),
+          },
           cardsDisplay: def.cardsLabel || `${def.cards} 张卡`,
         });
       }

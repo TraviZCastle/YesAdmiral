@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=89';
+} from './config.js?v=93';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=89';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=89';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=89';
+} from './data-generals.js?v=93';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=93';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=93';
 import {
   loadState,
   saveState,
@@ -51,24 +51,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=89';
-import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=89';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=89';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=89';
-import { renderStarMapView } from './ui-starmap.js?v=89';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=89';
-import {
-  renderSandboxView,
-  createSandboxReportModalContent,
-  createSandboxRulesModalContent,
-  createSmartPresetsModalContent,
-  evaluatePickerCandidate,
-  ensureSandboxState,
-  claimSandboxDailyReward,
-  SANDBOX_ROLES,
-} from './ui-sandbox.js?v=89';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=89';
+} from './engine.js?v=93';
+import { sound } from './sound.js?v=93';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=93';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=93';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=93';
 import {
   getCloudSession,
   registerAccount,
@@ -77,7 +64,62 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js';
+} from './cloud-auth.js?v=93';
+
+// Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
+let _deckMod = null;
+let _starmapMod = null;
+let _wordleMod = null;
+let _sandboxMod = null;
+let _confettiPromise = null;
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=93').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=93').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=93').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=93').then((m) => (_sandboxMod = m)));
+
+function ensureConfettiLoaded() {
+  if (window.confetti) return Promise.resolve(window.confetti);
+  if (_confettiPromise) return _confettiPromise;
+  _confettiPromise = new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = './js/vendor/confetti.browser.min.js';
+    s.async = true;
+    s.onload = () => resolve(window.confetti || null);
+    s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
+  return _confettiPromise;
+}
+
+// Fast zero-dependency check matching ui-wordle.js isWordlePendingToday (avoids loading 29 KB ui-wordle.js on Home!)
+function isWordlePendingTodayFast(st) {
+  const seen = new Set();
+  for (const c of st?.cards || []) {
+    if (!c?.historical || !c?.name) continue;
+    if (c.rarity !== 'SSR' && c.rarity !== 'UR') continue;
+    seen.add(c.name);
+    if (seen.size >= 50) break;
+  }
+  if (seen.size < 50) return false;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const w = st?.wordle;
+  if (!w || w.date !== today) return true;
+  return w.status === 'playing';
+}
+
+// Cache trophy claimable badge count so renderChrome() doesn't scan 98 tracks x 1,000 cards on every render!
+let _trophyBadgeCacheKey = '';
+let _trophyBadgeCacheVal = 0;
+function getCachedClaimableTrophies(st) {
+  const tClaimed = st.trophyRewardsClaimed || {};
+  const tClaimedSum = Object.values(tClaimed).reduce((a, b) => a + (Number(b) || 0), 0);
+  const key = `${st.level}|${st.cards?.length || 0}|${st.stats?.packsOpened || 0}|${st.stats?.marketClaims || 0}|${Object.keys(st.trophies || {}).length}|${Object.keys(tClaimed).length}|${tClaimedSum}|${st.decks?.length || 0}`;
+  if (key === _trophyBadgeCacheKey) return _trophyBadgeCacheVal;
+  _trophyBadgeCacheKey = key;
+  _trophyBadgeCacheVal = getTotalClaimableTrophies(st);
+  return _trophyBadgeCacheVal;
+}
 
 let state = loadState();
 sound.enabled = state.settings.sound !== false;
@@ -182,9 +224,12 @@ function closeModal() {
 
 async function openWordleModal() {
   sound.playClick();
-  await loadExtendedRoster().catch(() => {});
+  const [, wordleMod] = await Promise.all([
+    loadExtendedRoster().catch(() => {}),
+    loadWordleMod(),
+  ]);
   refreshHistoricalSavedCards(state);
-  const content = createWordleModalContent(() => state, {
+  const content = wordleMod.createWordleModalContent(() => state, {
     onStateChanged: (nextWordle) => {
       if (nextWordle && typeof nextWordle === 'object') {
         state.wordle = nextWordle;
@@ -325,7 +370,7 @@ function renderChrome() {
     const showWordle = ui.tab === 'home' && !ui.detailCardUid;
     wordleBtn.classList.toggle('hidden', !showWordle);
     const wBadge = $('#wordle-badge');
-    if (wBadge) wBadge.classList.toggle('hidden', !isWordlePendingToday(state));
+    if (wBadge) wBadge.classList.toggle('hidden', !isWordlePendingTodayFast(state));
   }
   const tNavBtn = $('#nav-trophies-btn');
   if (tNavBtn) tNavBtn.classList.toggle('hidden', !unlockedTrophies);
@@ -358,7 +403,7 @@ function renderChrome() {
   // Trophies claimable reward badge (only active once Lv 300 unlocked)
   const tBadge = $('#nav-trophies-badge');
   if (tBadge) {
-    const tClaimable = unlockedTrophies ? getTotalClaimableTrophies(state) : 0;
+    const tClaimable = unlockedTrophies ? getCachedClaimableTrophies(state) : 0;
     if (tClaimable > 0) {
       tBadge.textContent = String(tClaimable);
       tBadge.classList.remove('hidden');
@@ -434,6 +479,7 @@ function renderHome() {
   const myPacksWrap = $('#my-packs-wrap');
 
   if (totalPacks === 0) {
+    destroyActivePackRenderer();
     stageArea.innerHTML = `
       <div class="empty-pack-card">
         <div class="ep-icon">📦</div>
@@ -590,11 +636,12 @@ function openDropRatesModal() {
       `掉率说明 · ${packDef.name}`,
       `
         <div class="rates-modal">
-          <p class="modal-lead">当前卡包：<strong>${packDef.name}</strong>（整包四选一随机开出）</p>
+          <p class="modal-lead">当前卡包：<strong>${packDef.name}</strong>（整包二选一随机开出）</p>
           <div class="rates-list">${rows}</div>
           <div class="rates-note">
             <div>• 军需货架刷新与升级宝箱开启时，均有 <strong>0.1%</strong> 极稀有概率刷出幸运包。</div>
-            <div>• 开出 SR / SSR / UR 时 100% 优先抽取尚未收录的史实名将。</div>
+            <div>• 每日沙盘演武累计完成 <strong>1 周（7 日）连胜</strong> 必赠幸运包 ×1。</div>
+            <div>• 开出 SSR / UR 时 100% 优先抽取尚未收录的史实名将。</div>
           </div>
         </div>
       `
@@ -684,7 +731,12 @@ function handleOpenPack(packId, qty = 1) {
 
 function triggerRarityConfetti(rarity) {
   const confetti = window.confetti;
-  if (!confetti) return;
+  if (!confetti) {
+    ensureConfettiLoaded().then((fn) => {
+      if (fn) triggerRarityConfetti(rarity);
+    });
+    return;
+  }
   if (rarity === 'R') {
     confetti({
       particleCount: 28,
@@ -1154,24 +1206,32 @@ function renderCollection() {
     statsPanel.classList.add('hidden');
     grid.classList.add('hidden');
     empty.classList.add('hidden');
-    renderStarMapView(starMapPanel, state, {
-      onInspectCard: (card) => openCardDetail(card, 'collection'),
-      onToggleFav: (c, btn) => {
-        sound.playClick();
-        c.favorite = !c.favorite;
-        btn.classList.toggle('active', c.favorite);
-        btn.textContent = c.favorite ? '♥' : '♡';
-        const unlocked = checkAndAwardTrophies(state);
-        persistState();
-        const fc = state.cards.filter((x) => x.favorite).length;
-        $('#collection-meta').textContent = `${state.cards.length} 张卡牌 · ${fc} 收藏`;
-        if (state.level >= TROPHIES_UNLOCK_LEVEL && unlocked.length) {
-          showToast(`🏆 达成成就「${unlocked[0].track.title}」！`, 'gold');
-        }
-      },
-      onMissingClick: (info) =>
-        showToast(`尚未点亮该 ${info.rarity} 史实将星（${info.region} · ${info.era}），继续开包收集！`),
-    });
+    const mountStarMap = (smMod) => {
+      if (ui.tab !== 'collection' || ui.collectionScope !== 'starmap') return;
+      smMod.renderStarMapView(starMapPanel, state, {
+        onInspectCard: (card) => openCardDetail(card, 'collection'),
+        onToggleFav: (c, btn) => {
+          sound.playClick();
+          c.favorite = !c.favorite;
+          btn.classList.toggle('active', c.favorite);
+          btn.textContent = c.favorite ? '♥' : '♡';
+          const unlocked = checkAndAwardTrophies(state);
+          persistState();
+          const fc = state.cards.filter((x) => x.favorite).length;
+          $('#collection-meta').textContent = `${state.cards.length} 张卡牌 · ${fc} 收藏`;
+          if (state.level >= TROPHIES_UNLOCK_LEVEL && unlocked.length) {
+            showToast(`🏆 达成成就「${unlocked[0].track.title}」！`, 'gold');
+          }
+        },
+        onMissingClick: (info) =>
+          showToast(`尚未点亮该 ${info.rarity} 史实将星（${info.region} · ${info.era}），继续开包收集！`),
+      });
+    };
+    if (_starmapMod) {
+      mountStarMap(_starmapMod);
+    } else {
+      loadStarMapMod().then(mountStarMap);
+    }
     return;
   }
 
@@ -1394,126 +1454,143 @@ function renderFormation() {
     $('#formation-summary').textContent = '每日破阵';
     const fMeta = $('#view-formation .section-meta');
     if (fMeta) fMeta.textContent = '五将对位破阵，巧用天命与机缘';
-    renderSandboxView(sbContainer, state, {
-      onPickSlot: (slotIdx, challenge) => openSandboxPickerModal(slotIdx, challenge),
-      onInspectEnemyCard: (enemyCard, role, buffInfo) => openSandboxCardPreviewModal(enemyCard, `敌阵 · ${role.label}`, buffInfo),
-      onInspectPlayerSlot: (slotIdx, card, challenge, buffInfo) => openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo),
-      onStateChanged: () => {
-        persistState();
-        renderChrome();
-        renderHome();
-      },
-      onToast: (msg, type) => showToast(msg, type),
-      onWinCelebration: () => {
-        sound.playRarity('UR');
-        triggerRarityConfetti('UR');
-      },
-      onShowBattleReport: (report, opts) => openSandboxBattleReportModal(report, opts),
-      onShowRules: (challenge) => {
-        sound.playClick();
-        openModal('沙盘演武 · 加成规则', createSandboxRulesModalContent(challenge), { wide: true });
-      },
-      onOpenSmartPresets: (presets) => {
-        sound.playClick();
-        const content = createSmartPresetsModalContent(presets, {
-          onSelectPreset: (preset) => {
-            sound.playClick();
-            const sb = ensureSandboxState(state);
-            sb.slots = [...preset.uids];
-            sb.lastReport = null;
-            persistState();
-            closeModal();
-            showToast(`已选用「${preset.name}」`, 'gold');
-            renderFormation();
-          },
-        });
-        openModal('智能配阵方案', content, { wide: true });
-      },
-      onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
-    });
+    const mountSandbox = (sbMod) => {
+      if (ui.tab !== 'formation' || ui.formationMode !== 'sandbox') return;
+      sbMod.renderSandboxView(sbContainer, state, {
+        onPickSlot: (slotIdx, challenge) => openSandboxPickerModal(slotIdx, challenge),
+        onInspectEnemyCard: (enemyCard, role, buffInfo) => openSandboxCardPreviewModal(enemyCard, `敌阵 · ${role.label}`, buffInfo),
+        onInspectPlayerSlot: (slotIdx, card, challenge, buffInfo) => openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo),
+        onStateChanged: () => {
+          persistState();
+          renderChrome();
+          renderHome();
+        },
+        onToast: (msg, type) => showToast(msg, type),
+        onWinCelebration: () => {
+          sound.playRarity('UR');
+          triggerRarityConfetti('UR');
+        },
+        onShowBattleReport: (report, opts) => openSandboxBattleReportModal(report, opts),
+        onShowRules: (challenge) => {
+          sound.playClick();
+          openModal('沙盘演武 · 加成规则', sbMod.createSandboxRulesModalContent(challenge), { wide: true });
+        },
+        onOpenSmartPresets: (presets) => {
+          sound.playClick();
+          const content = sbMod.createSmartPresetsModalContent(presets, {
+            onSelectPreset: (preset) => {
+              sound.playClick();
+              const sb = sbMod.ensureSandboxState(state);
+              sb.slots = [...preset.uids];
+              sb.lastReport = null;
+              persistState();
+              closeModal();
+              showToast(`已选用「${preset.name}」`, 'gold');
+              renderFormation();
+            },
+          });
+          openModal('智能配阵方案', content, { wide: true });
+        },
+        onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
+      });
+    };
+    if (_sandboxMod) {
+      mountSandbox(_sandboxMod);
+    } else {
+      loadSandboxMod().then(mountSandbox);
+    }
     return;
   }
 
-  $('#formation-summary').textContent = `${state.decks.length} / ${MAX_DECKS} 阵容`;
-  const fMeta = $('#view-formation .section-meta');
-  if (fMeta) fMeta.textContent = '遴选五将排兵布阵，生成专属海报';
+  const mountDecks = (deckMod) => {
+    if (ui.tab !== 'formation' || ui.formationMode === 'sandbox') return;
+    $('#formation-summary').textContent = `${state.decks.length} / ${deckMod.MAX_DECKS} 阵容`;
+    const fMeta = $('#view-formation .section-meta');
+    if (fMeta) fMeta.textContent = '遴选五将排兵布阵，生成专属海报';
 
-  if (hofContainer) {
-    renderHallOfFame(hofContainer, state, {
-      expandedStats: ui.hofExpanded,
-      onToggleStat: (statKey) => {
-        sound.playClick();
-        if (ui.hofExpanded.has(statKey)) ui.hofExpanded.delete(statKey);
-        else ui.hofExpanded.add(statKey);
-        renderFormation();
-      },
-      onToggleAll: (expand) => {
-        sound.playClick();
-        ui.hofExpanded.clear();
-        if (expand) {
-          STATS.forEach((st) => ui.hofExpanded.add(st.key));
-        }
-        renderFormation();
-      },
-      onInspectCard: (uid) => {
-        const card = state.cards.find((c) => c.uid === uid);
-        if (card) openCardDetail(card, 'formation');
-      },
-    });
-  }
-
-  renderFormationsView($('#formation-deck-panel'), state, {
-    onPickSlot: (deckIdx, slotIdx) => openDeckPickerModal(deckIdx, slotIdx),
-    onRemoveSlot: (deckIdx, slotIdx) => {
-      sound.playClick();
-      if (state.decks[deckIdx]) {
-        state.decks[deckIdx].slots[slotIdx] = null;
-        persistState();
-        renderFormation();
-      }
-    },
-    onInspectCard: (c) => openCardDetail(c, 'formation'),
-    onRenameDeck: (deckIdx, name) => {
-      if (state.decks[deckIdx]) {
-        state.decks[deckIdx].name = name;
-        persistState();
-        showToast(`阵容名称已更新为「${name}」`);
-      }
-    },
-    onDeleteDeck: (deckIdx) => {
-      if (state.decks.length <= 1) return;
-      sound.playClick();
-      const removed = state.decks.splice(deckIdx, 1)[0];
-      persistState();
-      renderFormation();
-      showToast(`已删除阵容「${removed?.name || ''}」`);
-    },
-    onAddDeck: () => {
-      if (state.decks.length >= MAX_DECKS) return;
-      sound.playClick();
-      const cnNums = ['一', '二', '三', '四', '五'];
-      const nextNum = state.decks.length + 1;
-      state.decks.push({
-        id: `deck_${Date.now()}`,
-        name: `第${cnNums[nextNum - 1] || nextNum}军团`,
-        slots: [null, null, null, null, null],
+    if (hofContainer) {
+      deckMod.renderHallOfFame(hofContainer, state, {
+        expandedStats: ui.hofExpanded,
+        onToggleStat: (statKey) => {
+          sound.playClick();
+          if (ui.hofExpanded.has(statKey)) ui.hofExpanded.delete(statKey);
+          else ui.hofExpanded.add(statKey);
+          renderFormation();
+        },
+        onToggleAll: (expand) => {
+          sound.playClick();
+          ui.hofExpanded.clear();
+          if (expand) {
+            STATS.forEach((st) => ui.hofExpanded.add(st.key));
+          }
+          renderFormation();
+        },
+        onInspectCard: (uid) => {
+          const card = state.cards.find((c) => c.uid === uid);
+          if (card) openCardDetail(card, 'formation');
+        },
       });
-      persistState();
-      renderFormation();
-      showToast(`已新增阵容（${state.decks.length} / ${MAX_DECKS}）`, 'gold');
-    },
-    onExportPng: (deckIdx) => openDeckPosterModal(deckIdx),
-    onCopySummary: (deckIdx) => copyDeckTextSummary(deckIdx),
-    onGoHome: () => switchTab('home'),
-  });
+    }
+
+    deckMod.renderFormationsView($('#formation-deck-panel'), state, {
+      onPickSlot: (deckIdx, slotIdx) => openDeckPickerModal(deckIdx, slotIdx),
+      onRemoveSlot: (deckIdx, slotIdx) => {
+        sound.playClick();
+        if (state.decks[deckIdx]) {
+          state.decks[deckIdx].slots[slotIdx] = null;
+          persistState();
+          renderFormation();
+        }
+      },
+      onInspectCard: (c) => openCardDetail(c, 'formation'),
+      onRenameDeck: (deckIdx, name) => {
+        if (state.decks[deckIdx]) {
+          state.decks[deckIdx].name = name;
+          persistState();
+          showToast(`阵容名称已更新为「${name}」`);
+        }
+      },
+      onDeleteDeck: (deckIdx) => {
+        if (state.decks.length <= 1) return;
+        sound.playClick();
+        const removed = state.decks.splice(deckIdx, 1)[0];
+        persistState();
+        renderFormation();
+        showToast(`已删除阵容「${removed?.name || ''}」`);
+      },
+      onAddDeck: () => {
+        if (state.decks.length >= deckMod.MAX_DECKS) return;
+        sound.playClick();
+        const cnNums = ['一', '二', '三', '四', '五'];
+        const nextNum = state.decks.length + 1;
+        state.decks.push({
+          id: `deck_${Date.now()}`,
+          name: `第${cnNums[nextNum - 1] || nextNum}军团`,
+          slots: [null, null, null, null, null],
+        });
+        persistState();
+        renderFormation();
+        showToast(`已新增阵容（${state.decks.length} / ${deckMod.MAX_DECKS}）`, 'gold');
+      },
+      onExportPng: (deckIdx) => openDeckPosterModal(deckIdx),
+      onCopySummary: (deckIdx) => copyDeckTextSummary(deckIdx),
+      onGoHome: () => switchTab('home'),
+    });
+  };
+  if (_deckMod) {
+    mountDecks(_deckMod);
+  } else {
+    loadDeckMod().then(mountDecks);
+  }
 }
 
 // Formation Picker Modal: pick ANY general from 图鉴 (with search & rarity filter!)
-function openDeckPickerModal(deckIdx, slotIdx) {
+async function openDeckPickerModal(deckIdx, slotIdx) {
   sound.playClick();
+  const deckMod = await loadDeckMod();
   const deck = state.decks[deckIdx];
   if (!deck) return;
-  const role = DECK_ROLES[slotIdx];
+  const role = deckMod.DECK_ROLES[slotIdx];
   const allCards = [...state.cards].sort(
     (a, b) => RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || b.score - a.score
   );
@@ -1592,7 +1669,7 @@ function openDeckPickerModal(deckIdx, slotIdx) {
       if (existingIdx !== -1) {
         const tag = document.createElement('span');
         tag.className = 'picker-in-deck-tag';
-        tag.textContent = existingIdx === slotIdx ? '当前阵位' : `已在${DECK_ROLES[existingIdx].label}`;
+        tag.textContent = existingIdx === slotIdx ? '当前阵位' : `已在${deckMod.DECK_ROLES[existingIdx].label}`;
         el.querySelector('.binder-portrait')?.appendChild(tag);
       }
       grid.appendChild(el);
@@ -1644,9 +1721,10 @@ function openSandboxCardPreviewModal(card, title, buffInfo = null) {
 }
 
 // Sandbox Player Slot Modal: active buffs + swap/remove buttons + full card
-function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
+async function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
   sound.playClick();
-  const role = SANDBOX_ROLES[slotIdx];
+  const sbMod = await loadSandboxMod();
+  const role = sbMod.SANDBOX_ROLES[slotIdx];
   const wrap = document.createElement('div');
   wrap.className = 'sb-preview-modal';
 
@@ -1662,7 +1740,7 @@ function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
   });
   actions.querySelector('#sb-prev-remove').addEventListener('click', () => {
     sound.playClick();
-    const sb = ensureSandboxState(state);
+    const sb = sbMod.ensureSandboxState(state);
     sb.slots[slotIdx] = null;
     sb.lastReport = null;
     persistState();
@@ -1686,9 +1764,10 @@ function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = null) {
 }
 
 // Sandbox Battle Report Popup Modal (rounds revealed one by one)
-function openSandboxBattleReportModal(report, { animate = true, canClaimReward = false } = {}) {
+async function openSandboxBattleReportModal(report, { animate = true, canClaimReward = false } = {}) {
   sound.playClick();
-  const content = createSandboxReportModalContent(report, {
+  const sbMod = await loadSandboxMod();
+  const content = sbMod.createSandboxReportModalContent(report, {
     animate,
     canClaimReward,
     onRoundReveal: (round) => {
@@ -1720,40 +1799,78 @@ function openSandboxBattleReportModal(report, { animate = true, canClaimReward =
   openModal('沙盘推演战报', content, { wide: true });
 }
 
-// Sandbox First-Win Reward Popup Modal (manual claim of 传奇名将金包 ×1)
-function openSandboxRewardClaimModal(report) {
+// Sandbox First-Win & 7-Day Streak Reward Popup Modal (manual claim of 金包 ×1 + 7日连胜 幸运包 ×1)
+async function openSandboxRewardClaimModal(report) {
+  const sbMod = await loadSandboxMod();
+  const sb = sbMod.ensureSandboxState(state);
+  const dailyPending = sb.wonDate === sb.date && sb.rewardClaimedDate !== sb.date;
+  const streakPending = sbMod.isSandboxStreakRewardPending(state);
+  const curStreak = sbMod.getEffectiveSandboxStreak(state);
   const wrap = document.createElement('div');
   wrap.className = 'sb-reward-modal';
   const scoreTxt = report ? `${report.myWins} : ${report.enemyWins}` : '大捷';
+
+  const packsHtml = [
+    dailyPending ? `<div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>` : '',
+    streakPending ? `<div class="sb-rew-pack">${createPackVisualHTML('lucky', { mini: true })}</div>` : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const itemsHtml = [
+    dailyPending ? `<div class="sb-rew-item">传奇名将金包 ×1</div>` : '',
+    streakPending ? `<div class="sb-rew-item sb-rew-lucky">7 日连胜 · 幸运包 ×1</div>` : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const titleTxt =
+    streakPending && dailyPending
+      ? `破阵首胜 & ${curStreak} 日连胜达成`
+      : streakPending
+      ? `${curStreak} 日连胜达成`
+      : `沙盘破阵首胜（${scoreTxt}）`;
+
+  const btnTxt =
+    streakPending && dailyPending
+      ? '全部领取（金包 + 幸运包）'
+      : streakPending
+      ? '领取 7 日连胜幸运包'
+      : '领取传奇名将金包';
+
   wrap.innerHTML = `
-    <div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>
-    <h4 class="sb-rew-title">沙盘破阵首胜（${scoreTxt}）</h4>
-    <p class="sb-rew-desc">恭喜击溃今日守擂敌阵！请点击下方按钮领取今日首胜奖励：</p>
-    <div class="sb-rew-item">传奇名将金包 ×1</div>
-    <button type="button" id="sb-btn-do-claim" class="pill-btn-primary sb-rew-btn">领取传奇名将金包</button>
+    <div class="sb-rew-packs-row">${packsHtml || `<div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>`}</div>
+    <h4 class="sb-rew-title">${titleTxt}</h4>
+    <p class="sb-rew-desc">${streakPending ? '连续一周破阵大捷！除今日首胜奖励外，额外获赠稀世幸运包！' : '恭喜击溃今日守擂敌阵！请点击下方按钮领取今日首胜奖励：'}</p>
+    <div class="sb-rew-items-list">${itemsHtml || `<div class="sb-rew-item">传奇名将金包 ×1</div>`}</div>
+    <button type="button" id="sb-btn-do-claim" class="pill-btn-primary sb-rew-btn">${btnTxt}</button>
   `;
   wrap.querySelector('#sb-btn-do-claim').addEventListener('click', (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;
     btn.disabled = true;
-    const ok = claimSandboxDailyReward(state);
-    if (ok) {
+    const res = sbMod.claimSandboxDailyReward(state);
+    if (res?.claimedDaily || res?.claimedStreak) {
       persistState();
       sound.playChest?.();
       triggerRarityConfetti('UR');
-      showToast('已领取 传奇名将金包 ×1', 'gold');
+      const parts = [];
+      if (res.claimedDaily) parts.push('传奇名将金包 ×1');
+      if (res.claimedStreak) parts.push('幸运包 ×1');
+      showToast(`已领取 ${parts.join(' + ')}`, 'gold');
     }
     closeModal();
     renderAll();
   });
-  openModal('今日首胜奖励', wrap);
+  openModal(streakPending ? '连胜奖励' : '今日首胜奖励', wrap);
 }
 
 // Sandbox Picker Modal: pick ANY owned card with ALL live buffs (司职/机缘/兵种克制/战区协同/时代协同/全司职) & expected power
-function openSandboxPickerModal(slotIdx, challenge) {
+async function openSandboxPickerModal(slotIdx, challenge) {
   sound.playClick();
-  const sb = ensureSandboxState(state);
-  const role = SANDBOX_ROLES[slotIdx];
+  const sbMod = await loadSandboxMod();
+  const sb = sbMod.ensureSandboxState(state);
+  const role = sbMod.SANDBOX_ROLES[slotIdx];
   const enemy = challenge.enemySlots[slotIdx].card;
   const enemyFeat = getGeneralFeatures(enemy);
   const enemyBrLabel = getFeatureMeta(`branch:${enemyFeat.branch}`)?.label || '';
@@ -1761,7 +1878,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
 
   const evalMap = new Map();
   for (const c of state.cards) {
-    evalMap.set(c.uid, evaluatePickerCandidate(c, slotIdx, sb.slots, state.cards, challenge));
+    evalMap.set(c.uid, sbMod.evaluatePickerCandidate(c, slotIdx, sb.slots, state.cards, challenge));
   }
   const allCards = [...state.cards].sort((a, b) => (evalMap.get(b.uid)?.rankScore || 0) - (evalMap.get(a.uid)?.rankScore || 0));
 
@@ -1880,10 +1997,11 @@ function openSandboxPickerModal(slotIdx, challenge) {
 }
 
 async function openDeckPosterModal(deckIdx) {
+  const deckMod = await loadDeckMod();
   const deck = state.decks[deckIdx];
   if (!deck) return;
   sound.playClick();
-  const dataUrl = await exportDeckToPng(state, deck);
+  const dataUrl = await deckMod.exportDeckToPng(state, deck);
   const wrap = document.createElement('div');
   wrap.className = 'deck-poster-modal';
   wrap.innerHTML = `
@@ -1908,16 +2026,17 @@ async function openDeckPosterModal(deckIdx) {
 }
 
 async function copyDeckTextSummary(deckIdx) {
+  const deckMod = await loadDeckMod();
   const deck = state.decks[deckIdx];
   if (!deck) return;
-  const slots = getDeckCards(state, deck);
+  const slots = deckMod.getDeckCards(state, deck);
   const filled = slots.filter(Boolean);
   if (!filled.length) return;
   const total = filled.reduce((s, c) => s + c.score, 0);
   const lines = [
     `⚔️ 【${deck.name || '我的百万雄兵'}】 总战力 ${total}`,
     ...slots
-      .map((c, i) => (c ? `${DECK_ROLES[i].icon} ${DECK_ROLES[i].label}：${c.name} [${c.rarity} ${c.score}]（${c.faction} · ${c.battle}）` : null))
+      .map((c, i) => (c ? `${deckMod.DECK_ROLES[i].icon} ${deckMod.DECK_ROLES[i].label}：${c.name} [${c.rarity} ${c.score}]（${c.faction} · ${c.battle}）` : null))
       .filter(Boolean),
     `👉 在线抽卡布阵：https://yesadmiral.vercel.app`,
   ];
@@ -2989,13 +3108,36 @@ bindEvents();
 refreshHistoricalSavedCards(state);
 renderAll();
 
-// Load full 16,600-general historical roster asynchronously on boot and repair saved extended cards too
-loadExtendedRoster()
-  .then(() => {
-    refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
-    renderAll();
-  })
-  .catch(() => {});
+// Defer extended roster fetch & secondary tab warmups until AFTER initial first paint!
+const scheduleAfterPaint = (fn) => {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => setTimeout(fn, 0));
+  } else {
+    setTimeout(fn, 0);
+  }
+};
+
+scheduleAfterPaint(() => {
+  loadExtendedRoster()
+    .then(() => {
+      const dirty = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
+      // Avoid redundant Home re-render if nothing changed on the Home screen!
+      if (dirty || ui.tab !== 'home') {
+        renderAll();
+      } else {
+        renderChrome();
+      }
+    })
+    .catch(() => {});
+
+  // Quietly warm secondary UI modules & confetti during browser idle time so tab switching stays instant
+  const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1400));
+  idle(() => {
+    ensureConfettiLoaded();
+    loadDeckMod().catch(() => {});
+    loadSandboxMod().catch(() => {});
+  });
+});
 
 // Auto-pull latest cloud save on boot if already signed in on this device
 if (getCloudSession()?.token) {
