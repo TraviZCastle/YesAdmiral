@@ -6276,3 +6276,187 @@ button,
     border-color: rgba(244, 114, 182, 0.36);
   }
 }
+
+/* ============================================================
+   SANDBOX MANUAL PICKER LIVE BUFFS & SMART PRESETS MODAL (v89)
+   ============================================================ */
+.sb-pr-eval {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--gold);
+  background: rgba(167, 119, 47, 0.12);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.sb-pr-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.sb-presets-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sb-presets-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+  max-height: 62vh;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+}
+.sb-preset-card {
+  background: var(--paper-soft);
+  border: 1px solid rgba(34, 27, 37, 0.12);
+  border-radius: 13px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sb-preset-card.is-top {
+  border-color: rgba(167, 119, 47, 0.55);
+  box-shadow: 0 0 0 1px rgba(167, 119, 47, 0.22);
+}
+.sb-preset-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(34, 27, 37, 0.08);
+}
+.sb-preset-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sb-preset-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(167, 119, 47, 0.16);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sb-preset-name {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+.sb-preset-rec {
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+}
+.sb-preset-total {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.sb-preset-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sb-preset-members {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sb-pm-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(34, 27, 37, 0.035);
+}
+.sb-pm-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  background: rgba(34, 27, 37, 0.08);
+}
+.sb-pm-name {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.sb-pm-meta {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.sb-pm-pow {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.sb-preset-apply-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  margin-top: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sb-pr-eval {
+    color: #f5cd79;
+    background: rgba(245, 205, 121, 0.14);
+  }
+  .sb-preset-card {
+    background: #1c1726;
+    border-color: rgba(255, 232, 180, 0.14);
+  }
+  .sb-preset-card.is-top {
+    border-color: rgba(245, 205, 121, 0.55);
+    box-shadow: 0 0 0 1px rgba(245, 205, 121, 0.22);
+  }
+  .sb-preset-head {
+    border-bottom-color: rgba(255, 232, 180, 0.10);
+  }
+  .sb-preset-num {
+    background: rgba(245, 205, 121, 0.16);
+    color: #f5cd79;
+  }
+  .sb-preset-rec {
+    background: #dfb05c;
+    color: #191208;
+  }
+  .sb-preset-total {
+    color: #f5cd79;
+  }
+  .sb-pm-row {
+    background: rgba(255, 255, 255, 0.045);
+  }
+}

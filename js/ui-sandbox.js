@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=87';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=87';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=87';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=87';
-import { createCompactCardElement } from './ui-card.js?v=87';
+import { STATS } from './config.js?v=89';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=89';
+import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=89';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=89';
+import { createCompactCardElement } from './ui-card.js?v=89';
 import { renderPortraitDataUrl } from './pixel-art.js';
-import { getTodayDateKey } from './ui-wordle.js?v=87';
+import { getTodayDateKey } from './ui-wordle.js?v=89';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -204,7 +204,41 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
       sc: computeCardScore(g.baseStats || {}),
     }));
 
-    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v5_${dateKey}_${playerSeed}`));
+    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v6_${dateKey}_${playerSeed}`));
+
+    // 50% chance to spawn a thematic full-synergy defender lineup:
+    // 25% 5-same-era (五人同时代 +2%), 25% 5-same-region (五人同战区 +2%), 50% mixed lineup
+    const themeRoll = enemyRng();
+    let themeDim = themeRoll < 0.25 ? 'era' : themeRoll < 0.50 ? 'region' : null;
+    let themeVal = null;
+    if (themeDim) {
+      const themeKeys =
+        themeDim === 'era'
+          ? ['classical', 'medieval', 'earlymodern', 'modern']
+          : ['china', 'europe', 'med', 'steppe', 'eastasia', 'americas'];
+      let eligible = [];
+      for (const maxRad of [4, 6]) {
+        eligible = themeKeys.filter((k) =>
+          SANDBOX_ROLES.every((role) =>
+            scoredAll.some(
+              (x) => x.f[themeDim] === k && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= maxRad
+            )
+          )
+        );
+        if (eligible.length) break;
+      }
+      if (eligible.length) {
+        // Give today's fortune region 2x weight when rolling a 5-same-region defender
+        const weighted = [...eligible];
+        if (themeDim === 'region' && fortune.dim === 'region' && eligible.includes(fortune.key)) {
+          weighted.push(fortune.key);
+        }
+        themeVal = weighted[Math.floor(enemyRng() * weighted.length)];
+      } else {
+        themeDim = null;
+      }
+    }
+
     const slotOrder = [0, 1, 2, 3, 4];
     for (let i = slotOrder.length - 1; i > 0; i--) {
       const j = Math.floor(enemyRng() * (i + 1));
@@ -223,11 +257,30 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
         const role = SANDBOX_ROLES[idx];
         let radius = 2;
         let cands = [];
-        while (cands.length < 3 && radius <= 30) {
-          cands = scoredAll.filter(
-            (x) => !used.has(x.g.name) && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= radius
-          );
-          radius += 1;
+        if (themeDim && themeVal) {
+          while (cands.length < 2 && radius <= 6) {
+            cands = scoredAll.filter(
+              (x) =>
+                !used.has(x.g.name) &&
+                x.f[themeDim] === themeVal &&
+                x.f.role === role.fitRole &&
+                Math.abs(x.sc - targetMean) <= radius
+            );
+            radius += 1;
+          }
+          if (!cands.length) {
+            cands = scoredAll
+              .filter((x) => !used.has(x.g.name) && x.f[themeDim] === themeVal && x.f.role === role.fitRole)
+              .sort((a, b) => Math.abs(a.sc - targetMean) - Math.abs(b.sc - targetMean))
+              .slice(0, 2);
+          }
+        } else {
+          while (cands.length < 3 && radius <= 30) {
+            cands = scoredAll.filter(
+              (x) => !used.has(x.g.name) && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= radius
+            );
+            radius += 1;
+          }
         }
         if (!cands.length) {
           cands = scoredAll.filter((x) => !used.has(x.g.name) && x.f.role === role.fitRole);
@@ -588,57 +641,299 @@ export function simulateSandboxBattle(playerCards, challenge) {
   };
 }
 
-// Calibrated Smart Auto-Lineup (~60% auto win rate; leaves tactical room for manual Tian Ji & synergy tuning!)
-export function buildSmartCounterSlots(allCards, challenge) {
-  if (!allCards || allCards.length < 5) return [null, null, null, null, null];
+// Evaluate a single candidate card if placed into `slotIdx` alongside the other currently-slotted teammates
+export function evaluatePickerCandidate(card, slotIdx, currentSlots, allCards, challenge) {
+  const role = SANDBOX_ROLES[slotIdx];
+  const dKey = challenge.destinyStat.key;
+  const activeTerrain = challenge.fortune.dim === 'terrain' ? challenge.fortune.key : null;
+  const enemy = challenge.enemySlots[slotIdx].card;
+  const ef = getGeneralFeatures(enemy);
+
+  // Build hypothetical 5-card lineup (respecting swap if card is already in another slot)
+  const byUid = new Map((allCards || []).map((c) => [c.uid, c]));
+  const hypoUids = Array.isArray(currentSlots) ? [...currentSlots] : [null, null, null, null, null];
+  const existIdx = hypoUids.indexOf(card.uid);
+  if (existIdx >= 0 && existIdx !== slotIdx) {
+    hypoUids[existIdx] = hypoUids[slotIdx] || null;
+  }
+  hypoUids[slotIdx] = card.uid;
+  const hypoCards = hypoUids.map((u) => (u ? byUid.get(u) || null : null));
+
+  const teamSyn = getTeamSynergySummary(hypoCards, challenge);
+  const info = getUnitBuffSummary(card, slotIdx, challenge, teamSyn);
+  const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
+  const luck = getLuckParams(info.eff.fortune);
+
+  const power = calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, 0);
+  const rankScore = calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, luck.expected);
+
+  // Collect ALL active buffs for this candidate in this slot (per-card + counter + team synergy)
+  const buffs = [...info.buffs];
+  if (brD > 0) {
+    buffs.push({ cls: 'gold', short: `克制+${Math.round(brD * 100)}%` });
+  }
+  const rk = teamSyn.regionCounts[info.f.region] || 0;
+  if (rk >= 5) {
+    buffs.push({ cls: 'syn-reg', short: `${FULL_REGION_TITLES[info.f.region] || info.f.region}+2%` });
+  }
+  const ek = teamSyn.eraCounts[info.f.era] || 0;
+  if (ek >= 5) {
+    buffs.push({ cls: 'syn-era', short: `${FULL_ERA_TITLES[info.f.era] || info.f.era}+2%` });
+  }
+  if (teamSyn.allRolesMatch) {
+    buffs.push({ cls: 'good', short: `${ALL_ROLES_TITLE}+3%` });
+  }
+
+  return { power, rankScore, buffs, info, brD, teamSyn };
+}
+
+// Upgraded Smart Auto-Lineup: generates 2~6 themed presets via per-constraint Top-5 + exact 5x5 assignment
+const SMART_PRESET_SPECS = [
+  { key: 'role_region', name: '疆域正师' },
+  { key: 'role_era',    name: '纪元正师' },
+  { key: 'role',        name: '正兵司职' },
+  { key: 'region',      name: '同根同源' },
+  { key: 'era',         name: '同代风云' },
+  { key: 'raw',         name: '王牌混编' },
+];
+
+export function buildSmartLineupPresets(allCards, challenge) {
+  if (!allCards || allCards.length < 5) return [];
   const dKey = challenge.destinyStat.key;
   const activeTerrain = challenge.fortune.dim === 'terrain' ? challenge.fortune.key : null;
 
-  const cardSlotScore = (card, slotIdx) => {
-    const role = SANDBOX_ROLES[slotIdx];
-    const enemy = challenge.enemySlots[slotIdx].card;
-    const ef = getGeneralFeatures(enemy);
-    const info = getUnitBuffSummary(card, slotIdx, challenge, null);
-    const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
-    return calcRoundPower(info, role, dKey, 0, brD, getLuckParams(info.eff.fortune).expected);
-  };
-
-  const buildGreedy = (requireRole) => {
-    const used = new Set();
-    const picked = [null, null, null, null, null];
-    // Fill rarer roles first so all-5 role match succeeds whenever possible
-    for (const slotIdx of [4, 3, 2, 1, 0]) {
-      const role = SANDBOX_ROLES[slotIdx];
-      let cands = allCards.filter(
-        (c) => !used.has(c.uid) && (!requireRole || getGeneralFeatures(c).role === role.fitRole)
-      );
-      if (!cands.length) cands = allCards.filter((c) => !used.has(c.uid));
-      if (!cands.length) return null;
-      cands.sort((a, b) => cardSlotScore(b, slotIdx) - cardSlotScore(a, slotIdx));
-      picked[slotIdx] = cands[0];
-      used.add(cands[0].uid);
-    }
-    return picked;
-  };
-
-  const candAllRole = buildGreedy(true);
-  const candFree = buildGreedy(false);
-  const evalTotal = (lineup) => {
-    if (!lineup) return -1;
-    const syn = getTeamSynergySummary(lineup, challenge);
-    let tot = 0;
+  // Precompute features & single-slot expected score for every owned card across all 5 slots
+  const cardFeats = new Map();
+  const slotScoreMap = new Map();
+  for (const c of allCards) {
+    cardFeats.set(c.uid, getGeneralFeatures(c));
+    const arr = [0, 0, 0, 0, 0];
     for (let i = 0; i < 5; i++) {
       const role = SANDBOX_ROLES[i];
       const ef = getGeneralFeatures(challenge.enemySlots[i].card);
-      const info = getUnitBuffSummary(lineup[i], i, challenge, syn);
+      const info = getUnitBuffSummary(c, i, challenge, null);
       const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
-      tot += calcRoundPower(info, role, dKey, syn.globalMult, brD, getLuckParams(info.eff.fortune).expected);
+      arr[i] = calcRoundPower(info, role, dKey, 0, brD, getLuckParams(info.eff.fortune).expected);
     }
-    return tot;
+    slotScoreMap.set(c.uid, arr);
+  }
+
+  // Exact optimal 5-slot distinct assignment over top-5 candidates per slot (eliminates greedy slot-stealing)
+  const solveExact5 = (filterFn) => {
+    const top5 = [];
+    for (let i = 0; i < 5; i++) {
+      const role = SANDBOX_ROLES[i];
+      const cands = allCards
+        .filter((c) => filterFn(c, cardFeats.get(c.uid), i, role))
+        .sort((a, b) => slotScoreMap.get(b.uid)[i] - slotScoreMap.get(a.uid)[i])
+        .slice(0, 5);
+      if (!cands.length) return null;
+      top5.push(cands);
+    }
+
+    let bestScore = -1;
+    let bestCards = null;
+    const picked = [null, null, null, null, null];
+    const used = new Set();
+
+    const dfs = (slotIdx, acc) => {
+      if (slotIdx === 5) {
+        if (acc > bestScore) {
+          bestScore = acc;
+          bestCards = [...picked];
+        }
+        return;
+      }
+      for (const c of top5[slotIdx]) {
+        if (used.has(c.uid)) continue;
+        used.add(c.uid);
+        picked[slotIdx] = c;
+        dfs(slotIdx + 1, acc + slotScoreMap.get(c.uid)[slotIdx]);
+        used.delete(c.uid);
+      }
+    };
+    dfs(0, 0);
+    return bestCards;
   };
 
-  const best = evalTotal(candAllRole) >= evalTotal(candFree) ? candAllRole : candFree;
-  return best ? best.map((c) => c.uid) : [null, null, null, null, null];
+  const evaluateFullLineup = (cards) => {
+    if (!cards || cards.length !== 5 || cards.some((c) => !c)) return null;
+    const teamSyn = getTeamSynergySummary(cards, challenge);
+    let totalPower = 0;
+    let rankTotal = 0;
+    let fortuneHits = 0;
+    let counterHits = 0;
+    const members = [];
+
+    for (let i = 0; i < 5; i++) {
+      const card = cards[i];
+      const role = SANDBOX_ROLES[i];
+      const ef = getGeneralFeatures(challenge.enemySlots[i].card);
+      const info = getUnitBuffSummary(card, i, challenge, teamSyn);
+      const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
+      const luck = getLuckParams(info.eff.fortune);
+      const power = calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, 0);
+      totalPower += power;
+      rankTotal += calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, luck.expected);
+      if (info.fortuneHit) fortuneHits++;
+      if (brD > 0) counterHits++;
+      members.push({
+        slotIdx: i,
+        role,
+        card,
+        portraitUrl: renderPortraitDataUrl(card),
+        faction: card.faction || '史实',
+        branchLabel: getFeatureMeta(`branch:${info.f.branch}`)?.label || '',
+        power,
+      });
+    }
+
+    // Build concise preset header buff tags (global buffs + fortune + partial synergies)
+    const buffTags = teamSyn.globalBuffs.map((b) => ({ cls: b.cls, label: b.label }));
+    if (fortuneHits === 5) {
+      buffTags.push({ cls: 'hit', label: `机缘+${challenge.fortunePct}%` });
+    } else if (fortuneHits >= 1) {
+      buffTags.push({ cls: 'hit', label: `机缘+${challenge.fortunePct}%×${fortuneHits}` });
+    }
+    const hasFullReg = Object.values(teamSyn.regionCounts).some((v) => v >= 5);
+    if (!hasFullReg) {
+      for (const [reg, cnt] of Object.entries(teamSyn.regionCounts)) {
+        if (cnt >= 2 && cnt <= 4) {
+          const lbl = getFeatureMeta(`region:${reg}`)?.label || reg;
+          buffTags.push({ cls: 'syn-reg', label: `${lbl}+${formatPctNum((cnt - 1) * 0.5)}%` });
+        }
+      }
+    }
+    const hasFullEra = Object.values(teamSyn.eraCounts).some((v) => v >= 5);
+    if (!hasFullEra) {
+      for (const [era, cnt] of Object.entries(teamSyn.eraCounts)) {
+        if (cnt >= 2 && cnt <= 4) {
+          const lbl = getFeatureMeta(`era:${era}`)?.label || era;
+          buffTags.push({ cls: 'syn-era', label: `${lbl}+${formatPctNum((cnt - 1) * 0.5)}%` });
+        }
+      }
+    }
+    if (counterHits >= 1) {
+      buffTags.push({ cls: 'gold', label: `兵种克制×${counterHits}` });
+    }
+    if (!buffTags.length) {
+      buffTags.push({ cls: '', label: '纯单卡战力' });
+    }
+
+    return {
+      uids: cards.map((c) => c.uid),
+      totalPower: Number(totalPower.toFixed(1)),
+      rankTotal,
+      buffTags,
+      members,
+    };
+  };
+
+  const bestThemed = (dim, keys, requireRole) => {
+    let bestEv = null;
+    for (const k of keys) {
+      const cards = solveExact5((_c, f, _i, role) => f[dim] === k && (!requireRole || f.role === role.fitRole));
+      if (!cards) continue;
+      const ev = evaluateFullLineup(cards);
+      if (ev && (!bestEv || ev.rankTotal > bestEv.rankTotal)) {
+        bestEv = ev;
+      }
+    }
+    return bestEv;
+  };
+
+  const ERA_KEYS = ['classical', 'medieval', 'earlymodern', 'modern'];
+  const rawResults = [
+    { spec: SMART_PRESET_SPECS[0], ev: bestThemed('region', REGION_IDS, true) },
+    { spec: SMART_PRESET_SPECS[1], ev: bestThemed('era', ERA_KEYS, true) },
+    { spec: SMART_PRESET_SPECS[2], ev: evaluateFullLineup(solveExact5((_c, f, _i, role) => f.role === role.fitRole)) },
+    { spec: SMART_PRESET_SPECS[3], ev: bestThemed('region', REGION_IDS, false) },
+    { spec: SMART_PRESET_SPECS[4], ev: bestThemed('era', ERA_KEYS, false) },
+    { spec: SMART_PRESET_SPECS[5], ev: evaluateFullLineup(solveExact5(() => true)) },
+  ];
+
+  // Deduplicate identical 5-slot lineups (keeping the higher-specificity preset name) and sort by strength
+  const seenSigs = new Set();
+  const presets = [];
+  for (const { spec, ev } of rawResults) {
+    if (!ev) continue;
+    const sig = ev.uids.join('|');
+    if (seenSigs.has(sig)) continue;
+    seenSigs.add(sig);
+    presets.push({
+      key: spec.key,
+      name: spec.name,
+      ...ev,
+    });
+  }
+  presets.sort((a, b) => b.rankTotal - a.rankTotal);
+  return presets;
+}
+
+export function buildSmartCounterSlots(allCards, challenge) {
+  const presets = buildSmartLineupPresets(allCards, challenge);
+  return presets.length ? presets[0].uids : [null, null, null, null, null];
+}
+
+// Build interactive Smart Lineup Presets modal content (2~6 schemes with simplified member rows)
+export function createSmartPresetsModalContent(presets, { onSelectPreset } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sb-presets-modal';
+
+  if (!presets || !presets.length) {
+    wrap.innerHTML = `<div class="sm-wall-empty">暂无可生成的配阵方案</div>`;
+    return wrap;
+  }
+
+  wrap.innerHTML = `
+    <p class="modal-lead">已基于你的图鉴与今日战场环境生成 <strong>${presets.length} 套</strong>推荐方案，点击即可一键布阵：</p>
+    <div class="sb-presets-list">
+      ${presets
+        .map(
+          (p, idx) => `
+        <div class="sb-preset-card${idx === 0 ? ' is-top' : ''}" data-preset-idx="${idx}">
+          <div class="sb-preset-head">
+            <div class="sb-preset-title-row">
+              <span class="sb-preset-num">${idx + 1}</span>
+              <strong class="sb-preset-name">${esc(p.name)}</strong>
+              ${idx === 0 ? `<span class="sb-preset-rec">推荐</span>` : ''}
+              <span class="sb-preset-total">总 ${p.totalPower.toFixed(1)}</span>
+            </div>
+            <div class="sb-preset-buffs">
+              ${p.buffTags.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.label)}</span>`).join('')}
+            </div>
+          </div>
+          <div class="sb-preset-members">
+            ${p.members
+              .map(
+                (m) => `
+              <div class="sb-pm-row">
+                <img class="sb-pm-icon" src="${m.portraitUrl}" alt="${esc(m.card.name)}" />
+                <span class="sb-pm-name">${esc(m.card.name)}</span>
+                <span class="sb-pm-meta">${esc(m.faction)}·${esc(m.branchLabel)}</span>
+                <span class="sb-pm-pow">${m.power.toFixed(1)}</span>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+          <button type="button" class="pill-btn-primary sb-preset-apply-btn" data-apply-idx="${idx}">选用此阵</button>
+        </div>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+
+  wrap.querySelectorAll('[data-apply-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.applyIdx);
+      const preset = presets[idx];
+      if (preset && onSelectPreset) onSelectPreset(preset);
+    });
+  });
+
+  return wrap;
 }
 
 // Build a compact Lingyan Pavilion (凌烟阁) style tile for mobile viewports
@@ -981,6 +1276,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
     onPromptClaimReward,
     onShowBattleReport,
     onShowRules,
+    onOpenSmartPresets,
     onWinCelebration,
   } = callbacks;
 
@@ -1161,10 +1457,19 @@ export function renderSandboxView(container, state, callbacks = {}) {
       if (onToast) onToast('图鉴中至少需要 5 位将领才能列阵演武');
       return;
     }
-    sb.slots = buildSmartCounterSlots(state.cards, challenge);
+    const presets = buildSmartLineupPresets(state.cards, challenge);
+    if (!presets.length) {
+      if (onToast) onToast('图鉴中至少需要 5 位将领才能列阵演武');
+      return;
+    }
+    if (onOpenSmartPresets) {
+      onOpenSmartPresets(presets, challenge);
+      return;
+    }
+    sb.slots = presets[0].uids;
     sb.lastReport = null;
     if (onStateChanged) onStateChanged();
-    if (onToast) onToast('已按今日天命、机缘与司职契合生成推荐阵容', 'gold');
+    if (onToast) onToast(`已选用「${presets[0].name}」`, 'gold');
     renderSandboxView(container, state, callbacks);
   });
 

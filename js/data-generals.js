@@ -941,9 +941,9 @@ let extendedRosterPromise = null;
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=87'],
-    ['SSR', './data/roster-ssr.json?v=87'],
-    ['SR',  './data/roster-sr.json?v=87'],
+    ['UR',  './data/roster-ur.json?v=89'],
+    ['SSR', './data/roster-ssr.json?v=89'],
+    ['SR',  './data/roster-sr.json?v=89'],
   ];
   extendedRosterPromise = Promise.all(
     tiers.map(([rar, url]) =>

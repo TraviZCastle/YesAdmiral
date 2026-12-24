@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=87';
+} from './config.js?v=89';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=87';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=87';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=87';
+} from './data-generals.js?v=89';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=89';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=89';
 import {
   loadState,
   saveState,
@@ -51,22 +51,24 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=87';
+} from './engine.js?v=89';
 import { sound } from './sound.js';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=87';
-import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=87';
-import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=87';
-import { renderStarMapView } from './ui-starmap.js?v=87';
-import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=87';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=89';
+import { createPackVisualHTML, mountInteractivePack } from './ui-pack.js?v=89';
+import { renderFormationsView, renderHallOfFame, exportDeckToPng, DECK_ROLES, MAX_DECKS, getDeckCards } from './ui-deck.js?v=89';
+import { renderStarMapView } from './ui-starmap.js?v=89';
+import { createWordleModalContent, isWordlePendingToday } from './ui-wordle.js?v=89';
 import {
   renderSandboxView,
   createSandboxReportModalContent,
   createSandboxRulesModalContent,
+  createSmartPresetsModalContent,
+  evaluatePickerCandidate,
   ensureSandboxState,
   claimSandboxDailyReward,
   SANDBOX_ROLES,
-} from './ui-sandbox.js?v=87';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=87';
+} from './ui-sandbox.js?v=89';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=89';
 import {
   getCloudSession,
   registerAccount,
@@ -1411,6 +1413,22 @@ function renderFormation() {
         sound.playClick();
         openModal('沙盘演武 · 加成规则', createSandboxRulesModalContent(challenge), { wide: true });
       },
+      onOpenSmartPresets: (presets) => {
+        sound.playClick();
+        const content = createSmartPresetsModalContent(presets, {
+          onSelectPreset: (preset) => {
+            sound.playClick();
+            const sb = ensureSandboxState(state);
+            sb.slots = [...preset.uids];
+            sb.lastReport = null;
+            persistState();
+            closeModal();
+            showToast(`已选用「${preset.name}」`, 'gold');
+            renderFormation();
+          },
+        });
+        openModal('智能配阵方案', content, { wide: true });
+      },
       onPromptClaimReward: (_sb, report) => openSandboxRewardClaimModal(report),
     });
     return;
@@ -1731,30 +1749,21 @@ function openSandboxRewardClaimModal(report) {
   openModal('今日首胜奖励', wrap);
 }
 
-// Sandbox Picker Modal: pick ANY owned card (NO UR/SSR count limits!) with 5-Feature & buff tags
+// Sandbox Picker Modal: pick ANY owned card with ALL live buffs (司职/机缘/兵种克制/战区协同/时代协同/全司职) & expected power
 function openSandboxPickerModal(slotIdx, challenge) {
   sound.playClick();
   const sb = ensureSandboxState(state);
   const role = SANDBOX_ROLES[slotIdx];
   const enemy = challenge.enemySlots[slotIdx].card;
+  const enemyFeat = getGeneralFeatures(enemy);
+  const enemyBrLabel = getFeatureMeta(`branch:${enemyFeat.branch}`)?.label || '';
   const otherUids = new Set(sb.slots.filter((u, i) => u && i !== slotIdx));
 
-  const allCards = [...state.cards].sort((a, b) => {
-    const scoreOf = (c) => {
-      const f = getGeneralFeatures(c);
-      const roleMatch = f.role === role.fitRole;
-      const rPct = challenge.rolePct ?? 1;
-      const dPct = challenge.destinyPct ?? 2;
-      const fPct = challenge.fortunePct ?? 2;
-      const dKey = challenge.destinyStat.key;
-      const slotEff = (c.stats?.[role.statKey] || 0) * (1 + ((roleMatch ? rPct : 0) + (dKey === role.statKey ? dPct : 0)) / 100);
-      const dEff = (c.stats?.[dKey] || 0) * (1 + ((roleMatch && dKey === role.statKey ? rPct : 0) + dPct) / 100);
-      const base = slotEff * 0.50 + (c.score || 0) * 0.35 + dEff * 0.15;
-      const mult = 1 + (f[challenge.fortune.dim] === challenge.fortune.key ? fPct / 100 : 0) + (roleMatch ? 0.02 : 0);
-      return base * mult;
-    };
-    return scoreOf(b) - scoreOf(a);
-  });
+  const evalMap = new Map();
+  for (const c of state.cards) {
+    evalMap.set(c.uid, evaluatePickerCandidate(c, slotIdx, sb.slots, state.cards, challenge));
+  }
+  const allCards = [...state.cards].sort((a, b) => (evalMap.get(b.uid)?.rankScore || 0) - (evalMap.get(a.uid)?.rankScore || 0));
 
   const wrap = document.createElement('div');
   wrap.className = 'deck-picker-modal';
@@ -1769,7 +1778,7 @@ function openSandboxPickerModal(slotIdx, challenge) {
   let rarityFilter = '';
 
   wrap.innerHTML = `
-    <p class="modal-lead"><strong>${role.label}</strong>（${role.statLabel}+${challenge.rolePct ?? 1}%）· 对位敌将 <strong>${escapeHTML(enemy.name)}</strong></p>
+    <p class="modal-lead"><strong>${role.label}</strong>（${role.statLabel}+${challenge.rolePct ?? 1}%）· 对位 <strong>${escapeHTML(enemy.name)}</strong>${enemyBrLabel ? `（${enemyBrLabel}）` : ''}</p>
     <div class="picker-filter-bar">
       <input type="search" id="sb-picker-search" class="picker-search-input" placeholder="搜索姓名、时代、战区、兵种、地形、身份..." autocomplete="off" />
       <div class="picker-rar-row">
@@ -1806,29 +1815,32 @@ function openSandboxPickerModal(slotIdx, challenge) {
       return;
     }
 
-    listEl.innerHTML = list.slice(0, 60).map((c) => {
-      const f = getGeneralFeatures(c);
-      const roleFit = f.role === role.fitRole;
-      const fortHit = f[challenge.fortune.dim] === challenge.fortune.key;
+    listEl.innerHTML = list.slice(0, 80).map((c) => {
+      const ev = evalMap.get(c.uid);
+      const f = ev?.info?.f || getGeneralFeatures(c);
       const inOther = otherUids.has(c.uid);
       const isCur = sb.slots[slotIdx] === c.uid;
+      const buffsHtml = (ev?.buffs || [])
+        .map((b) => `<span class="sb-ft-mini ${b.cls}">${escapeHTML(b.short)}</span>`)
+        .join('');
       return `
         <button type="button" class="sb-pick-row ${isCur ? 'current' : ''}" data-uid="${c.uid}">
           <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
           <div class="sb-pr-info">
             <div class="sb-pr-top">
               <strong>${escapeHTML(c.name)}</strong>
-              <span class="sb-pr-score">总${c.score} · ${role.statLabel} ${c.stats?.[role.statKey] ?? 0}</span>
+              <span class="sb-pr-score">总${c.score} · ${role.statLabel}${c.stats?.[role.statKey] ?? 0}</span>
+              <span class="sb-pr-eval" title="计入全部加成后的预期单合战力">${ev ? ev.power.toFixed(1) : c.score}</span>
               ${inOther ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}
             </div>
             <div class="sb-pr-tags">
+              <span class="sb-ft-mini">${getFeatureMeta(`era:${f.era}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`region:${f.region}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`branch:${f.branch}`)?.label || ''}</span>
               <span class="sb-ft-mini">${getFeatureMeta(`terrain:${f.terrain}`)?.label || ''}</span>
               <span class="sb-ft-mini">${ROLE_TO_STAT[f.role]?.roleLabel || ''}</span>
-              ${roleFit ? `<span class="sb-ft-mini good">${role.statLabel}+${challenge.rolePct ?? 1}%</span>` : ''}
-              ${fortHit ? `<span class="sb-ft-mini hit">机缘+${challenge.fortunePct ?? 2}%</span>` : ''}
             </div>
+            ${buffsHtml ? `<div class="sb-pr-buffs">${buffsHtml}</div>` : ''}
           </div>
         </button>
       `;
