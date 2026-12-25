@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=99';
+} from './config.js?v=101';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=99';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=99';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=99';
+} from './data-generals.js?v=101';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=101';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=101';
 import {
   loadState,
   saveState,
@@ -52,11 +52,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=99';
-import { sound } from './sound.js?v=99';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=99';
-import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=99';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=99';
+} from './engine.js?v=101';
+import { sound } from './sound.js?v=101';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=101';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=101';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=101';
 import {
   getCloudSession,
   registerAccount,
@@ -65,7 +65,7 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js?v=99';
+} from './cloud-auth.js?v=101';
 
 // Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
 let _deckMod = null;
@@ -73,10 +73,10 @@ let _starmapMod = null;
 let _wordleMod = null;
 let _sandboxMod = null;
 let _confettiPromise = null;
-const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=99').then((m) => (_deckMod = m)));
-const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=99').then((m) => (_starmapMod = m)));
-const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=99').then((m) => (_wordleMod = m)));
-const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=99').then((m) => (_sandboxMod = m)));
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=101').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=101').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=101').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=101').then((m) => (_sandboxMod = m)));
 
 function ensureConfettiLoaded() {
   if (window.confetti) return Promise.resolve(window.confetti);
@@ -672,7 +672,7 @@ function openDropRatesModal() {
           <div class="rates-list">${rows}</div>
           <div class="rates-note">
             <div>• 军需货架刷新与升级宝箱开启时，均有 <strong>0.1%</strong> 极稀有概率刷出幸运包。</div>
-            <div>• 每日沙盘演武累计完成 <strong>1 周（7 日）连胜</strong> 必赠幸运包 ×1。</div>
+            <div>• 每日沙盘演武周一至周日 <strong>7 天全勤</strong>，每周日结算必赠幸运包 ×1。</div>
             <div>• 开出 SSR / UR 时 100% 优先抽取尚未收录的史实名将。</div>
           </div>
         </div>
@@ -1950,13 +1950,12 @@ async function openSandboxBattleReportModal(report, { animate = true, canClaimRe
   openModal('沙盘推演战报', content, { wide: true });
 }
 
-// Sandbox First-Win & 7-Day Streak Reward Popup Modal (manual claim of 金包 ×1 + 7日连胜 幸运包 ×1)
+// Sandbox First-Win & Sunday Full-Attendance Reward Popup Modal (manual claim of 金包 ×1 + 周日全勤 幸运包 ×1)
 async function openSandboxRewardClaimModal(report) {
   const sbMod = await loadSandboxMod();
   const sb = sbMod.ensureSandboxState(state);
   const dailyPending = sb.wonDate === sb.date && sb.rewardClaimedDate !== sb.date;
   const streakPending = sbMod.isSandboxStreakRewardPending(state);
-  const curStreak = sbMod.getEffectiveSandboxStreak(state);
   const wrap = document.createElement('div');
   wrap.className = 'sb-reward-modal';
   const scoreTxt = report ? `${report.myWins} : ${report.enemyWins}` : '大捷';
@@ -1970,29 +1969,29 @@ async function openSandboxRewardClaimModal(report) {
 
   const itemsHtml = [
     dailyPending ? `<div class="sb-rew-item">传奇名将金包 ×1</div>` : '',
-    streakPending ? `<div class="sb-rew-item sb-rew-lucky">7 日连胜 · 幸运包 ×1</div>` : '',
+    streakPending ? `<div class="sb-rew-item sb-rew-lucky">本周 7 天全勤 · 幸运包 ×1</div>` : '',
   ]
     .filter(Boolean)
     .join('');
 
   const titleTxt =
     streakPending && dailyPending
-      ? `破阵首胜 & ${curStreak} 日连胜达成`
+      ? '破阵首胜 & 周日全勤达成'
       : streakPending
-      ? `${curStreak} 日连胜达成`
+      ? '周日全勤达成'
       : `沙盘破阵首胜（${scoreTxt}）`;
 
   const btnTxt =
     streakPending && dailyPending
       ? '全部领取（金包 + 幸运包）'
       : streakPending
-      ? '领取 7 日连胜幸运包'
+      ? '领取周日全勤幸运包'
       : '领取传奇名将金包';
 
   wrap.innerHTML = `
     <div class="sb-rew-packs-row">${packsHtml || `<div class="sb-rew-pack">${createPackVisualHTML('goldLegends', { mini: true })}</div>`}</div>
     <h4 class="sb-rew-title">${titleTxt}</h4>
-    <p class="sb-rew-desc">${streakPending ? '连续一周破阵大捷！除今日首胜奖励外，额外获赠稀世幸运包！' : '恭喜击溃今日守擂敌阵！请点击下方按钮领取今日首胜奖励：'}</p>
+    <p class="sb-rew-desc">${streakPending ? '周一至周日 7 天全勤破阵！周日结算额外获赠稀世幸运包！' : '恭喜击溃今日守擂敌阵！请点击下方按钮领取今日首胜奖励：'}</p>
     <div class="sb-rew-items-list">${itemsHtml || `<div class="sb-rew-item">传奇名将金包 ×1</div>`}</div>
     <button type="button" id="sb-btn-do-claim" class="pill-btn-primary sb-rew-btn">${btnTxt}</button>
   `;
@@ -2013,7 +2012,7 @@ async function openSandboxRewardClaimModal(report) {
     closeModal();
     renderAll();
   });
-  openModal(streakPending ? '连胜奖励' : '今日首胜奖励', wrap);
+  openModal(streakPending ? '周日全勤奖励' : '今日首胜奖励', wrap);
 }
 
 // Sandbox Picker Modal: pick ANY owned card with ALL live buffs (司职/机缘/兵种克制/战区协同/时代协同/全司职) & expected power
@@ -2477,7 +2476,7 @@ function renderMarket() {
       <div class="mb-pack">${createPackVisualHTML('base', { mini: true })}</div>
       <div class="mb-info">
         <h3>基础军需包 <span class="mb-qty">×3</span></h3>
-        <p id="basic-cooldown-desc">${avail.basicReady ? '每 9 分钟免费补给一次（3 分钟/包）' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
+        <p id="basic-cooldown-desc">${avail.basicReady ? '每 15 分钟免费补给一次（5 分钟/包）' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
         <button type="button" id="btn-claim-basic" class="mb-action-btn ${avail.basicReady ? 'ready-dark' : 'locked-light'}" ${avail.basicReady ? '' : 'disabled'}>
           <span id="basic-cooldown-btn-text">${avail.basicReady ? '免费领取' : formatCountdown(avail.basicRemainingMs)}</span>
           ${avail.basicReady ? `<span class="badge-red btn-corner-badge">1</span>` : ''}

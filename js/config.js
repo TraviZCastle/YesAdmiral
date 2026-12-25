@@ -4,7 +4,7 @@ export const TOTAL_POOL = 1_000_000; // 百万雄兵 (NO. 000001 - NO. 1000000)
 export const BASE_START_PACKS = 6;
 export const LEVEL_CELLS = 10; // exact 10 cells per level (1 XP = 1 cell, flat per level like 100bcards)
 export const LEVEL_CHARGE = [1, 2, 4, 8, 16]; // N +1, R +2, SR +4, SSR +8, UR +16
-export const BASIC_COOLDOWN_MS = 9 * 60 * 1000; // 9 minutes (3 min per pack × 3 packs)
+export const BASIC_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes (5 min per pack × 3 packs)
 export const SHELF_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 export const GIFT_DAILY_LIMIT = 3;
 export const SAVE_KEY = 'baiwan_xiongbing_save_v1';
@@ -12,9 +12,9 @@ export const SAVE_KEY = 'baiwan_xiongbing_save_v1';
 export const RARITIES = [
   { key: 'N',   name: '普通', en: 'Common',     xp: 1,  scoreMin: 1,   scoreMax: 59,  poolShare: 1_000_000, color: '#6b6570' },
   { key: 'R',   name: '精锐', en: 'Rare',       xp: 2,  scoreMin: 60,  scoreMax: 89,  poolShare: 200_000,   color: '#2563eb' },
-  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 90,  scoreMax: 119, poolShare: 25_000,    color: '#7c3aed' },
-  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 120, scoreMax: 134, poolShare: 2_500,     color: '#d97706' },
-  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 135, scoreMax: 150, poolShare: 200,       color: '#db2777' },
+  { key: 'SR',  name: '名将', en: 'Super Rare', xp: 4,  scoreMin: 90,  scoreMax: 119, poolShare: 1_452,     color: '#7c3aed' },
+  { key: 'SSR', name: '统帅', en: 'Legend',     xp: 8,  scoreMin: 120, scoreMax: 134, poolShare: 396,       color: '#d97706' },
+  { key: 'UR',  name: '兵圣', en: 'Mythic',     xp: 16, scoreMin: 135, scoreMax: 150, poolShare: 100,       color: '#db2777' },
 ];
 
 export const TIER_SCORE_BOUNDS = {
@@ -143,22 +143,23 @@ export function getStatRarity(val) {
   return null;
 }
 
-// Approximate rank out of 1,000,000 for a given stat or composite score (150-point scale)
+// Approximate rank out of 1,000,000 calibrated to exact roster tier anchors:
+// 150 -> #1 | 135 (UR) -> #100 | 120 (SSR) -> #396 | 90 (SR) -> #1,452 | 60 (R) -> #200,000 | 1 (N) -> #1,000,000
 export function computeRankOutOfMillion(val) {
   const clamped = Math.max(1, Math.min(150, val));
-  let ratio;
+  let rankRaw;
   if (clamped >= 135) {
-    ratio = 0.0002 * Math.pow(0.79, clamped - 135);
+    rankRaw = 100 * Math.pow(1 / 100, (clamped - 135) / 15);
   } else if (clamped >= 120) {
-    ratio = 0.0025 * Math.pow(0.84, clamped - 120);
-  } else if (clamped >= 102) {
-    ratio = 0.025 * Math.pow(0.88, clamped - 102);
-  } else if (clamped >= 75) {
-    ratio = 0.20 * Math.pow(0.92, clamped - 75);
+    rankRaw = 396 * Math.pow(100 / 396, (clamped - 120) / 15);
+  } else if (clamped >= 90) {
+    rankRaw = 1452 * Math.pow(396 / 1452, (clamped - 90) / 30);
+  } else if (clamped >= 60) {
+    rankRaw = 200000 * Math.pow(1452 / 200000, (clamped - 60) / 30);
   } else {
-    ratio = 0.20 + (75 - clamped) / 75 * 0.799;
+    rankRaw = 200000 + ((60 - clamped) / 59) * (TOTAL_POOL - 200000);
   }
-  const rank = Math.max(1, Math.min(TOTAL_POOL, Math.round(TOTAL_POOL * ratio)));
+  const rank = Math.max(1, Math.min(TOTAL_POOL, Math.round(rankRaw)));
   const percentile = ((TOTAL_POOL - rank) / TOTAL_POOL) * 100;
   return { rank, percentile };
 }

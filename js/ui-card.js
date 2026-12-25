@@ -10,11 +10,11 @@ import {
   RARITY_INDEX,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=99';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=99';
-import { formatSerial } from './engine.js?v=99';
-import { renderPortraitDataUrl } from './pixel-art.js?v=99';
-import { getOrderedFeatureLabels } from './data-features.js?v=99';
+} from './config.js?v=101';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=101';
+import { formatSerial } from './engine.js?v=101';
+import { renderPortraitDataUrl } from './pixel-art.js?v=101';
+import { getOrderedFeatureLabels } from './data-features.js?v=101';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
@@ -291,12 +291,12 @@ export function getCardTalentInfo(talentName, card, knownList = null) {
 
   // Clamp effectiveStat into the rarity's band so rank strictly aligns with rarity tier
   const boundsByRar = {
-    R:   [75, 101],
-    SR:  [102, 119],
+    R:   [60, 89],
+    SR:  [90, 119],
     SSR: [120, 134],
     UR:  [135, 150],
   };
-  const [lo, hi] = boundsByRar[effectiveRarity] || [75, 101];
+  const [lo, hi] = boundsByRar[effectiveRarity] || [60, 89];
   const effectiveStat = Math.max(lo, Math.min(hi, adjustedStat));
   const { rank: baseRank } = computeRankOutOfMillion(effectiveStat);
 
@@ -309,10 +309,10 @@ export function getCardTalentInfo(talentName, card, knownList = null) {
   const rank = Math.max(1, Math.min(TOTAL_POOL, Math.round(baseRank * jitter)));
 
   const topLabels = {
-    R:   '百万雄兵排名前 5 分之一',
-    SR:  '百万雄兵排名前 40 分之一',
-    SSR: '百万雄兵排名前 400 分之一',
-    UR:  '百万雄兵排名前 5000 分之一',
+    R:   '百万雄兵排名前 200,000 名',
+    SR:  '百万雄兵排名前 1,452 名',
+    SSR: '百万雄兵排名前 396 名',
+    UR:  '百万雄兵排名前 100 名',
   };
   return {
     name: talentName,

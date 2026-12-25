@@ -21,7 +21,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=99';
+} from './config.js?v=101';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -32,10 +32,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=99';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=99';
-import { TROPHY_TRACKS } from './data-trophies.js?v=99';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=99';
+} from './data-generals.js?v=101';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=101';
+import { TROPHY_TRACKS } from './data-trophies.js?v=101';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=101';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {

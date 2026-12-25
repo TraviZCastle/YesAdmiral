@@ -5071,6 +5071,7 @@ button:disabled {
 .sb-ft-mini.bad  { background: rgba(225, 29, 72, 0.14); color: #be123c; }
 .sb-ft-mini.gold { background: rgba(217, 119, 6, 0.18); color: #b45309; }
 .sb-ft-mini.hit  { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
+.sb-ft-mini.luck { background: rgba(219, 39, 119, 0.14); color: #be185d; }
 
 .sb-actions-row {
   display: grid;
@@ -5230,6 +5231,7 @@ button:disabled {
   .sb-ft-mini.bad  { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
   .sb-ft-mini.gold { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
   .sb-ft-mini.hit  { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
+  .sb-ft-mini.luck { background: rgba(244, 114, 182, 0.22); color: #fbcfe8; }
   .sb-hint-warn { color: #fda4af; }
   .sb-rr-score.win { color: #4ade80; }
   .sb-rr-score.draw { color: #fbbf24; }
@@ -6557,25 +6559,38 @@ button,
   justify-content: center;
 }
 .sb-sdot {
-  width: 11px;
-  height: 11px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
-  background: rgba(34, 27, 37, 0.12);
-  border: 1px solid rgba(34, 27, 37, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--muted);
+  background: rgba(34, 27, 37, 0.08);
+  border: 1px solid rgba(34, 27, 37, 0.14);
+}
+.sb-sdot.today {
+  border-color: #db2777;
+  box-shadow: 0 0 0 1.5px rgba(219, 39, 119, 0.22);
 }
 .sb-sdot.lit {
   background: #db2777;
   border-color: #be185d;
+  color: #fff;
   box-shadow: 0 0 6px rgba(219, 39, 119, 0.35);
 }
 .sb-sdot.goal {
-  width: 13px;
-  height: 13px;
+  width: 21px;
+  height: 21px;
   border: 1.5px solid #db2777;
 }
 .sb-sdot.goal.lit {
   background: linear-gradient(135deg, #ec4899, #7c3aed 55%, #0284c7);
   border-color: #fde68a;
+  color: #fff;
 }
 .sb-streak-cnt {
   font-family: var(--font-mono);
@@ -6612,8 +6627,12 @@ button,
     color: #f9a8d4;
   }
   .sb-sdot {
-    background: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #bfb5c8;
+  }
+  .sb-sdot.lit {
+    color: #fff;
   }
   .sb-sdot.goal {
     border-color: #f472b6;

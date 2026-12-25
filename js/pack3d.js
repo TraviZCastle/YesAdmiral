@@ -3,7 +3,7 @@
 // radiating foil creases, Blinn-Phong specular + Fresnel rim, and two-pass 3D curling tear strip
 // from 100bcards-cloud.pages.dev, themed for 《百万雄兵》!
 
-import { PACK_KINDS } from './data-packs.js?v=99';
+import { PACK_KINDS } from './data-packs.js?v=101';
 
 // 5 Core Reserved Color Families (Ash-White / Blue / Purple / Gold / UR-Prism)
 // + 22 Balanced Non-Colliding Special Pack Themes (Cinnabar / Rosewood / Orange-Copper / Umber-Wood / Onyx-Charcoal / Teal / Jade-Green)

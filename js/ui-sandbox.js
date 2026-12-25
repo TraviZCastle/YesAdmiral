@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=99';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=99';
-import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=99';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=99';
-import { createCompactCardElement } from './ui-card.js?v=99';
-import { renderPortraitDataUrl } from './pixel-art.js?v=99';
-import { getTodayDateKey } from './ui-wordle.js?v=99';
+import { STATS } from './config.js?v=101';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=101';
+import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=101';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=101';
+import { createCompactCardElement } from './ui-card.js?v=101';
+import { renderPortraitDataUrl } from './pixel-art.js?v=101';
+import { getTodayDateKey } from './ui-wordle.js?v=101';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -357,6 +357,7 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
 
 export function ensureSandboxState(state) {
   const today = getTodayDateKey();
+  const weekInfo = getWeekInfo(today);
   if (!state.sandbox || typeof state.sandbox !== 'object') {
     state.sandbox = {
       date: today,
@@ -366,49 +367,106 @@ export function ensureSandboxState(state) {
       totalWins: 0,
       streak: 0,
       lastWinDate: null,
+      weekKey: weekInfo.weekKey,
+      weekWinDates: [],
+      weeklyRewardClaimedWeek: null,
       lastReport: null,
     };
   }
-  if (!Array.isArray(state.sandbox.slots) || state.sandbox.slots.length !== 5) {
-    state.sandbox.slots = [null, null, null, null, null];
+  const sb = state.sandbox;
+  if (!Array.isArray(sb.slots) || sb.slots.length !== 5) {
+    sb.slots = [null, null, null, null, null];
   }
-  if (state.sandbox.date !== today) {
-    state.sandbox.date = today;
-    state.sandbox.lastReport = null;
-    state.sandbox.enemyNames = null;
+  // Reset or migrate Monday–Sunday weekly full-attendance record
+  if (sb.weekKey !== weekInfo.weekKey || !Array.isArray(sb.weekWinDates)) {
+    const prevDates = Array.isArray(sb.weekWinDates) ? sb.weekWinDates : [];
+    const weekSet = new Set(weekInfo.dates);
+    const kept = prevDates.filter((d) => weekSet.has(d));
+    // Migrate consecutive days from legacy streak within the same Mon-Sun week
+    if (!kept.length && sb.lastWinDate && weekSet.has(sb.lastWinDate)) {
+      const idx = weekInfo.dates.indexOf(sb.lastWinDate);
+      const streakDays = Math.max(1, Math.min(idx + 1, Number(sb.streak) || 1));
+      for (let i = idx - streakDays + 1; i <= idx; i++) {
+        kept.push(weekInfo.dates[i]);
+      }
+    }
+    if (sb.wonDate && weekSet.has(sb.wonDate) && !kept.includes(sb.wonDate)) {
+      kept.push(sb.wonDate);
+    }
+    sb.weekKey = weekInfo.weekKey;
+    sb.weekWinDates = kept;
   }
-  return state.sandbox;
+  if (sb.date !== today) {
+    sb.date = today;
+    sb.lastReport = null;
+    sb.enemyNames = null;
+  }
+  return sb;
+}
+
+const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
+
+function parseDateKeyLocal(dateKey) {
+  const [y, m, d] = String(dateKey || getTodayDateKey()).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function getWeekInfo(dateKey = getTodayDateKey()) {
+  const dt = parseDateKeyLocal(dateKey);
+  const dow = (dt.getDay() + 6) % 7; // 0=Mon .. 6=Sun
+  const monday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dow);
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    dates.push(getTodayDateKey(cur));
+  }
+  return {
+    weekKey: dates[0],
+    dates,
+    dow,
+    isSunday: dow === 6,
+    labels: WEEKDAY_LABELS,
+  };
+}
+
+export function getWeeklyAttendanceInfo(state) {
+  const sb = ensureSandboxState(state);
+  const info = getWeekInfo(sb.date);
+  const wonSet = new Set(Array.isArray(sb.weekWinDates) ? sb.weekWinDates : []);
+  const days = info.dates.map((dateStr, i) => ({
+    date: dateStr,
+    label: info.labels[i],
+    won: wonSet.has(dateStr),
+    isToday: dateStr === sb.date,
+    isSunday: i === 6,
+  }));
+  const count = days.filter((d) => d.won).length;
+  const fullAttendance = count >= SANDBOX_STREAK_DAYS;
+  const claimed = sb.weeklyRewardClaimedWeek === info.weekKey;
+  const claimable = info.isSunday && fullAttendance && !claimed;
+  return { ...info, days, count, fullAttendance, claimed, claimable };
 }
 
 export function getEffectiveSandboxStreak(state) {
-  const sb = ensureSandboxState(state);
-  const today = sb.date;
-  const yest = getTodayDateKey(new Date(Date.now() - 86400000));
-  if (sb.lastWinDate !== today && sb.lastWinDate !== yest) return 0;
-  return Math.max(0, Number(sb.streak) || 0);
+  return getWeeklyAttendanceInfo(state).count;
 }
 
 export function isSandboxStreakRewardPending(state) {
-  const sb = ensureSandboxState(state);
-  const streak = getEffectiveSandboxStreak(state);
-  return (
-    sb.wonDate === sb.date &&
-    streak >= SANDBOX_STREAK_DAYS &&
-    streak % SANDBOX_STREAK_DAYS === 0 &&
-    sb.streakRewardClaimedDate !== sb.date
-  );
+  return getWeeklyAttendanceInfo(state).claimable;
 }
 
 export function claimSandboxDailyReward(state) {
   const sb = ensureSandboxState(state);
   const claimDaily = sb.wonDate === sb.date && sb.rewardClaimedDate !== sb.date;
-  const claimStreak = isSandboxStreakRewardPending(state);
+  const weekly = getWeeklyAttendanceInfo(state);
+  const claimStreak = weekly.claimable;
   if (!claimDaily && !claimStreak) return { claimedDaily: false, claimedStreak: false };
   if (claimDaily) {
     sb.rewardClaimedDate = sb.date;
     addPacks(state, SANDBOX_REWARD_PACK, 1);
   }
   if (claimStreak) {
+    sb.weeklyRewardClaimedWeek = weekly.weekKey;
     sb.streakRewardClaimedDate = sb.date;
     addPacks(state, SANDBOX_STREAK_REWARD_PACK, 1);
   }
@@ -1269,7 +1327,7 @@ export function createSandboxRulesModalContent() {
     <div class="sb-rule-sec">
       <div class="sb-rule-hdr">一、单合结算</div>
       <ul class="sb-rule-list">
-        <li>按「陷阵虎将 → 经略督帅 → 帷幄军师 → 威震天下 → 大军统帅」五合逐一对位，同分记平，先胜 <strong>3 合</strong> 获胜（均未满 3 胜则战平）。</li>
+        <li>按「陷阵虎将 → 经略督帅 → 帷幄军师 → 威震天下 → 大军统帅」五合逐一对位，同分记平。</li>
       </ul>
     </div>
 
@@ -1277,9 +1335,10 @@ export function createSandboxRulesModalContent() {
       <div class="sb-rule-hdr">二、战场加成</div>
       <ul class="sb-rule-list sb-rule-badges">
         <li><span class="sb-ft-mini gold">天命</span>每日随机 1 项六维属性随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
-        <li><span class="sb-ft-mini hit">机缘</span>命中当日随机战区或地形，全效能随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
-        <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>（满 5 人升格全阵称号）。</li>
-        <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong class="sb-nowrap">+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵 5 个位置均契合对应身份，全体 <strong class="sb-nowrap">+3%</strong>。</li>
+        <li><span class="sb-ft-mini hit">机缘</span>适配每日随机战区或地形，全属性随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
+        <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>。</li>
+        <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong class="sb-nowrap">+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵均契合对应身份，全体 <strong class="sb-nowrap">+3%</strong>。</li>
+        <li><span class="sb-ft-mini luck">神佑</span>根据将领天运触发，极小概率获得 <strong class="sb-nowrap">1%～2.5%</strong> 提升。</li>
       </ul>
     </div>
 
@@ -1787,15 +1846,14 @@ export function renderSandboxView(container, state, callbacks = {}) {
   const check = validateSandboxLineup(playerCards);
   const wonToday = !isFriend && sb.wonDate === sb.date;
   const dailyPending = wonToday && sb.rewardClaimedDate !== sb.date;
-  const streakPending = !isFriend && isSandboxStreakRewardPending(state);
+  const weeklyInfo = !isFriend ? getWeeklyAttendanceInfo(state) : null;
+  const streakPending = !isFriend && Boolean(weeklyInfo?.claimable);
   const rewardPending = dailyPending || streakPending;
-  const curStreak = getEffectiveSandboxStreak(state);
-  const cycleDay = curStreak > 0 ? ((curStreak - 1) % SANDBOX_STREAK_DAYS) + 1 : 0;
   const claimBannerText =
     dailyPending && streakPending
-      ? '领取今日首胜金包 + 7 日连胜幸运包'
+      ? '领取今日首胜金包 + 周日全勤幸运包'
       : streakPending
-      ? '领取 7 日连胜奖励：幸运包 ×1'
+      ? '领取周日全勤奖励：幸运包 ×1'
       : '领取今日首胜奖励：传奇名将金包 ×1';
 
   const lastOut = activeLastReport ? getReportOutcome(activeLastReport) : null;
@@ -1848,13 +1906,18 @@ export function renderSandboxView(container, state, callbacks = {}) {
           </div>
         </div>
         ${
-          !isFriend
+          !isFriend && weeklyInfo
             ? `<div class="sb-streak-strip">
-                <span class="sb-streak-lbl">7日连胜赠幸运包</span>
-                <div class="sb-streak-dots" aria-label="本周连胜进度 ${cycleDay} / ${SANDBOX_STREAK_DAYS} 天">
-                  ${Array.from({ length: SANDBOX_STREAK_DAYS }, (_, i) => `<span class="sb-sdot${i < cycleDay ? ' lit' : ''}${i === SANDBOX_STREAK_DAYS - 1 ? ' goal' : ''}"></span>`).join('')}
+                <span class="sb-streak-lbl">周日结算 · 全勤幸运包</span>
+                <div class="sb-streak-dots" aria-label="本周全勤进度 ${weeklyInfo.count} / 7 天">
+                  ${weeklyInfo.days
+                    .map(
+                      (d) =>
+                        `<span class="sb-sdot${d.won ? ' lit' : ''}${d.isToday ? ' today' : ''}${d.isSunday ? ' goal' : ''}" title="${d.date}${d.won ? ' 已破阵' : ''}">${d.label}</span>`
+                    )
+                    .join('')}
                 </div>
-                <strong class="sb-streak-cnt">${cycleDay}/${SANDBOX_STREAK_DAYS}天</strong>
+                <strong class="sb-streak-cnt">${weeklyInfo.claimed ? '已领' : `${weeklyInfo.count}/7`}</strong>
               </div>`
             : ''
         }
@@ -2037,6 +2100,8 @@ export function renderSandboxView(container, state, callbacks = {}) {
     if (report.victory) {
       const firstWinToday = sb.wonDate !== sb.date;
       sb.wonDate = sb.date;
+      if (!Array.isArray(sb.weekWinDates)) sb.weekWinDates = [];
+      if (!sb.weekWinDates.includes(sb.date)) sb.weekWinDates.push(sb.date);
       if (firstWinToday) {
         sb.totalWins = (sb.totalWins || 0) + 1;
         const yest = getTodayDateKey(new Date(Date.now() - 86400000));
