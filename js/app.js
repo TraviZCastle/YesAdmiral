@@ -6,13 +6,15 @@ import {
   GIFT_DAILY_LIMIT,
   RARITIES,
   RARITY_INDEX,
+  MEDAL_TIERS,
+  getCardMedalInfo,
   STATS,
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=101';
+} from './config.js?v=106';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +25,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=101';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=101';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=101';
+} from './data-generals.js?v=106';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=106';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=106';
 import {
   loadState,
   saveState,
@@ -52,11 +54,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=101';
-import { sound } from './sound.js?v=101';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=101';
-import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=101';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=101';
+} from './engine.js?v=106';
+import { sound } from './sound.js?v=106';
+import { createFullCardElement, createCompactCardElement, renderMedalBadgeHTML, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=106';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=106';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=106';
 import {
   getCloudSession,
   registerAccount,
@@ -65,7 +67,7 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js?v=101';
+} from './cloud-auth.js?v=106';
 
 // Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
 let _deckMod = null;
@@ -73,10 +75,10 @@ let _starmapMod = null;
 let _wordleMod = null;
 let _sandboxMod = null;
 let _confettiPromise = null;
-const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=101').then((m) => (_deckMod = m)));
-const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=101').then((m) => (_starmapMod = m)));
-const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=101').then((m) => (_wordleMod = m)));
-const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=101').then((m) => (_sandboxMod = m)));
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=106').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=106').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=106').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=106').then((m) => (_sandboxMod = m)));
 
 function ensureConfettiLoaded() {
   if (window.confetti) return Promise.resolve(window.confetti);
@@ -303,6 +305,46 @@ function inspectScore(card) {
           <div class="ir-big">#${rank.toLocaleString()} <span class="ir-of">/ ${TOTAL_POOL.toLocaleString()}</span></div>
           <div class="ir-sub">位列古今中外百万雄兵前 <strong>${(100 - percentile).toFixed(2)}%</strong></div>
         </div>
+      </div>
+    `
+  );
+}
+
+function inspectMedal(card) {
+  sound.playClick();
+  const m = getCardMedalInfo(card);
+  const nextNeed = m.nextBonusCopies ? Math.max(0, m.nextBonusCopies - m.copies) : 0;
+  const tierTable = [
+    { copies: 1,  label: '未授勋',     range: '1 张',        pct: '+0%',  sample: '<span class="medal-badge medal-gray medal-inline">0 勋</span>', cur: m.copies === 1, reached: true },
+    { copies: 2,  label: '精锐蓝勋',   range: '2～4 张（1～3星）',  pct: '+1%',  sample: renderMedalBadgeHTML({ copies: 4 }, { placement: 'inline' }), cur: m.copies >= 2 && m.copies <= 4, reached: m.copies >= 2 },
+    { copies: 5,  label: '名将紫勋',   range: '5～7 张（1～3星）',  pct: '+2%',  sample: renderMedalBadgeHTML({ copies: 7 }, { placement: 'inline' }), cur: m.copies >= 5 && m.copies <= 7, reached: m.copies >= 5 },
+    { copies: 8,  label: '传奇金勋',   range: '8～10 张（1～3星）', pct: '+3%',  sample: renderMedalBadgeHTML({ copies: 10 }, { placement: 'inline' }), cur: m.copies >= 8 && m.copies <= 10, reached: m.copies >= 8 },
+    { copies: 11, label: '幻彩元帅勋', range: '11～13 张（1～3星）', pct: '+4%',  sample: renderMedalBadgeHTML({ copies: 13 }, { placement: 'inline' }), cur: m.copies >= 11 && m.copies <= 13, reached: m.copies >= 11 },
+    { copies: 14, label: '幻彩 4～10星', range: '14～20 张',   pct: '+5%',  sample: renderMedalBadgeHTML({ copies: 14 }, { placement: 'inline' }), cur: m.copies >= 14 && m.copies <= 20, reached: m.copies >= 14 },
+    { copies: 21, label: '幻彩 11～50星', range: '每增 10 星', pct: '+6%～9%', sample: renderMedalBadgeHTML({ copies: 21 }, { placement: 'inline' }), cur: m.copies >= 21 && m.copies <= 60, reached: m.copies >= 21 },
+    { copies: 61, label: '幻彩 51星+', range: '61 张及以上',  pct: '+10% 封顶', sample: renderMedalBadgeHTML({ copies: 61 }, { placement: 'inline' }), cur: m.copies >= 61, reached: m.copies >= 61 },
+  ];
+  const rowsHtml = tierTable
+    .map(
+      (t) => `
+      <div class="mm-tier-row${t.cur ? ' is-current' : ''}${t.reached ? ' is-reached' : ''}">
+        <span class="mm-t-left">${t.sample} <strong>${t.label}</strong></span>
+        <span class="mm-t-req">${t.range}</span>
+        <span class="mm-t-bonus">${t.pct}</span>
+      </div>`
+    )
+    .join('');
+  openModal(
+    `百战勋阶 · ${card.name}`,
+    `
+      <div class="medal-modal">
+        <div class="mm-hero">
+          ${renderMedalBadgeHTML(card, { placement: 'modal' }) || '<span class="medal-badge medal-gray medal-modal">0 勋</span>'}
+          <div class="mm-hero-title">${m.name} · 勋阶 <strong>+${m.bonusPct}%</strong></div>
+          <div class="mm-hero-sub">已收集 <strong>${m.copies}</strong> 张${m.isMax ? ' · 已达最高加成（+10% 封顶）' : ` · 再获 ${nextNeed} 张提升至 +${m.bonusPct + 1}%`}</div>
+        </div>
+        <div class="mm-tiers-list">${rowsHtml}</div>
+        <p class="mm-foot">勋阶加成在每日沙盘演武与好友切磋中均自动生效，不改变史实原六维排名。</p>
       </div>
     `
   );
@@ -918,6 +960,7 @@ function showRevealCard(idx, { dir = 0 } = {}) {
     onTalentClick: inspectTalent,
     onMoreTalentsClick: openAllTalentsModal,
     onScoreClick: inspectScore,
+    onMedalClick: inspectMedal,
   });
   // Diagonal metallic light-sweep overlay triggered right as front face reveals!
   const sweep = document.createElement('div');
@@ -1114,6 +1157,14 @@ function finishReveal(showBatchSummary = false) {
     for (const tr of meta.newlyUnlockedTrophies.slice(0, 2)) {
       showToast(`🏆 达成成就「${tr.track.title}」！`, 'gold');
     }
+  }
+  const promotedCards = (ui.revealQueue || []).filter((c) => c?.medalPromoted);
+  if (promotedCards.length === 1) {
+    const pc = promotedCards[0];
+    const pm = getCardMedalInfo(pc);
+    showToast(`🎖️ 勋阶晋升！「${pc.name}」升至 ${pm.name}（勋阶 +${pm.bonusPct}%）`, 'gold');
+  } else if (promotedCards.length > 1) {
+    showToast(`🎖️ 本次共有 ${promotedCards.length} 位名将晋升勋阶！`, 'gold');
   }
   persistState();
 
@@ -1424,6 +1475,7 @@ function renderCardDetail(card) {
       onTalentClick: inspectTalent,
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
+      onMedalClick: inspectMedal,
     })
   );
 }
@@ -1856,6 +1908,7 @@ function openSandboxCardPreviewModal(card, title, buffInfo = null) {
       onTalentClick: inspectTalent,
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
+      onMedalClick: inspectMedal,
     })
   );
   openModal(title, wrap, { wide: true });
@@ -1909,6 +1962,7 @@ async function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = n
       onTalentClick: inspectTalent,
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
+      onMedalClick: inspectMedal,
     })
   );
   openModal(`我方 · ${role.label}`, wrap, { wide: true });
@@ -2105,7 +2159,7 @@ async function openSandboxPickerModal(slotIdx, challenge) {
           <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
           <div class="sb-pr-info">
             <div class="sb-pr-top">
-              <strong>${escapeHTML(c.name)}</strong>
+              <strong>${escapeHTML(c.name)}</strong>${renderMedalBadgeHTML(c, { compact: true, placement: 'inline' })}
               <span class="sb-pr-score">总${c.score} · ${role.statLabel}${c.stats?.[role.statKey] ?? 0}</span>
               <span class="sb-pr-eval" title="计入全部加成后的预期单合战力">${ev ? ev.power.toFixed(1) : c.score}</span>
               ${inOther ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}

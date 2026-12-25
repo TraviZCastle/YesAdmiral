@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>百万雄兵 · 百战勋阶 Demo 审阅（图鉴/沙盘 + 我的阵容）</title>
+  <link rel="stylesheet" href="./styles.css?v=79" />
+  <style>
+    /* Override main app fixed 100dvh shell so this review page scrolls smoothly! */
+    html, body {
+      height: auto !important;
+      max-height: none !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+    }
+    body {
+      padding: 0 0 64px;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .demo-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--paper);
+      border-bottom: 1px solid rgba(34, 27, 37, 0.1);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+    .demo-bar h1 { margin: 0; font-size: 1.06rem; }
+    .demo-bar-sub { font-size: 0.76rem; color: var(--muted); }
+    .demo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .demo-wrap {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .demo-sec {
+      background: var(--paper);
+      border: 1px solid rgba(34, 27, 37, 0.1);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    }
+    .demo-sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(34, 27, 37, 0.08);
+    }
+    .demo-sec-head h2 { margin: 0; font-size: 1rem; }
+    .demo-sec-head span { font-size: 0.76rem; color: var(--muted); }
+
+    .tier-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .tier-box {
+      background: var(--paper-soft);
+      border: 1px solid rgba(34, 27, 37, 0.08);
+      border-radius: 12px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      text-align: center;
+    }
+    .tier-box-title { font-size: 0.8rem; font-weight: 800; }
+    .tier-box-meta { font-size: 0.72rem; color: var(--muted); font-family: var(--font-mono); }
+    .tier-box-badges {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-height: 46px;
+      justify-content: center;
+    }
+
+    .demo-binder-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+      gap: 12px;
+    }
+
+    .demo-sub-label {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin: 16px 0 10px;
+    }
+
+    .demo-mobile-frame {
+      max-width: 375px;
+      padding: 12px;
+      border-radius: 18px;
+      background: var(--bg);
+      border: 2px dashed rgba(180, 83, 9, 0.35);
+    }
+    .demo-mobile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .demo-full-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      justify-content: center;
+    }
+    .demo-full-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .demo-full-cap { font-size: 0.78rem; font-weight: 800; color: var(--muted); }
+
+    body.force-dark {
+      --bg: #14101a;
+      --paper: #1e1827;
+      --paper-soft: #261f31;
+      --ink: #f3ece0;
+      --muted: #a99db3;
+    }
+    body.force-dark .demo-sec,
+    body.force-dark .demo-bar,
+    body.force-dark .tier-box,
+    body.force-dark .deck-stage-card {
+      background: #1e1827;
+      border-color: rgba(255, 232, 180, 0.13);
+    }
+    body.force-dark .card-score-plus,
+    body.force-dark .hof-medal-plus {
+      color: #fde68a;
+    }
+  </style>
+</head>
+<body>
+  <header class="demo-bar">
+    <div>
+      <h1>🎖️ 《百万雄兵》百战勋阶 Demo 审阅（两套实景：图鉴/沙盘 + 我的阵容）</h1>
+      <div class="demo-bar-sub">战力气泡直嵌 +N%（无「勋阶」二字）· 右下角勋章取代 🏛 · 沙盘 Buff 显示「勋阶 +N%」</div>
+    </div>
+    <div class="demo-actions">
+      <button type="button" id="btn-toggle-dark" class="pill-btn-white">🌙 切换暗色预览</button>
+      <a class="pill-btn-white" href="./index.html?v=106" target="_blank">🎮 打开游戏</a>
+      <a class="pill-btn-white" href="./config-center.html" target="_blank">⚙️ 配置中心</a>
+    </div>
+  </header>
+
+  <main class="demo-wrap">
+    <!-- SET 1: 名将图鉴 & 沙盘演武样式 -->
+    <section class="demo-sec">
+      <div class="demo-sec-head">
+        <h2>套一、名将图鉴 / 沙盘演武卡片样式（桌面端缩略卡 + 移动端 375px 沙盘卡）</h2>
+        <span>右上角战力气泡直接合并展示如「UR 146 +10%」，右下角展示勋章</span>
+      </div>
+      <div class="demo-sub-label" style="margin-top:0">1. 图鉴 & 沙盘桌面端缩略卡（1张无勋 ～ 61张幻彩满阶）</div>
+      <div class="demo-binder-grid" id="demo-binder"></div>
+
+      <div class="demo-sub-label">2. 沙盘演武移动端（375px 真实宽度 · 名字旁紧凑勋章 + 总战力 +N% + 下方「勋阶 +N%」气泡）</div>
+      <div class="demo-mobile-frame">
+        <div class="demo-mobile-grid" id="demo-mobile-hof"></div>
+      </div>
+    </section>
+
+    <!-- SET 2: 布阵「我的阵容」样式 -->
+    <section class="demo-sec">
+      <div class="demo-sec-head">
+        <h2>套二、布阵「我的阵容」真实五槽位样式</h2>
+        <span>右上角战力气泡直接展示如「UR 146 +10%」，右下角展示紧凑勋章</span>
+      </div>
+      <div class="deck-stage-card" style="margin:0">
+        <div class="deck-stage-head">
+          <div class="deck-title-edit">
+            <span class="deck-index-badge">#1</span>
+            <strong style="font-size:0.96rem">示例精锐阵容（蓝 / 紫 / 金 / 幻彩混编）</strong>
+          </div>
+          <div class="deck-head-right">
+            <div class="deck-power-badges">
+              <span class="dp-pill">已编入 <strong>5 / 5</strong></span>
+              <span class="dp-pill dp-gold">总战力 <strong>699</strong></span>
+            </div>
+          </div>
+        </div>
+        <div class="deck-slots-grid" id="demo-deck"></div>
+      </div>
+
+      <div class="demo-sub-label">第二组（含 0 勋原卡与幻彩 1~3 星对比）</div>
+      <div class="deck-stage-card" style="margin:0">
+        <div class="deck-slots-grid" id="demo-deck-2"></div>
+      </div>
+    </section>
+
+    <!-- SET 3: 全尺寸卡牌详情 + 每日点将隐藏态对比 -->
+    <section class="demo-sec">
+      <div class="demo-sec-head">
+        <h2>套三、全尺寸卡牌详情（总战力旁 +N%、右下角勋章）vs 每日点将（隐藏勋章/加成）</h2>
+        <span>第 1 张为每日点将视角，后 5 张为图鉴 / 布阵详情视角</span>
+      </div>
+      <div class="demo-full-grid" id="demo-full"></div>
+    </section>
+
+    <!-- SET 4: 全 14 档徽标参考表 -->
+    <section class="demo-sec">
+      <div class="demo-sec-head">
+        <h2>附：全 14 档勋阶底色、星数与 Buff 速查</h2>
+        <span>灰(1张) · 蓝(2~4张 +1%) · 紫(5~7张 +2%) · 金(8~10张 +3%) · 幻彩(11~13张 +4% / 14~20张 +5% / 每10星+1% 至 +10%)</span>
+      </div>
+      <div class="tier-gallery" id="tier-gallery"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=106';
+    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=106';
+    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=106';
+    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=106';
+    import { renderPortraitDataUrl } from './js/pixel-art.js?v=106';
+
+    const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
+    function makeSample(name, copies) {
+      const h = byName.get(name) || HISTORICAL_GENERALS[0];
+      const c = buildHistoricalCard(h, h.id * 97);
+      c.stats = { ...h.baseStats };
+      c.score = computeCardScore(c.stats, c.talents);
+      c.rarity = h.baseRarity;
+      c.copies = copies;
+      return c;
+    }
+    const getBranchLbl = (id) => BRANCHES.find((b) => b.id === id)?.label || id;
+
+    const SAMPLES = [
+      { label: '1张 · 灰（未授勋）', copies: 1, name: '李广' },
+      { label: '2张 · 蓝 1星', copies: 2, name: '张辽' },
+      { label: '4张 · 蓝 3星', copies: 4, name: '赵云' },
+      { label: '5张 · 紫 1星', copies: 5, name: '周瑜' },
+      { label: '7张 · 紫 3星', copies: 7, name: '司马懿' },
+      { label: '8张 · 金 1星', copies: 8, name: '吕布' },
+      { label: '10张 · 金 3星', copies: 10, name: '关羽' },
+      { label: '11张 · 幻彩 1星', copies: 11, name: '曹操' },
+      { label: '13张 · 幻彩 3星', copies: 13, name: '诸葛亮' },
+      { label: '14张 · 幻彩 4星', copies: 14, name: '项羽' },
+      { label: '20张 · 幻彩 10星', copies: 20, name: '岳飞' },
+      { label: '21张 · 幻彩 11星', copies: 21, name: '李世民' },
+      { label: '41张 · 幻彩 31星', copies: 41, name: '韩信' },
+      { label: '61张 · 幻彩 51星(满)', copies: 61, name: '成吉思汗' },
+    ];
+
+    // Set 1A: Binder cards
+    const binder = document.getElementById('demo-binder');
+    for (const s of [
+      SAMPLES[0], SAMPLES[1], SAMPLES[2], SAMPLES[4], SAMPLES[6], SAMPLES[8], SAMPLES[9], SAMPLES[11], SAMPLES[13],
+    ]) {
+      binder.appendChild(createCompactCardElement(makeSample(s.name, s.copies)));
+    }
+
+    // Set 1B: Mobile 375px HOF
+    const mobSamples = [
+      { role: '大军统帅 · 统帅', val: 149, card: makeSample('成吉思汗', 61) },
+      { role: '陷阵虎将 · 武勇', val: 150, card: makeSample('项羽', 14) },
+      { role: '帷幄军师 · 谋略', val: 148, card: makeSample('诸葛亮', 13) },
+      { role: '威震天下 · 威望', val: 148, card: makeSample('关羽', 10) },
+      { role: '陷阵虎将 · 武勇', val: 150, card: makeSample('吕布', 7) },
+      { role: '陷阵虎将 · 武勇', val: 138, card: makeSample('张辽', 3) },
+    ];
+    document.getElementById('demo-mobile-hof').innerHTML = mobSamples.map(({ role, val, card }) => {
+      const m = getCardMedalInfo(card);
+      return `
+        <div class="hof-tile sb-hof-tile">
+          <div class="hof-tile-head">
+            <span class="hof-stat-tag">${role}</span>
+            <span class="hof-stat-val ${val >= 150 ? 'is-max' : ''}">${val}</span>
+          </div>
+          <button type="button" class="hof-top1-btn sb-hof-btn">
+            <img class="hof-avatar" src="${renderPortraitDataUrl(card)}" alt="${card.name}" />
+            <div class="hof-top1-info">
+              <div class="hof-top1-name">${card.name}${renderMedalBadgeHTML(card, { compact: true, placement: 'inline' })}</div>
+              <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score}${m.bonusPct > 0 ? `<span class="hof-medal-plus">+${m.bonusPct}%</span>` : ''} · ${getBranchLbl(card.branch)}</div>
+            </div>
+          </button>
+          <div class="sb-tile-buffs">
+            <span class="sb-ft-mini good">${role.split(' · ')[1]}+1%</span>
+            <span class="sb-ft-mini hit">机缘+2%</span>
+            <span class="sb-ft-mini medal ${m.cls}">勋阶 +${m.bonusPct}%</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Set 2: My Formation 5-slot cards
+    function renderDemoDeck(el, items) {
+      el.innerHTML = '';
+      for (const item of items) {
+        const c = item.card;
+        const dm = getCardMedalInfo(c);
+        const slot = document.createElement('div');
+        slot.className = `deck-slot ${item.featured ? 'slot-featured' : ''} slot-filled rarity-${c.rarity}`;
+        slot.innerHTML = `
+          <div class="ds-role-ribbon">${item.role}</div>
+          <div class="ds-card-inner">
+            <div class="ds-portrait">
+              <img src="${renderPortraitDataUrl(c)}" alt="${c.name}" />
+              ${renderMedalBadgeHTML(c, { compact: true, placement: 'deck' })}
+              <span class="ds-rar-pill rar-${c.rarity}">${c.rarity} ${c.score}${dm.bonusPct > 0 ? `<span class="score-medal-plus"> +${dm.bonusPct}%</span>` : ''}</span>
+            </div>
+            <div class="ds-meta">
+              <div class="ds-name">${c.name}</div>
+              <div class="ds-sub">${c.faction} · ${getBranchLbl(c.branch)}</div>
+            </div>
+            <div class="ds-slot-btns">
+              <button type="button" class="ds-mini-btn">更换</button>
+              <button type="button" class="ds-mini-btn ds-remove">移出</button>
+            </div>
+          </div>
+        `;
+        el.appendChild(slot);
+      }
+    }
+    renderDemoDeck(document.getElementById('demo-deck'), [
+      { role: '👑 大军统帅', featured: true, card: makeSample('成吉思汗', 61) },
+      { role: '⚔️ 陷阵虎将', card: makeSample('项羽', 14) },
+      { role: '📜 帷幄军师', card: makeSample('诸葛亮', 10) },
+      { role: '🛡️ 经略督帅', card: makeSample('曹操', 7) },
+      { role: '🚩 威震天下', card: makeSample('关羽', 3) },
+    ]);
+    renderDemoDeck(document.getElementById('demo-deck-2'), [
+      { role: '👑 大军统帅', featured: true, card: makeSample('李世民', 21) },
+      { role: '⚔️ 陷阵虎将', card: makeSample('吕布', 13) },
+      { role: '📜 帷幄军师', card: makeSample('韩信', 11) },
+      { role: '🛡️ 经略督帅', card: makeSample('司马懿', 4) },
+      { role: '🚩 威震天下', card: makeSample('李广', 1) },
+    ]);
+
+    // Set 3: Full Cards + Wordle hidden comparison
+    const fullWrap = document.getElementById('demo-full');
+    for (const [cap, name, copies, showMedal] of [
+      ['每日点将视角（不显示勋章/+N%）', '关羽', 14, false],
+      ['蓝底 3星 · 4张（+1%）', '张辽', 4, true],
+      ['紫底 3星 · 7张（+2%）', '吕布', 7, true],
+      ['金底 3星 · 10张（+3%）', '关羽', 10, true],
+      ['幻彩 4星 · 14张（+5%）', '项羽', 14, true],
+      ['幻彩 51星 · 61张（+10% 封顶）', '成吉思汗', 61, true],
+    ]) {
+      const col = document.createElement('div');
+      col.className = 'demo-full-col';
+      col.innerHTML = `<div class="demo-full-cap">${cap}</div>`;
+      col.appendChild(createFullCardElement(makeSample(name, copies), { showMedal }));
+      fullWrap.appendChild(col);
+    }
+
+    // Set 4: All 14 tiers reference
+    document.getElementById('tier-gallery').innerHTML = SAMPLES.map((s) => {
+      const m = getCardMedalInfo(s.copies);
+      const badge = renderMedalBadgeHTML({ copies: s.copies }) || '<span class="medal-badge medal-gray">0 勋</span>';
+      const buff = m.bonusPct > 0
+        ? `<span class="sb-ft-mini medal ${m.cls}">勋阶 +${m.bonusPct}%</span>`
+        : '<span class="sb-ft-mini">无加成 (+0%)</span>';
+      return `
+        <div class="tier-box">
+          <div class="tier-box-title">${s.label}</div>
+          <div class="tier-box-badges">
+            <div>${badge}</div>
+            <div>${buff}</div>
+          </div>
+          <div class="tier-box-meta">${m.name} · +${m.bonusPct}%</div>
+        </div>
+      `;
+    }).join('');
+
+    document.getElementById('btn-toggle-dark').addEventListener('click', (e) => {
+      document.body.classList.toggle('force-dark');
+      e.currentTarget.textContent = document.body.classList.contains('force-dark') ? '☀️ 切换亮色预览' : '🌙 切换暗色预览';
+    });
+  </script>
+</body>
+</html>

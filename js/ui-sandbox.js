@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=101';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=101';
-import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=101';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=101';
-import { createCompactCardElement } from './ui-card.js?v=101';
-import { renderPortraitDataUrl } from './pixel-art.js?v=101';
-import { getTodayDateKey } from './ui-wordle.js?v=101';
+import { STATS, MEDAL_MAX_BONUS_PCT, MEDAL_COPIES_FOR_BONUS, getCardMedalInfo } from './config.js?v=106';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=106';
+import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=106';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=106';
+import { createCompactCardElement, renderMedalBadgeHTML } from './ui-card.js?v=106';
+import { renderPortraitDataUrl } from './pixel-art.js?v=106';
+import { getTodayDateKey } from './ui-wordle.js?v=106';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -123,7 +123,7 @@ function getStatsObj(g) {
   return g?.stats || g?.baseStats || { command: 90, strategy: 90, logistics: 90, prestige: 90, fortune: 90, valor: 90 };
 }
 
-function makeEnemyCardObject(hist, dateKey, slotIdx) {
+function makeEnemyCardObject(hist, dateKey, slotIdx, copies = 1) {
   const seed = fnv1a(`enemy_${dateKey}_${hist.id}_${slotIdx}`);
   const card = buildHistoricalCard(hist, seed);
   if (hist.baseStats) {
@@ -132,7 +132,7 @@ function makeEnemyCardObject(hist, dateKey, slotIdx) {
   }
   card.rarity = getRarity(hist);
   card.favorite = false;
-  card.copies = 1;
+  card.copies = Math.max(1, Math.floor(Number(copies) || 1));
   return card;
 }
 
@@ -140,14 +140,33 @@ function rollBuffPct(rng) {
   return 1 + Math.floor(rng() * 3); // 1% ~ 3%
 }
 
-function computeTop10MeanScore(state) {
-  const scores = (state?.cards || [])
+// Benchmark = mean medal-adjusted effective score of the player's Top 5 cards
+function computeTop5EffectiveMeanScore(state) {
+  const effScores = (state?.cards || [])
     .filter(Boolean)
-    .map((c) => (typeof c.score === 'number' ? c.score : computeCardScore(getStatsObj(c))))
+    .map((c) => {
+      const sc = typeof c.score === 'number' ? c.score : computeCardScore(getStatsObj(c));
+      return sc * (1 + getCardMedalInfo(c).bonusMult);
+    })
     .sort((a, b) => b - a);
-  const top = scores.slice(0, 10);
+  const top = effScores.slice(0, 5);
   if (!top.length) return 100;
   return top.reduce((sum, v) => sum + v, 0) / top.length;
+}
+
+// Pick the best medal bonus tier (0%..maxBonusPct) for a candidate general to float with player's Top-5 strength
+function assignDynamicMedalForScore(sc, targetMean, maxBonusPct, rng) {
+  const cap = Math.max(5, Math.min(MEDAL_MAX_BONUS_PCT, maxBonusPct || 5));
+  let bestDiff = Infinity;
+  const opts = [];
+  for (let pct = 0; pct <= cap; pct++) {
+    const eff = sc * (1 + pct * 0.01);
+    const diff = Math.abs(eff - targetMean);
+    opts.push({ bonusPct: pct, copies: MEDAL_COPIES_FOR_BONUS[pct] || 1, eff, diff });
+    if (diff < bestDiff) bestDiff = diff;
+  }
+  const near = opts.filter((o) => o.diff <= bestDiff + 0.65);
+  return near[Math.floor(rng() * near.length)] || opts[0];
 }
 
 export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
@@ -189,24 +208,42 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
 
   const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
   const savedNames = Array.isArray(sb?.enemyNames) && sb.enemyNames.length === 5 ? sb.enemyNames : null;
+  const savedCopies = Array.isArray(sb?.enemyCopies) && sb.enemyCopies.length === 5 ? sb.enemyCopies : null;
   const savedGenerals = savedNames ? savedNames.map((n) => byName.get(n)).filter(Boolean) : [];
-  // Reuse saved enemy lineup only if all 5 resolve AND strictly satisfy all-5 role match
+  // Reuse saved enemy lineup only if v3 (with dynamic medal copies), all 5 resolve, and strictly satisfy all-5 role match
   const savedValid =
+    sb?.enemyVer === 3 &&
+    savedCopies &&
     savedGenerals.length === 5 &&
     savedGenerals.every((g, i) => getGeneralFeatures(g).role === SANDBOX_ROLES[i].fitRole);
   let chosenGenerals = null;
+  let chosenCopies = null;
 
   if (savedValid) {
     chosenGenerals = savedGenerals;
+    chosenCopies = savedCopies.map((c) => Math.max(1, Math.floor(Number(c) || 1)));
   } else {
-    const targetMean = computeTop10MeanScore(state);
-    const scoredAll = HISTORICAL_GENERALS.map((g) => ({
-      g,
-      f: getGeneralFeatures(g),
-      sc: computeCardScore(g.baseStats || {}),
-    }));
+    const targetMean = computeTop5EffectiveMeanScore(state);
+    const playerMaxPct = (state?.cards || []).reduce(
+      (mx, c) => Math.max(mx, getCardMedalInfo(c).bonusPct),
+      5
+    );
+    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v8_${dateKey}_${playerSeed}`));
 
-    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v6_${dateKey}_${playerSeed}`));
+    // Expand candidate pool across ALL historical generals by dynamically assigning medals to float with player strength
+    const scoredAll = HISTORICAL_GENERALS.map((g) => {
+      const sc = computeCardScore(g.baseStats || {});
+      const fit = assignDynamicMedalForScore(sc, targetMean, playerMaxPct, enemyRng);
+      return {
+        g,
+        f: getGeneralFeatures(g),
+        sc,
+        bonusPct: fit.bonusPct,
+        copies: fit.copies,
+        effSc: fit.eff,
+        diff: fit.diff,
+      };
+    });
 
     // 50% chance to spawn a thematic full-synergy defender lineup:
     // 25% 5-same-era (五人同时代 +2%), 25% 5-same-region (五人同战区 +2%), 50% mixed lineup
@@ -219,11 +256,11 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
           ? ['classical', 'medieval', 'earlymodern', 'modern']
           : ['china', 'europe', 'med', 'steppe', 'eastasia', 'americas'];
       let eligible = [];
-      for (const maxRad of [4, 6]) {
+      for (const maxRad of [3, 5, 8]) {
         eligible = themeKeys.filter((k) =>
           SANDBOX_ROLES.every((role) =>
             scoredAll.some(
-              (x) => x.f[themeDim] === k && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= maxRad
+              (x) => x.f[themeDim] === k && x.f.role === role.fitRole && x.diff <= maxRad
             )
           )
         );
@@ -250,6 +287,7 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
 
     const used = new Set();
     chosenGenerals = [null, null, null, null, null];
+    chosenCopies = [1, 1, 1, 1, 1];
     let eliteRank = 0;
 
     // Pass 1: 3 buff-fitted slots (top-1 on first 2, top-2 on 3rd); Pass 2: 2 random role-matching slots
@@ -257,29 +295,29 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
       for (const idx of slotOrder) {
         if (eliteSlots.has(idx) !== isElitePass) continue;
         const role = SANDBOX_ROLES[idx];
-        let radius = 2;
+        let radius = 2.5;
         let cands = [];
         if (themeDim && themeVal) {
-          while (cands.length < 2 && radius <= 6) {
+          while (cands.length < 2 && radius <= 8) {
             cands = scoredAll.filter(
               (x) =>
                 !used.has(x.g.name) &&
                 x.f[themeDim] === themeVal &&
                 x.f.role === role.fitRole &&
-                Math.abs(x.sc - targetMean) <= radius
+                x.diff <= radius
             );
             radius += 1;
           }
           if (!cands.length) {
             cands = scoredAll
               .filter((x) => !used.has(x.g.name) && x.f[themeDim] === themeVal && x.f.role === role.fitRole)
-              .sort((a, b) => Math.abs(a.sc - targetMean) - Math.abs(b.sc - targetMean))
+              .sort((a, b) => a.diff - b.diff)
               .slice(0, 2);
           }
         } else {
           while (cands.length < 3 && radius <= 30) {
             cands = scoredAll.filter(
-              (x) => !used.has(x.g.name) && x.f.role === role.fitRole && Math.abs(x.sc - targetMean) <= radius
+              (x) => !used.has(x.g.name) && x.f.role === role.fitRole && x.diff <= radius
             );
             radius += 1;
           }
@@ -291,7 +329,7 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
           cands = scoredAll.filter((x) => !used.has(x.g.name));
         }
 
-        let chosen;
+        let pickedEntry;
         if (isElitePass) {
           const pickedSoFar = chosenGenerals.filter(Boolean).map((g) => getGeneralFeatures(g));
           const regC = {};
@@ -301,33 +339,38 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
             eraC[pf.era] = (eraC[pf.era] || 0) + 1;
           }
           const ranked = cands
-            .map(({ g, f, sc }) => {
+            .map((entry) => {
+              const { g, f, sc, bonusPct } = entry;
               const st = getStatsObj(g);
               const base = (st[role.statKey] || 90) * 0.50 + sc * 0.35 + (st[destinyStat.key] || 90) * 0.15;
               const mult =
                 1.0 +
+                bonusPct * 0.01 +
                 (f[fortune.dim] === fortune.key ? fortunePct / 100 : 0) +
                 (regC[f.region] || 0) * 0.005 +
                 (eraC[f.era] || 0) * 0.005;
-              return { g, score: base * mult };
+              return { entry, score: base * mult };
             })
             .sort((a, b) => b.score - a.score);
           const k = eliteRank < 2 ? 1 : 2;
           eliteRank++;
           const slice = ranked.slice(0, Math.min(k, ranked.length));
-          chosen = slice[Math.floor(enemyRng() * slice.length)]?.g || HISTORICAL_GENERALS[idx];
+          pickedEntry = slice[Math.floor(enemyRng() * slice.length)]?.entry || scoredAll[idx];
         } else {
-          chosen = cands[Math.floor(enemyRng() * cands.length)]?.g || HISTORICAL_GENERALS[idx];
+          pickedEntry = cands[Math.floor(enemyRng() * cands.length)] || scoredAll[idx];
         }
-        chosenGenerals[idx] = chosen;
-        used.add(chosen.name);
+        chosenGenerals[idx] = pickedEntry.g;
+        chosenCopies[idx] = pickedEntry.copies || 1;
+        used.add(pickedEntry.g.name);
       }
     }
 
     // Only persist when full extended roster is loaded (avoid locking/overwriting enemies during initial boot)
     const canPersist = HISTORICAL_GENERALS.length >= 500;
     if (sb && canPersist) {
+      sb.enemyVer = 3;
       sb.enemyNames = chosenGenerals.map((g) => g.name);
+      sb.enemyCopies = chosenCopies;
       sb.lastReport = null;
       stateChanged = true;
     }
@@ -335,10 +378,11 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
 
   const enemySlots = SANDBOX_ROLES.map((role, idx) => {
     const chosen = chosenGenerals[idx];
+    const copies = chosenCopies?.[idx] || 1;
     return {
       slotIdx: idx,
       role,
-      card: makeEnemyCardObject(chosen, dateKey, idx),
+      card: makeEnemyCardObject(chosen, dateKey, idx, copies),
       features: getGeneralFeatures(chosen),
     };
   });
@@ -400,11 +444,13 @@ export function ensureSandboxState(state) {
     sb.date = today;
     sb.lastReport = null;
     sb.enemyNames = null;
+    sb.enemyMedals = null;
+    sb.enemyCopies = null;
   }
   return sb;
 }
 
-const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 function parseDateKeyLocal(dateKey) {
   const [y, m, d] = String(dateKey || getTodayDateKey()).split('-').map(Number);
@@ -591,6 +637,17 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null) {
       cls: 'hit',
       short: `机缘+${fortunePct}%`,
       full: `机缘 +${fortunePct}%`,
+    });
+  }
+
+  // 2b. Per-card 百战勋阶 (duplicate card bonus: 蓝+1% / 紫+2% / 金+3% / 幻彩+4% / 4~10星+5% / 每10星+1% 至 +10%)
+  const medal = getCardMedalInfo(card);
+  if (medal.bonusPct > 0) {
+    unitMult += medal.bonusMult;
+    buffs.push({
+      cls: `medal ${medal.cls}`,
+      short: `勋阶 +${medal.bonusPct}%`,
+      full: `${medal.name} · 勋阶 +${medal.bonusPct}%`,
     });
   }
 
@@ -1002,7 +1059,7 @@ export function createSmartPresetsModalContent(presets, { onSelectPreset } = {})
                   (m) => `
                 <div class="sb-pm-row">
                   <img class="sb-pm-icon" src="${m.portraitUrl}" alt="${esc(m.card.name)}" />
-                  <span class="sb-pm-name" title="${esc(m.card.name)}">${esc(m.card.name)}</span>
+                  <span class="sb-pm-name" title="${esc(m.card.name)}">${esc(m.card.name)}${renderMedalBadgeHTML(m.card, { compact: true, placement: 'inline' })}</span>
                   <div class="sb-pm-buffs">
                     ${
                       m.buffs && m.buffs.length
@@ -1074,9 +1131,7 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
   const info = getUnitBuffSummary(card, slotIdx, challenge, teamSyn);
   const pUrl = renderPortraitDataUrl(card);
   const brLabel = getFeatureMeta(`branch:${info.f.branch}`)?.label || '';
-  const statDisplay = info.slotPct > 0
-    ? `${info.slotRaw}<span class="sb-stat-plus">+${info.slotPct}%</span>`
-    : `${info.slotRaw}`;
+  const statDisplay = `${info.slotRaw}`;
 
   tile.innerHTML = `
     <div class="hof-tile-head">
@@ -1086,8 +1141,8 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
     <button type="button" class="hof-top1-btn sb-hof-btn" title="${esc(card.name)}">
       <img class="hof-avatar" src="${pUrl}" alt="${esc(card.name)}" />
       <div class="hof-top1-info">
-        <div class="hof-top1-name">${esc(trunc(card.name, 6))}</div>
-        <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score} · ${brLabel}</div>
+        <div class="hof-top1-name">${esc(trunc(card.name, 6))}${renderMedalBadgeHTML(card, { compact: true, placement: 'inline' })}</div>
+        <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score}${getCardMedalInfo(card).bonusPct > 0 ? `<span class="hof-medal-plus">+${getCardMedalInfo(card).bonusPct}%</span>` : ''} · ${brLabel}</div>
       </div>
     </button>
     ${
@@ -1338,6 +1393,7 @@ export function createSandboxRulesModalContent() {
         <li><span class="sb-ft-mini hit">机缘</span>适配每日随机战区或地形，全属性随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
         <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>。</li>
         <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong class="sb-nowrap">+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵均契合对应身份，全体 <strong class="sb-nowrap">+3%</strong>。</li>
+        <li><span class="sb-ft-mini medal">勋阶</span>重复收集史实名将自动授勋：蓝底 <strong class="sb-nowrap">+1%</strong>、紫底 <strong class="sb-nowrap">+2%</strong>、金底 <strong class="sb-nowrap">+3%</strong>、幻彩 1～3 星 <strong class="sb-nowrap">+4%</strong>、4～10 星 <strong class="sb-nowrap">+5%</strong>，此后每 10 星 <strong class="sb-nowrap">+1%</strong>（<strong class="sb-nowrap">+10%</strong> 封顶），沙盘与切磋均生效。</li>
         <li><span class="sb-ft-mini luck">神佑</span>根据将领天运触发，极小概率获得 <strong class="sb-nowrap">1%～2.5%</strong> 提升。</li>
       </ul>
     </div>
@@ -1562,7 +1618,7 @@ export function renderSparView(container, state, callbacks = {}) {
       if (defendGrid) {
         const slotWrap = document.createElement('div');
         slotWrap.className = 'sb-card-slot';
-        slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}` : role.roleLabel.slice(0, 2)}</span></div>`;
+        slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}` : role.roleLabel.slice(0, 2)}</span></div>`;
         if (!card) {
           const emptyBtn = document.createElement('button');
           emptyBtn.type = 'button';
@@ -1736,7 +1792,7 @@ export function renderSparView(container, state, callbacks = {}) {
     if (enemyGrid) {
       const slotWrap = document.createElement('div');
       slotWrap.className = 'sb-card-slot';
-      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}</span></div>`;
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}</span></div>`;
       const cardEl = createCompactCardElement(es.card, { onClick: onInspect });
       cardEl.classList.add('sb-compact-card');
       slotWrap.appendChild(cardEl);
@@ -1768,7 +1824,7 @@ export function renderSparView(container, state, callbacks = {}) {
     if (playerGrid) {
       const slotWrap = document.createElement('div');
       slotWrap.className = 'sb-card-slot';
-      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}` : role.roleLabel.slice(0, 2)}</span></div>`;
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}` : role.roleLabel.slice(0, 2)}</span></div>`;
       if (!card) {
         const emptyBtn = document.createElement('button');
         emptyBtn.type = 'button';
@@ -1977,7 +2033,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
     if (enemyGrid) {
       const slotWrap = document.createElement('div');
       slotWrap.className = 'sb-card-slot';
-      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}</span></div>`;
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}</span></div>`;
       const cardEl = createCompactCardElement(es.card, { onClick: onInspect });
       cardEl.classList.add('sb-compact-card');
       slotWrap.appendChild(cardEl);
@@ -2009,7 +2065,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
     if (playerGrid) {
       const slotWrap = document.createElement('div');
       slotWrap.className = 'sb-card-slot';
-      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}` : role.roleLabel.slice(0, 2)}</span></div>`;
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}` : role.roleLabel.slice(0, 2)}</span></div>`;
       if (!card) {
         const emptyBtn = document.createElement('button');
         emptyBtn.type = 'button';

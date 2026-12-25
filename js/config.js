@@ -27,6 +27,122 @@ export const TIER_SCORE_BOUNDS = {
 
 export const RARITY_INDEX = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
 
+// Duplicate Card Medal System (百战勋阶):
+// 1张: 0勋 (+0%)
+// 2~4张: 蓝底 1~3星 (+1%)
+// 5~7张: 紫底 1~3星 (+2%)
+// 8~10张: 金底 1~3星 (+3%)
+// 11~13张: 幻彩 1~3星 (+4%)
+// 14~20张: 幻彩 4~10星 (+5%, 显示 🎖️×4 ~ 🎖️×10)
+// 此后每 10 星 +1%（21~30张 +6%, 31~40张 +7%, 41~50张 +8%, 51~60张 +9%, 61张+ +10% 封顶）
+export const MEDAL_MAX_BONUS_PCT = 10;
+export const MEDAL_MAX_LEVEL = 10; // legacy alias (max bonusPct = 10)
+export const MEDAL_TIERS = [
+  { key: 'none',   tierIdx: 0, minCopies: 1,  maxCopies: 1,  name: '未授勋',   bonusPct: 0,  cls: 'medal-gray',   rangeLabel: '1 张' },
+  { key: 'blue',   tierIdx: 1, minCopies: 2,  maxCopies: 4,  name: '精锐蓝勋', bonusPct: 1,  cls: 'medal-blue',   rangeLabel: '2～4 张（1～3星）' },
+  { key: 'purple', tierIdx: 2, minCopies: 5,  maxCopies: 7,  name: '名将紫勋', bonusPct: 2,  cls: 'medal-purple', rangeLabel: '5～7 张（1～3星）' },
+  { key: 'gold',   tierIdx: 3, minCopies: 8,  maxCopies: 10, name: '传奇金勋', bonusPct: 3,  cls: 'medal-gold',   rangeLabel: '8～10 张（1～3星）' },
+  { key: 'prism',  tierIdx: 4, minCopies: 11, maxCopies: 13, name: '幻彩元帅勋', bonusPct: 4, cls: 'medal-prism',  rangeLabel: '11～13 张（1～3星）' },
+  { key: 'prism4', tierIdx: 5, minCopies: 14, maxCopies: 20, name: '幻彩元帅勋', bonusPct: 5, cls: 'medal-prism',  rangeLabel: '14～20 张（4～10星）' },
+  { key: 'prism6', tierIdx: 6, minCopies: 21, maxCopies: 60, name: '幻彩元帅勋', bonusPct: 6, cls: 'medal-prism',  rangeLabel: '每增 10 星 +1%（11～50星）' },
+  { key: 'prism10',tierIdx: 7, minCopies: 61, maxCopies: Infinity, name: '幻彩元帅勋', bonusPct: 10, cls: 'medal-prism', rangeLabel: '61 张+（51星+ 封顶）' },
+];
+
+export const MEDAL_COPIES_FOR_BONUS = [1, 2, 5, 8, 11, 14, 21, 31, 41, 51, 61];
+
+export function getCardMedalInfo(cardOrCopies) {
+  const copies = Math.max(
+    1,
+    Math.floor(typeof cardOrCopies === 'number' ? cardOrCopies : (cardOrCopies?.copies || 1))
+  );
+  if (copies <= 1) {
+    return {
+      copies: 1,
+      tierKey: 'none',
+      tierIdx: 0,
+      stars: 0,
+      level: 0,
+      name: '未授勋',
+      cls: 'medal-gray',
+      bonusPct: 0,
+      bonusMult: 0,
+      numeric: false,
+      isMax: false,
+      nextBonusCopies: 2,
+    };
+  }
+  if (copies <= 4) {
+    return {
+      copies,
+      tierKey: 'blue',
+      tierIdx: 1,
+      stars: copies - 1, // 1..3
+      level: 1,
+      name: `精锐蓝勋 ${copies - 1}星`,
+      cls: 'medal-blue',
+      bonusPct: 1,
+      bonusMult: 0.01,
+      numeric: false,
+      isMax: false,
+      nextBonusCopies: 5,
+    };
+  }
+  if (copies <= 7) {
+    return {
+      copies,
+      tierKey: 'purple',
+      tierIdx: 2,
+      stars: copies - 4, // 1..3
+      level: 2,
+      name: `名将紫勋 ${copies - 4}星`,
+      cls: 'medal-purple',
+      bonusPct: 2,
+      bonusMult: 0.02,
+      numeric: false,
+      isMax: false,
+      nextBonusCopies: 8,
+    };
+  }
+  if (copies <= 10) {
+    return {
+      copies,
+      tierKey: 'gold',
+      tierIdx: 3,
+      stars: copies - 7, // 1..3
+      level: 3,
+      name: `传奇金勋 ${copies - 7}星`,
+      cls: 'medal-gold',
+      bonusPct: 3,
+      bonusMult: 0.03,
+      numeric: false,
+      isMax: false,
+      nextBonusCopies: 11,
+    };
+  }
+  const stars = copies - 10; // 11->1, 12->2, 13->3, 14->4, 20->10, 21->11, 61->51
+  let bonusPct = 4;
+  let nextBonusCopies = 14;
+  if (stars >= 4) {
+    const extraSteps = Math.floor((stars - 1) / 10); // 4..10 -> 0 (+5%), 11..20 -> 1 (+6%), ..., 51+ -> 5 (+10%)
+    bonusPct = Math.min(MEDAL_MAX_BONUS_PCT, 5 + extraSteps);
+    nextBonusCopies = bonusPct >= MEDAL_MAX_BONUS_PCT ? null : 10 + (extraSteps + 1) * 10 + 1;
+  }
+  return {
+    copies,
+    tierKey: 'prism',
+    tierIdx: 4,
+    stars,
+    level: bonusPct,
+    name: `幻彩元帅勋 ${stars}星`,
+    cls: 'medal-prism',
+    bonusPct,
+    bonusMult: bonusPct / 100,
+    numeric: stars >= 4,
+    isMax: bonusPct >= MEDAL_MAX_BONUS_PCT,
+    nextBonusCopies,
+  };
+}
+
 export const STATS = [
   { key: 'command',   label: '统帅', desc: '调度大军、阵型掌控与协同作战能力' },
   { key: 'strategy',  label: '谋略', desc: '兵法奇谋、战局预判与以弱胜强之智' },

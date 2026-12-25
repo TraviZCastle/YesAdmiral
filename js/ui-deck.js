@@ -1,8 +1,9 @@
 // Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
-import { BRANCHES, STATS } from './config.js?v=101';
-import { formatSerial, encodeDeckCode } from './engine.js?v=101';
-import { renderPortraitDataUrl } from './pixel-art.js?v=101';
+import { BRANCHES, STATS, getCardMedalInfo } from './config.js?v=106';
+import { formatSerial, encodeDeckCode } from './engine.js?v=106';
+import { renderPortraitDataUrl } from './pixel-art.js?v=106';
+import { renderMedalBadgeHTML } from './ui-card.js?v=106';
 
 export const MAX_DECKS = 10;
 
@@ -119,7 +120,7 @@ export function renderHallOfFame(container, state, { expandedStats, onToggleStat
           <button type="button" class="hof-top1-btn" data-hof-uid="${top1.uid}" title="查看 ${top1.name}">
             <img class="hof-avatar" src="${pUrl}" alt="${top1.name}" />
             <div class="hof-top1-info">
-              <div class="hof-top1-name">${truncateHofName(top1.name, 6)}</div>
+              <div class="hof-top1-name">${truncateHofName(top1.name, 6)}${renderMedalBadgeHTML(top1, { compact: true, placement: 'inline' })}</div>
               <div class="hof-top1-sub"><span class="hof-rar-pill rar-${top1.rarity}">${top1.rarity}</span> 总${top1.score}</div>
             </div>
           </button>
@@ -318,12 +319,14 @@ export function renderFormationsView(
 
       if (card) {
         const portrait = renderPortraitDataUrl(card);
+        const dm = getCardMedalInfo(card);
         slotEl.innerHTML = `
           <div class="ds-role-ribbon">${role.icon} ${role.label}</div>
           <div class="ds-card-inner">
             <div class="ds-portrait">
               <img src="${portrait}" alt="${card.name}" draggable="false" />
-              <span class="ds-rar-pill rar-${card.rarity}">${card.rarity} ${card.score}</span>
+              ${renderMedalBadgeHTML(card, { compact: true, placement: 'deck' })}
+              <span class="ds-rar-pill rar-${card.rarity}">${card.rarity} ${card.score}${dm.bonusPct > 0 ? `<span class="score-medal-plus"> +${dm.bonusPct}%</span>` : ''}</span>
             </div>
             <div class="ds-meta">
               <div class="ds-name">${card.name}</div>

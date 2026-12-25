@@ -5072,6 +5072,7 @@ button:disabled {
 .sb-ft-mini.gold { background: rgba(217, 119, 6, 0.18); color: #b45309; }
 .sb-ft-mini.hit  { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
 .sb-ft-mini.luck { background: rgba(219, 39, 119, 0.14); color: #be185d; }
+.sb-ft-mini.medal { background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(219, 39, 119, 0.16)); color: #9a3412; border: 1px solid rgba(217, 119, 6, 0.30); }
 
 .sb-actions-row {
   display: grid;
@@ -5232,6 +5233,7 @@ button:disabled {
   .sb-ft-mini.gold { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
   .sb-ft-mini.hit  { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
   .sb-ft-mini.luck { background: rgba(244, 114, 182, 0.22); color: #fbcfe8; }
+  .sb-ft-mini.medal { background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(236, 72, 153, 0.24)); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.40); }
   .sb-hint-warn { color: #fda4af; }
   .sb-rr-score.win { color: #4ade80; }
   .sb-rr-score.draw { color: #fbbf24; }
@@ -6913,5 +6915,297 @@ button,
   }
   .friend-code-err {
     color: #fda4af;
+  }
+}
+
+/* ============================================================
+   DUPLICATE CARD MEDAL SYSTEM (百战勋阶 🎖️)
+   灰(1张 0勋) · 蓝(2~4张 1~3星 +1%) · 紫(5~7张 1~3星 +2%)
+   金(8~10张 1~3星 +3%) · 幻彩(11~13张 1~3星 +4%, 14~20张 4~10星 +5%, 每10星+1% 至 +10%)
+   ============================================================ */
+@keyframes medalPrismFlow {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.medal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  vertical-align: middle;
+  letter-spacing: -0.01em;
+  border: 1px solid transparent;
+  box-shadow: 0 2px 6px rgba(18, 12, 26, 0.24);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.medal-badge .mb-em {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  font-size: 0.78rem;
+  letter-spacing: -0.18em;
+  padding-right: 0.14em;
+}
+.medal-badge .mb-cnt {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+.medal-badge.is-clickable {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.medal-badge.is-clickable:hover {
+  transform: scale(1.06);
+  filter: brightness(1.08);
+}
+
+/* Tier 0: 灰底 (1 copy, 0勋 +0%, 仅用于规则/弹窗展示) */
+.medal-badge.medal-gray {
+  background: linear-gradient(135deg, #646872, #8a8f9a 52%, #4a4d55);
+  border-color: rgba(226, 232, 240, 0.72);
+  color: #f8fafc;
+}
+
+/* Tier 1: 蓝底 (2~4 copies, 1~3星, +1%) */
+.medal-badge.medal-blue {
+  background: linear-gradient(135deg, #1d4ed8, #3b82f6 52%, #1e3a8a);
+  border-color: rgba(191, 219, 254, 0.85);
+  color: #eff6ff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.36);
+}
+
+/* Tier 2: 紫底 (5~7 copies, 1~3星, +2%) */
+.medal-badge.medal-purple {
+  background: linear-gradient(135deg, #6d28d9, #9333ea 52%, #4c1d95);
+  border-color: rgba(233, 213, 255, 0.85);
+  color: #faf5ff;
+  box-shadow: 0 2px 9px rgba(124, 58, 237, 0.40);
+}
+
+/* Tier 3: 金底 (8~10 copies, 1~3星, +3%) */
+.medal-badge.medal-gold {
+  background: linear-gradient(135deg, #b45309, #f59e0b 50%, #92400e);
+  border-color: rgba(254, 240, 138, 0.90);
+  color: #fefce8;
+  box-shadow: 0 2px 10px rgba(217, 119, 6, 0.44);
+}
+
+/* Tier 4+: 幻彩流光框 (11+ copies, 1~3星 +4%, 4~10星 +5%, 每10星+1% 至 +10%) */
+.medal-badge.medal-prism {
+  background: linear-gradient(120deg, #ec4899, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ec4899);
+  background-size: 240% 240%;
+  animation: medalPrismFlow 4.2s ease infinite;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(18, 12, 26, 0.72);
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.48), 0 0 6px rgba(56, 189, 248, 0.42);
+}
+.medal-badge.medal-prism .mb-em {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)) saturate(1.25);
+}
+
+/* Placements — Bottom-Right on Portraits (replaces 史实名将 badge!) */
+.medal-badge.medal-binder {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  z-index: 4;
+  padding: 2px 5px;
+}
+.medal-badge.medal-portrait {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 5;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+}
+.medal-badge.medal-portrait .mb-em {
+  font-size: 0.92rem;
+}
+.medal-badge.medal-portrait .mb-cnt {
+  font-size: 0.76rem;
+}
+.medal-badge.medal-deck {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  z-index: 4;
+  padding: 1px 5px;
+}
+
+/* Inline +N% inside score pills & full card score (no extra "勋阶" label!) */
+.score-medal-plus {
+  font-size: 0.9em;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: -0.02em;
+}
+.card-score-plus {
+  font-size: 0.72rem;
+  font-weight: 900;
+  margin-left: 3px;
+  vertical-align: 0.22em;
+  color: #b45309;
+  letter-spacing: -0.02em;
+}
+.hof-medal-plus {
+  font-weight: 900;
+  color: #b45309;
+  margin-left: 1px;
+}
+@media (prefers-color-scheme: dark) {
+  .card-score-plus,
+  .hof-medal-plus {
+    color: #fde68a;
+  }
+}
+.sb-ft-mini.medal.medal-blue {
+  background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+  color: #eff6ff;
+  border-color: rgba(191, 219, 254, 0.72);
+}
+.sb-ft-mini.medal.medal-purple {
+  background: linear-gradient(135deg, #6d28d9, #9333ea);
+  color: #faf5ff;
+  border-color: rgba(233, 213, 255, 0.72);
+}
+.sb-ft-mini.medal.medal-gold {
+  background: linear-gradient(135deg, #b45309, #f59e0b);
+  color: #fefce8;
+  border-color: rgba(254, 240, 138, 0.8);
+}
+.sb-ft-mini.medal.medal-prism {
+  background: linear-gradient(120deg, #ec4899, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ec4899);
+  background-size: 240% 240%;
+  animation: medalPrismFlow 4.2s ease infinite;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 2px rgba(18, 12, 26, 0.65);
+}
+.medal-badge.medal-inline {
+  margin-left: 4px;
+  padding: 1px 4px;
+  font-size: 0.58rem;
+  box-shadow: 0 1px 3px rgba(18, 12, 26, 0.22);
+}
+.medal-badge.medal-inline .mb-em {
+  font-size: 0.66rem;
+  padding-right: 0.04em;
+  letter-spacing: -0.1em;
+}
+.medal-badge.medal-inline .mb-cnt {
+  font-size: 0.6rem;
+}
+.medal-badge.medal-modal {
+  padding: 6px 14px;
+  font-size: 1rem;
+}
+.medal-badge.medal-modal .mb-em {
+  font-size: 1.25rem;
+}
+.medal-badge.medal-modal .mb-cnt {
+  font-size: 1rem;
+}
+
+/* Medal Inspection Modal */
+.medal-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mm-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: var(--paper-soft);
+  border: 1px solid rgba(34, 27, 37, 0.09);
+  text-align: center;
+}
+.mm-hero-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+.mm-hero-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.mm-tiers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-tier-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--paper-soft);
+  border: 1px solid rgba(34, 27, 37, 0.08);
+  font-size: 0.8rem;
+  opacity: 0.62;
+}
+.mm-tier-row.is-reached {
+  opacity: 1;
+}
+.mm-tier-row.is-current {
+  border-color: rgba(217, 119, 6, 0.55);
+  background: rgba(217, 119, 6, 0.10);
+}
+.mm-t-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mm-t-req {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.mm-t-bonus {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  color: #b45309;
+  min-width: 34px;
+  text-align: right;
+}
+.mm-foot {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (prefers-color-scheme: dark) {
+  .mm-hero,
+  .mm-tier-row {
+    background: #241d2e;
+    border-color: rgba(255, 232, 180, 0.12);
+  }
+  .mm-tier-row.is-current {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(251, 191, 36, 0.50);
+  }
+  .mm-t-bonus {
+    color: #fde68a;
   }
 }

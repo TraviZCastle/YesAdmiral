@@ -13,6 +13,8 @@ import {
   RARITIES,
   RARITY_INDEX,
   TIER_SCORE_BOUNDS,
+  MEDAL_MAX_LEVEL,
+  getCardMedalInfo,
   STATS,
   ERAS,
   REGIONS,
@@ -21,7 +23,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=101';
+} from './config.js?v=106';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -32,10 +34,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=101';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=101';
-import { TROPHY_TRACKS } from './data-trophies.js?v=101';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=101';
+} from './data-generals.js?v=106';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=106';
+import { TROPHY_TRACKS } from './data-trophies.js?v=106';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=106';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -727,12 +729,18 @@ export function openPacks(state, packId, qty = 1) {
       if (card.historical && card.name) {
         const existing = state.cards.find((x) => x.historical && x.name === card.name);
         if (existing) {
-          existing.copies = Math.max(1, Number(existing.copies) || 1) + 1;
+          const prevCopies = Math.max(1, Number(existing.copies) || 1);
+          const prevMedal = getCardMedalInfo(prevCopies);
+          existing.copies = prevCopies + 1;
+          const nextMedal = getCardMedalInfo(existing.copies);
           if ((card.score || 0) > (existing.score || 0)) {
             existing.stats = { ...card.stats };
             existing.score = card.score;
           }
           card.copies = existing.copies;
+          card.medalPromoted = nextMedal.bonusPct > prevMedal.bonusPct || nextMedal.stars !== prevMedal.stars;
+          card.medalBonusIncreased = nextMedal.bonusPct > prevMedal.bonusPct;
+          card.medalLevelAfter = nextMedal.bonusPct;
         } else {
           card.copies = 1;
           state.cards.unshift(card);
@@ -1163,18 +1171,22 @@ function encodeCipherBase32(payload, payloadBits) {
 
 function extractCipherCode(rawInput) {
   const up = String(rawInput || '').toUpperCase();
+  const m40 = up.match(/(?:[0-9A-Z]{4}-){9}[0-9A-Z]{4}/);
+  if (m40) return m40[0].replace(/-/g, '');
   const m36 = up.match(/(?:[0-9A-Z]{4}-){8}[0-9A-Z]{4}/);
   if (m36) return m36[0].replace(/-/g, '');
+  const m20 = up.match(/(?:[0-9A-Z]{4}-){4}[0-9A-Z]{4}/);
+  if (m20) return m20[0].replace(/-/g, '');
   const m16 = up.match(/(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}/);
   if (m16) return m16[0].replace(/-/g, '');
   const cleaned = up.replace(/[^0-9A-Z]/g, '');
-  if (cleaned.length === 16 || cleaned.length === 36) return cleaned;
+  if ([16, 20, 36, 40].includes(cleaned.length)) return cleaned;
   return null;
 }
 
 function decodeCipherBase32(rawInput) {
   const cleaned = extractCipherCode(rawInput);
-  if (!cleaned || (cleaned.length !== 16 && cleaned.length !== 36)) return null;
+  if (!cleaned || ![16, 20, 36, 40].includes(cleaned.length)) return null;
   let full = 0n;
   for (let i = 0; i < cleaned.length; i++) {
     const v = CODE_MAP[cleaned[i]];
@@ -1221,7 +1233,31 @@ export function encodeShareCode(card) {
   return encodeCipherBase32(payload, 64);
 }
 
-// Deck Challenge Code: strict 4×4 (XXXX-XXXX-XXXX-XXXX) for 5 historical generals; 4×9 fallback if any procedural R/N card
+// 5-bit medal copies packing (0..31) preserving exact 1..21 copies AND 6%~10% tiers!
+function encodeMedalCopies5(card) {
+  const c = Math.max(1, Math.floor(card?.copies || 1));
+  if (c <= 21) return c - 1; // 0..20 -> exact 1..21 copies
+  if (c <= 30) return 21;    // +6% (11~20星)
+  if (c <= 40) return 22;    // +7% (21~30星)
+  if (c <= 50) return 23;    // +8% (31~40星)
+  if (c <= 60) return 24;    // +9% (41~50星)
+  return 25;                 // +10% (51星+ 封顶)
+}
+
+function decodeMedalCopies5(code5) {
+  const v = Number(code5) || 0;
+  if (v <= 20) return v + 1;
+  if (v === 21) return 21;
+  if (v === 22) return 31;
+  if (v === 23) return 41;
+  if (v === 24) return 51;
+  return 61;
+}
+
+// Deck Challenge Code: uppercase alphanumeric packing 5 generals + 5 exact medal ranks
+// - 5 historical generals -> type 6 (4b type + 5*11b IDs + 5*5b medals = 84b payload + 16b CRC = 20 chars)
+// - Mixed fallback -> type 5 (40 chars)
+// - Backward compatible with legacy type 2 (16 chars), type 4 (20 chars), & type 3 (36 chars)
 export function encodeDeckCode(cards) {
   const filled = (cards || []).filter(Boolean).slice(0, 5);
   if (filled.length < 5) return null;
@@ -1230,53 +1266,107 @@ export function encodeDeckCode(cards) {
     const hist = c.historical
       ? ((c.name && HISTORICAL_BY_NAME.get(c.name)) || HISTORICAL_BY_ID.get(Number(c.id)) || null)
       : null;
-    return { card: c, hist };
+    const med5 = encodeMedalCopies5(c);
+    return { card: c, hist, med5 };
   });
 
   if (resolved.every((x) => x.hist && x.hist.id >= 1 && x.hist.id <= 2047)) {
     const ids = resolved.map((x) => BigInt(x.hist.id & 0x7ff));
-    const salt = (ids[0] ^ ids[1] ^ ids[2] ^ ids[3] ^ ids[4]) & 0x1fn;
+    const meds = resolved.map((x) => BigInt(x.med5 & 0x1f));
     const payload =
-      (2n << 60n) |
-      (ids[0] << 49n) |
-      (ids[1] << 38n) |
-      (ids[2] << 27n) |
-      (ids[3] << 16n) |
-      (ids[4] << 5n) |
-      salt;
-    return encodeCipherBase32(payload, 64);
+      (6n << 80n) |
+      (ids[0] << 69n) |
+      (ids[1] << 58n) |
+      (ids[2] << 47n) |
+      (ids[3] << 36n) |
+      (ids[4] << 25n) |
+      (meds[0] << 20n) |
+      (meds[1] << 15n) |
+      (meds[2] << 10n) |
+      (meds[3] << 5n) |
+      meds[4];
+    return encodeCipherBase32(payload, 84);
   }
 
-  let payload = 3n;
-  for (const { card, hist } of resolved) {
+  let payload = 5n;
+  for (const { card, hist, med5 } of resolved) {
     const isHist = hist ? 1n : 0n;
     const idVal = BigInt((hist ? hist.id : (Number(card.id) || 20001)) & 0xfffff);
     const rarIdx = BigInt(Math.max(0, Math.min(4, RARITY_INDEX[card.rarity] ?? 1)));
     const eraIdx = BigInt(Math.max(0, CODE_ERAS.indexOf(normEra(card.era))));
     const regIdx = BigInt(Math.max(0, CODE_REGIONS.indexOf(card.region || 'china')));
     const brIdx = BigInt(Math.max(0, CODE_BRANCHES.indexOf(normBranch(card.branch))));
-    const slot32 =
-      (isHist << 31n) |
-      (idVal << 11n) |
-      (rarIdx << 8n) |
-      (eraIdx << 6n) |
-      (regIdx << 3n) |
-      brIdx;
-    payload = (payload << 32n) | slot32;
+    const medBits = BigInt(Math.min(7, med5 > 0 ? Math.min(7, getCardMedalInfo(card).bonusPct) : 0));
+    const slot35 =
+      (isHist << 34n) |
+      (idVal << 14n) |
+      (rarIdx << 11n) |
+      (eraIdx << 9n) |
+      (regIdx << 6n) |
+      (brIdx << 3n) |
+      medBits;
+    payload = (payload << 35n) | slot35;
   }
-  return encodeCipherBase32(payload, 164);
+  payload = payload << 5n;
+  return encodeCipherBase32(payload, 184);
 }
 
 export function decodeDeckCode(rawInput) {
   const dec = decodeCipherBase32(rawInput);
   if (!dec) {
-    return { ok: false, error: '无效的阵营码，请检查是否输入完整（如 XXXX-XXXX-XXXX-XXXX）' };
+    return { ok: false, error: '无效的阵营码，请检查是否输入完整' };
   }
   if (dec.type === 1) {
     return { ok: false, error: '这是单张名将分享码，请到「设置 → 兑换分享码」领取！' };
   }
 
   const cards = [];
+  if (dec.type === 6 && dec.payloadBits === 84) {
+    const idShifts = [69n, 58n, 47n, 36n, 25n];
+    const medShifts = [20n, 15n, 10n, 5n, 0n];
+    for (let i = 0; i < 5; i++) {
+      const id = Number((dec.payload >> idShifts[i]) & 0x7ffn);
+      const med5 = Number((dec.payload >> medShifts[i]) & 0x1fn);
+      const hist = HISTORICAL_BY_ID.get(id);
+      if (!hist) {
+        return { ok: false, error: `阵营码中的第 ${i + 1} 位名将（#${id}）尚未就绪，请稍候片刻重试` };
+      }
+      const card = buildHistoricalCard(hist, id * 997 + i * 31);
+      if (hist.baseStats) {
+        card.stats = { ...hist.baseStats };
+        card.score = computeCardScore(card.stats, card.talents);
+      }
+      card.rarity = hist.baseRarity || card.rarity;
+      card.favorite = false;
+      card.copies = decodeMedalCopies5(med5);
+      cards.push(card);
+    }
+    return { ok: true, code: dec.formatted, cards };
+  }
+
+  if (dec.type === 4 && dec.payloadBits === 84) {
+    const idShifts = [69n, 58n, 47n, 36n, 25n];
+    const medShifts = [22n, 19n, 16n, 13n, 10n];
+    for (let i = 0; i < 5; i++) {
+      const id = Number((dec.payload >> idShifts[i]) & 0x7ffn);
+      const medalLv = Math.min(MEDAL_MAX_LEVEL, Number((dec.payload >> medShifts[i]) & 0x7n));
+      const hist = HISTORICAL_BY_ID.get(id);
+      if (!hist) {
+        return { ok: false, error: `阵营码中的第 ${i + 1} 位名将（#${id}）尚未就绪，请稍候片刻重试` };
+      }
+      const card = buildHistoricalCard(hist, id * 997 + i * 31);
+      if (hist.baseStats) {
+        card.stats = { ...hist.baseStats };
+        card.score = computeCardScore(card.stats, card.talents);
+      }
+      card.rarity = hist.baseRarity || card.rarity;
+      card.favorite = false;
+      card.copies = 1 + medalLv;
+      cards.push(card);
+    }
+    return { ok: true, code: dec.formatted, cards };
+  }
+
   if (dec.type === 2 && dec.payloadBits === 64) {
     const shifts = [49n, 38n, 27n, 16n, 5n];
     for (let i = 0; i < 5; i++) {
@@ -1294,6 +1384,47 @@ export function decodeDeckCode(rawInput) {
       card.favorite = false;
       card.copies = 1;
       cards.push(card);
+    }
+    return { ok: true, code: dec.formatted, cards };
+  }
+
+  if (dec.type === 5 && dec.payloadBits === 184) {
+    const body = dec.payload >> 5n;
+    for (let i = 0; i < 5; i++) {
+      const shift = BigInt((4 - i) * 35);
+      const slot = (body >> shift) & 0x7ffffffffn;
+      const isHist = Number((slot >> 34n) & 1n);
+      const id = Number((slot >> 14n) & 0xfffffn);
+      const rarIdx = Number((slot >> 11n) & 7n);
+      const eraIdx = Number((slot >> 9n) & 3n);
+      const regIdx = Number((slot >> 6n) & 7n);
+      const brIdx = Number((slot >> 3n) & 7n);
+      const medalLv = Math.min(MEDAL_MAX_LEVEL, Number(slot & 7n));
+      const rarKey = RARITIES[rarIdx]?.key || 'R';
+      if (isHist && HISTORICAL_BY_ID.has(id)) {
+        const hist = HISTORICAL_BY_ID.get(id);
+        const card = buildHistoricalCard(hist, id * 997 + i * 31);
+        if (hist.baseStats) {
+          card.stats = { ...hist.baseStats };
+          card.score = computeCardScore(card.stats, card.talents);
+        }
+        card.rarity = hist.baseRarity || card.rarity;
+        card.favorite = false;
+        card.copies = 1 + medalLv;
+        cards.push(card);
+      } else {
+        const card = buildProceduralCard(
+          rarKey,
+          {
+            era: CODE_ERAS[eraIdx] || 'classical',
+            region: CODE_REGIONS[regIdx] || 'china',
+            branch: CODE_BRANCHES[brIdx] || 'combined',
+          },
+          Math.max(20001, Math.min(TOTAL_POOL, id))
+        );
+        card.copies = 1 + medalLv;
+        cards.push(card);
+      }
     }
     return { ok: true, code: dec.formatted, cards };
   }
@@ -1355,7 +1486,7 @@ export function redeemShareCode(state, rawCode) {
 
   const dec = decodeCipherBase32(input);
   if (dec) {
-    if (dec.type === 2 || dec.type === 3) {
+    if (dec.type === 2 || dec.type === 3 || dec.type === 4 || dec.type === 5 || dec.type === 6) {
       return { ok: false, error: '这是五将阵营码，请前往「布阵 → 切磋琢磨」输入应战！' };
     }
     if (dec.type !== 1 || dec.payloadBits !== 64) {

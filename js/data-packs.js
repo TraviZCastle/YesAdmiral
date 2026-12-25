@@ -342,12 +342,12 @@ export const SHELF_POOL_BY_TIER = {
 
 // Per-tier unlock wait time when a newly rolled pack appears on a claimed shelf slot
 export const SHELF_TIER_COOLDOWN_MS = {
-  base:   5 * 60 * 1000,   // 5 分钟（基础军需包 / 白包）
-  normal: 10 * 60 * 1000,  // 10 分钟（主题/专精特殊包）
-  blue:   10 * 60 * 1000,  // 10 分钟（精锐蓝包）
-  purple: 15 * 60 * 1000,  // 15 分钟（名将紫包）
-  gold:   30 * 60 * 1000,  // 30 分钟（传奇名将金包）
-  lucky:  60 * 60 * 1000,  // 1 小时（幸运包）
+  base:   5 * 60 * 1000,    // 5 分钟（基础军需包 / 白包）
+  normal: 15 * 60 * 1000,   // 15 分钟（主题/专精特殊包）
+  blue:   15 * 60 * 1000,   // 15 分钟（精锐蓝包）
+  purple: 30 * 60 * 1000,   // 30 分钟（名将紫包）
+  gold:   60 * 60 * 1000,   // 1 小时（传奇名将金包）
+  lucky:  180 * 60 * 1000,  // 3 小时（幸运包）
 };
 
 // Sqrt-proportional weights based on actual 1,452 roster pool sizes

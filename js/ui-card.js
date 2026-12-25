@@ -10,11 +10,12 @@ import {
   RARITY_INDEX,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=101';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=101';
-import { formatSerial } from './engine.js?v=101';
-import { renderPortraitDataUrl } from './pixel-art.js?v=101';
-import { getOrderedFeatureLabels } from './data-features.js?v=101';
+  getCardMedalInfo,
+} from './config.js?v=106';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=106';
+import { formatSerial } from './engine.js?v=106';
+import { renderPortraitDataUrl } from './pixel-art.js?v=106';
+import { getOrderedFeatureLabels } from './data-features.js?v=106';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
@@ -346,7 +347,45 @@ function truncateDisplayName(name, maxChars = 7) {
 }
 
 // Build Full Card Element (used in Reveal and Card Detail)
-export function createFullCardElement(card, { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick } = {}) {
+// Render 🎖️ Medal Badge HTML for any card (copies >= 2)
+// - 2~4 copies: 蓝底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +1%
+// - 5~7 copies: 紫底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +2%
+// - 8~10 copies: 金底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +3%
+// - 11~13 copies: 幻彩底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +4%
+// - 14+ copies: 幻彩底 + 🎖️×stars (4~10星 +5%, 每增10星 +1%, +10%封顶)
+export function renderMedalBadgeHTML(card, { compact = false, placement = '', clickable = false } = {}) {
+  const m = getCardMedalInfo(card);
+  if (m.stars <= 0) return '';
+  let inner = '';
+  if (m.numeric) {
+    inner = `<span class="mb-em">🎖️</span><span class="mb-cnt">×${m.stars}</span>`;
+  } else if (compact) {
+    inner = `<span class="mb-em">🎖️</span><span class="mb-cnt">×${m.stars}</span>`;
+  } else {
+    inner = `<span class="mb-em">${'🎖️'.repeat(m.stars)}</span>`;
+  }
+  const cls = [
+    'medal-badge',
+    m.cls,
+    m.numeric ? 'medal-num' : '',
+    compact ? 'medal-compact' : '',
+    placement ? `medal-${placement}` : '',
+    clickable ? 'is-clickable' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const tip = `${m.name}（已收集 ${m.copies} 张 · 勋阶 +${m.bonusPct}%）`;
+  if (clickable) {
+    return `<button type="button" class="${cls}" data-medal-btn="1" title="${tip}" aria-label="${tip}">${inner}</button>`;
+  }
+  return `<span class="${cls}" title="${tip}" aria-label="${tip}">${inner}</span>`;
+}
+
+// Create FULL-SIZE Interactive Trading Card DOM element (with pokemon-cards-css holographic foil & 3D tilt)
+export function createFullCardElement(
+  card,
+  { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick, onMedalClick, showMedal = true } = {}
+) {
   const el = document.createElement('div');
   el.className = `general-card rarity-${card.rarity}`;
 
@@ -399,6 +438,12 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
         : '')
     : `<span class="talent-empty">百战新锐 · 暂无专属天赋</span>`;
 
+  const medalInfo = showMedal ? getCardMedalInfo(card) : null;
+  const medalScorePlusHtml =
+    medalInfo && medalInfo.bonusPct > 0
+      ? `<span class="card-score-plus">+${medalInfo.bonusPct}%</span>`
+      : '';
+
   el.innerHTML = `
     <div class="card-shell">
       <div class="card-holo-shine"></div>
@@ -407,7 +452,7 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
       <div class="card-portrait-frame">
         <img class="card-portrait-img" src="${portraitUrl}" alt="${card.name}" draggable="false" />
         <div class="portrait-serial">NO. ${formatSerial(card.id)}</div>
-        ${card.historical ? `<div class="portrait-hist-badge">🏛 史实名将</div>` : ''}
+        ${showMedal ? renderMedalBadgeHTML(card, { placement: 'portrait', clickable: Boolean(onMedalClick) }) : ''}
       </div>
 
       <div class="card-body-linen">
@@ -420,7 +465,7 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
             </div>
           </div>
           <button type="button" class="card-score-btn txt-${card.rarity}" title="点击查看百万雄兵排名">
-            ${card.score}
+            ${card.score}${medalScorePlusHtml}
           </button>
         </div>
 
@@ -482,6 +527,13 @@ export function createFullCardElement(card, { onStatClick, onTalentClick, onMore
     });
   }
 
+  el.querySelectorAll('[data-medal-btn]').forEach((medalBtn) => {
+    medalBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (onMedalClick) onMedalClick(card);
+    });
+  });
+
   // Interactive 3D tilt + pokemon-cards-css holographic foil pointer tracking
   el.addEventListener('pointermove', (e) => {
     const rect = el.getBoundingClientRect();
@@ -513,15 +565,15 @@ export function createCompactCardElement(card, { onClick, onToggleFav, showNew =
 
   const portraitUrl = renderPortraitDataUrl(card);
   const branchLabel = getLabel(BRANCHES, card.branch);
+  const medalInfo = getCardMedalInfo(card);
 
   el.innerHTML = `
     <div class="binder-portrait">
       <img src="${portraitUrl}" alt="${card.name}" loading="lazy" draggable="false" />
       <span class="binder-serial">NO. ${formatSerial(card.id)}</span>
-      <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}</span>
+      <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}${medalInfo.bonusPct > 0 ? `<span class="score-medal-plus"> +${medalInfo.bonusPct}%</span>` : ''}</span>
       ${showNew && card._isNew ? `<span class="binder-new-tag">NEW</span>` : ''}
-      ${(card.copies || 1) > 1 ? `<span class="binder-copies-tag">×${card.copies}</span>` : ''}
-      ${card.historical ? `<span class="binder-hist-dot" title="史实名将">🏛</span>` : ''}
+      ${renderMedalBadgeHTML(card, { placement: 'binder' })}
     </div>
     <div class="binder-info">
       <div class="binder-text">
