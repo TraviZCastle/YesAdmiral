@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>百万雄兵 · 百战勋阶 Demo 审阅（图鉴/沙盘 + 我的阵容）</title>
-  <link rel="stylesheet" href="./styles.css?v=81" />
+  <link rel="stylesheet" href="./styles.css?v=84" />
   <style>
     /* Override main app fixed 100dvh shell so this review page scrolls smoothly! */
     html, body {
@@ -130,6 +130,87 @@
     }
     .demo-full-cap { font-size: 0.78rem; font-weight: 800; color: var(--muted); }
 
+    .demo-stress-cols {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .demo-stress-phone {
+      width: 100%;
+      max-width: 375px;
+      margin: 0 auto;
+      padding: 12px;
+      border-radius: 18px;
+      background: #14101a;
+      color: #f3ece0;
+      border: 1.5px solid rgba(255, 232, 180, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .demo-stress-phone .sb-pick-row {
+      background: #1c1726;
+      border-color: rgba(255, 232, 180, 0.14);
+      color: #f3ece0;
+    }
+    .demo-stress-phone .sb-pr-score { color: #b5a9c2; }
+    .demo-stress-phone .hof-medal-plus { color: #fde68a; }
+    .demo-stress-phone .sb-pr-eval { color: #f5cd79; background: rgba(245, 205, 121, 0.14); }
+    .demo-stress-phone .sb-ft-mini { background: rgba(255,255,255,0.08); color: #d8cde0; }
+    .demo-stress-phone .sb-ft-mini.good { background: rgba(34,197,94,0.22); color: #4ade80; }
+    .demo-stress-phone .sb-ft-mini.role-full { background: linear-gradient(135deg, rgba(16,185,129,0.38), rgba(13,148,136,0.34)); color: #a7f3d0; border: 1px solid rgba(110,231,183,0.52); }
+    .demo-stress-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #fde68a;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 232, 180, 0.14);
+    }
+    /* Fix A: strict single line with ellipsis on name */
+    .fix-a .sb-pr-top {
+      flex-wrap: nowrap;
+      gap: 4px;
+    }
+    .fix-a .sb-pr-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.84rem;
+    }
+    .fix-a .medal-badge,
+    .fix-a .sb-pr-score,
+    .fix-a .sb-pr-eval {
+      flex-shrink: 0;
+    }
+    /* Fix B: clean 2-line header (Line 1: Name + Medal + Eval; Line 2: Score + Swap) */
+    .fix-b .sb-pr-top {
+      flex-wrap: nowrap;
+      gap: 5px;
+    }
+    .fix-b .sb-pr-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.88rem;
+    }
+    .fix-b .medal-badge,
+    .fix-b .sb-pr-eval {
+      flex-shrink: 0;
+    }
+    .fix-b .sb-pr-eval { margin-left: auto; }
+    .fix-b .sb-pr-subrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.70rem;
+      font-weight: 800;
+      color: #b5a9c2;
+    }
+
     body.force-dark {
       --bg: #14101a;
       --paper: #1e1827;
@@ -159,7 +240,7 @@
     </div>
     <div class="demo-actions">
       <button type="button" id="btn-toggle-dark" class="pill-btn-white">🌙 切换暗色预览</button>
-      <a class="pill-btn-white" href="./index.html?v=108" target="_blank">🎮 打开游戏</a>
+      <a class="pill-btn-white" href="./index.html?v=111" target="_blank">🎮 打开游戏</a>
       <a class="pill-btn-white" href="./config-center.html" target="_blank">⚙️ 配置中心</a>
     </div>
   </header>
@@ -174,7 +255,7 @@
       <div class="demo-sub-label" style="margin-top:0">1. 图鉴 & 沙盘桌面端缩略卡（1张无勋 ～ 61张幻彩满阶）</div>
       <div class="demo-binder-grid" id="demo-binder"></div>
 
-      <div class="demo-sub-label">2. 沙盘演武移动端（375px 真实宽度 · 不显示勋章角标与勋阶气泡，仅在能力值旁加 +N% 小字）</div>
+      <div class="demo-sub-label">2. 沙盘演武移动端（375px 真实宽度 · 名字右侧带勋阶图样，固定色「勋阶+N%」永远排在下方 Buff 首位）</div>
       <div class="demo-mobile-frame">
         <div class="demo-mobile-grid" id="demo-mobile-hof"></div>
       </div>
@@ -217,6 +298,15 @@
       <div class="demo-full-grid" id="demo-full"></div>
     </section>
 
+    <!-- SET 5: 移动端 375px 极端长名 × 高勋阶冲突模拟 -->
+    <section class="demo-sec">
+      <div class="demo-sec-head">
+        <h2>套五、移动端 375px 极端长名 × 高勋阶冲突模拟（现状 vs 优化方案 A / B）</h2>
+        <span>实测 5字 / 7字 / 13字 / 16字最长名将 + 金3星(🎖️🎖️🎖️) / 幻彩×51(+10%) + 已上阵(互换)</span>
+      </div>
+      <div class="demo-stress-cols" id="demo-stress-picker"></div>
+    </section>
+
     <!-- SET 4: 全 14 档徽标参考表 -->
     <section class="demo-sec">
       <div class="demo-sec-head">
@@ -228,11 +318,11 @@
   </main>
 
   <script type="module">
-    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=108';
-    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=108';
-    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=108';
-    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=108';
-    import { renderPortraitDataUrl } from './js/pixel-art.js?v=108';
+    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=111';
+    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=111';
+    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=111';
+    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=111';
+    import { renderPortraitDataUrl } from './js/pixel-art.js?v=111';
 
     const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
     function makeSample(name, copies) {
@@ -286,16 +376,17 @@
         <div class="hof-tile sb-hof-tile">
           <div class="hof-tile-head">
             <span class="hof-stat-tag">${role}</span>
-            <span class="hof-stat-val ${val >= 150 ? 'is-max' : ''}">${val}${m.bonusPct > 0 ? `<span class="hof-stat-medal-plus">+${m.bonusPct}%</span>` : ''}</span>
+            <span class="hof-stat-val ${val >= 150 ? 'is-max' : ''}">${val}</span>
           </div>
           <button type="button" class="hof-top1-btn sb-hof-btn">
             <img class="hof-avatar" src="${renderPortraitDataUrl(card)}" alt="${card.name}" />
             <div class="hof-top1-info">
-              <div class="hof-top1-name">${card.name}</div>
+              <div class="hof-top1-name"><span class="hof-name-txt">${card.name}</span>${renderMedalBadgeHTML(card, { compact: false, placement: 'inline' })}</div>
               <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score} · ${getBranchLbl(card.branch)}</div>
             </div>
           </button>
           <div class="sb-tile-buffs">
+            ${m.bonusPct > 0 ? `<span class="sb-ft-mini medal">勋阶+${m.bonusPct}%</span>` : ''}
             <span class="sb-ft-mini good">${role.split(' · ')[1]}+1%</span>
             <span class="sb-ft-mini hit">机缘+2%</span>
           </div>
@@ -363,6 +454,77 @@
       col.appendChild(createFullCardElement(makeSample(name, copies), { showMedal }));
       fullWrap.appendChild(col);
     }
+
+    // Set 5: Mobile 375px Long Name × High Medal Stress Simulation
+    const STRESS_CASES = [
+      { rar: 'SSR', name: '狮心王理查', copies: 10, score: 134, stat: 143, evalP: '154.2', swap: false },
+      { rar: 'SSR', name: '日耳曼尼库斯', copies: 61, score: 134, stat: 137, evalP: '158.9', swap: true },
+      { rar: 'SR',  name: '米哈伊尔·洛里斯-梅利科夫', copies: 10, score: 112, stat: 118, evalP: '126.4', swap: false },
+      { rar: 'SR',  name: '弗拉基米尔·安东诺夫-奥夫谢延科', copies: 61, score: 108, stat: 114, evalP: '129.8', swap: true },
+    ];
+    const mkRow = (c, mode) => {
+      const m = getCardMedalInfo(c.copies);
+      const badge = renderMedalBadgeHTML({ copies: c.copies }, { compact: false, placement: 'inline' });
+      const scoreHtml = `总${c.score}<span class="hof-medal-plus">+${m.bonusPct}%</span> · 武勇${c.stat}`;
+      if (mode === 'current') {
+        return `
+          <div class="sb-pick-row">
+            <span class="mini-rar rar-${c.rar}">${c.rar}</span>
+            <div class="sb-pr-info">
+              <div class="sb-pr-top">
+                <strong>${c.name}</strong>${badge}
+                <span class="sb-pr-score">${scoreHtml}</span>
+                <span class="sb-pr-eval">${c.evalP}</span>
+                ${c.swap ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}
+              </div>
+              <div class="sb-pr-tags"><span class="sb-ft-mini">现代</span><span class="sb-ft-mini">欧洲</span><span class="sb-ft-mini">步战</span><span class="sb-ft-mini">陷阵虎将</span></div>
+              <div class="sb-pr-buffs"><span class="sb-ft-mini good">武勇+1%</span><span class="sb-ft-mini good">各司其职+3%</span></div>
+            </div>
+          </div>`;
+      }
+      if (mode === 'fixA') {
+        return `
+          <div class="sb-pick-row">
+            <span class="mini-rar rar-${c.rar}">${c.rar}</span>
+            <div class="sb-pr-info">
+              <div class="sb-pr-top">
+                <strong class="sb-pr-name">${c.name}</strong>${badge}
+                <span class="sb-pr-score">${scoreHtml}</span>
+                <span class="sb-pr-eval">${c.evalP}</span>
+              </div>
+              <div class="sb-pr-tags"><span class="sb-ft-mini">现代</span><span class="sb-ft-mini">欧洲</span><span class="sb-ft-mini">步战</span><span class="sb-ft-mini">陷阵虎将</span>${c.swap ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}</div>
+              <div class="sb-pr-buffs"><span class="sb-ft-mini good">武勇+1%</span><span class="sb-ft-mini good">各司其职+3%</span></div>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="sb-pick-row">
+          <span class="mini-rar rar-${c.rar}">${c.rar}</span>
+          <div class="sb-pr-info">
+            <div class="sb-pr-top">
+              <strong class="sb-pr-name">${c.name}</strong>${badge}
+              <span class="sb-pr-eval">${c.evalP}</span>
+            </div>
+            <div class="sb-pr-subrow"><span class="sb-pr-score">总${c.score} · 武勇${c.stat}</span>${c.swap ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}</div>
+            <div class="sb-pr-tags"><span class="sb-ft-mini">现代</span><span class="sb-ft-mini">欧洲</span><span class="sb-ft-mini">步战</span><span class="sb-ft-mini">陷阵虎将</span></div>
+            <div class="sb-pr-buffs"><span class="sb-ft-mini medal">勋阶+${m.bonusPct}%</span><span class="sb-ft-mini good">武勇+1%</span><span class="sb-ft-mini role-full">各司其职+3%</span></div>
+          </div>
+        </div>`;
+    };
+    document.getElementById('demo-stress-picker').innerHTML = `
+      <div class="demo-stress-phone">
+        <div class="demo-stress-title">❌ 现状（375px）：5字+3星即开始折行</div>
+        ${STRESS_CASES.map((c) => mkRow(c, 'current')).join('')}
+      </div>
+      <div class="demo-stress-phone fix-a">
+        <div class="demo-stress-title">方案 A（单行不折行 · 超长名省略号）</div>
+        ${STRESS_CASES.map((c) => mkRow(c, 'fixA')).join('')}
+      </div>
+      <div class="demo-stress-phone fix-b">
+        <div class="demo-stress-title">⭐ 方案 B（推荐：名字+勋章+预期战力独立一行，数值放第二行）</div>
+        ${STRESS_CASES.map((c) => mkRow(c, 'fixB')).join('')}
+      </div>
+    `;
 
     // Set 4: All 14 tiers reference
     document.getElementById('tier-gallery').innerHTML = SAMPLES.map((s) => {

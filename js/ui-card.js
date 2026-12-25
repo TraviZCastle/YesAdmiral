@@ -11,11 +11,11 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
   getCardMedalInfo,
-} from './config.js?v=108';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=108';
-import { formatSerial } from './engine.js?v=108';
-import { renderPortraitDataUrl } from './pixel-art.js?v=108';
-import { getOrderedFeatureLabels } from './data-features.js?v=108';
+} from './config.js?v=111';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=111';
+import { formatSerial } from './engine.js?v=111';
+import { renderPortraitDataUrl } from './pixel-art.js?v=111';
+import { getOrderedFeatureLabels } from './data-features.js?v=111';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
@@ -561,7 +561,7 @@ export function createFullCardElement(
 // Build Compact Binder Card (for Collection Grid, Batch Results & Sandbox Desktop)
 export function createCompactCardElement(
   card,
-  { onClick, onToggleFav, showNew = false, showMedalBadge = true, medalCapPct = 10 } = {}
+  { onClick, onToggleFav, showNew = false, showMedalBadge = true, showScoreMedalPlus = true, medalCapPct = 10 } = {}
 ) {
   const el = document.createElement('article');
   el.className = `binder-card rarity-${card.rarity}`;
@@ -574,7 +574,7 @@ export function createCompactCardElement(
     <div class="binder-portrait">
       <img src="${portraitUrl}" alt="${card.name}" loading="lazy" draggable="false" />
       <span class="binder-serial">NO. ${formatSerial(card.id)}</span>
-      <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}${medalInfo.bonusPct > 0 ? `<span class="score-medal-plus"> +${medalInfo.bonusPct}%</span>` : ''}</span>
+      <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}${showScoreMedalPlus && medalInfo.bonusPct > 0 ? `<span class="score-medal-plus"> +${medalInfo.bonusPct}%</span>` : ''}</span>
       ${showNew && card._isNew ? `<span class="binder-new-tag">NEW</span>` : ''}
       ${showMedalBadge ? renderMedalBadgeHTML(card, { placement: 'binder', medalCapPct }) : ''}
     </div>

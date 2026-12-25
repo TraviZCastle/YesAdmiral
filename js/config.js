@@ -36,7 +36,7 @@ export const RARITY_INDEX = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
 // 14~20张: 幻彩 4~10星 (+5%, 显示 🎖️×4 ~ 🎖️×10)
 // 此后每 10 星 +1%（21~30张 +6%, 31~40张 +7%, 41~50张 +8%, 51~60张 +9%, 61张+ +10% 封顶）
 export const MEDAL_MAX_BONUS_PCT = 10;
-export const MEDAL_BASE_CAP_PCT = 5; // 未拥有 10 位原始 >= +6%（21张+）名将前，勋阶加成封顶 +5%
+export const MEDAL_BASE_CAP_PCT = 5; // 未拥有 10 位 UR/SSR 原始 >= +6%（21张+）名将前，勋阶加成封顶 +5%
 export const MEDAL_UNLOCK_TIER6_COUNT = 10;
 export const MEDAL_MAX_LEVEL = 10; // legacy alias (max bonusPct = 10)
 export const MEDAL_TIERS = [
@@ -46,7 +46,7 @@ export const MEDAL_TIERS = [
   { key: 'gold',   tierIdx: 3, minCopies: 8,  maxCopies: 10, name: '传奇金勋', bonusPct: 3,  cls: 'medal-gold',   rangeLabel: '8～10 张（1～3星）' },
   { key: 'prism',  tierIdx: 4, minCopies: 11, maxCopies: 13, name: '幻彩元帅勋', bonusPct: 4, cls: 'medal-prism',  rangeLabel: '11～13 张（1～3星）' },
   { key: 'prism4', tierIdx: 5, minCopies: 14, maxCopies: 20, name: '幻彩元帅勋', bonusPct: 5, cls: 'medal-prism',  rangeLabel: '14～20 张（4～10星）' },
-  { key: 'prism6', tierIdx: 6, minCopies: 21, maxCopies: 60, name: '幻彩元帅勋', bonusPct: 6, cls: 'medal-prism',  rangeLabel: '每增 10 星 +1%（需 10 位 21张+ 解锁）' },
+  { key: 'prism6', tierIdx: 6, minCopies: 21, maxCopies: 60, name: '幻彩元帅勋', bonusPct: 6, cls: 'medal-prism',  rangeLabel: '每增 10 星 +1%（需 10 位 UR/SSR 达 21张+ 解锁）' },
   { key: 'prism10',tierIdx: 7, minCopies: 61, maxCopies: Infinity, name: '幻彩元帅勋', bonusPct: 10, cls: 'medal-prism', rangeLabel: '61 张+（51星+ 封顶）' },
 ];
 
@@ -57,6 +57,7 @@ export function getPlayerMedalCapInfo(stateOrCards) {
   let count6Plus = 0;
   for (const c of cards) {
     if (!c || !c.historical) continue;
+    if (c.rarity !== 'UR' && c.rarity !== 'SSR') continue;
     if ((Number(c.copies) || 1) >= 21) count6Plus += 1;
   }
   const unlocked = count6Plus >= MEDAL_UNLOCK_TIER6_COUNT;

@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS, MEDAL_MAX_BONUS_PCT, MEDAL_COPIES_FOR_BONUS, getCardMedalInfo, getPlayerMedalCapPct } from './config.js?v=108';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=108';
-import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=108';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=108';
-import { createCompactCardElement } from './ui-card.js?v=108';
-import { renderPortraitDataUrl } from './pixel-art.js?v=108';
-import { getTodayDateKey } from './ui-wordle.js?v=108';
+import { STATS, MEDAL_MAX_BONUS_PCT, MEDAL_COPIES_FOR_BONUS, getCardMedalInfo, getPlayerMedalCapPct } from './config.js?v=111';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=111';
+import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=111';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=111';
+import { createCompactCardElement, renderMedalBadgeHTML } from './ui-card.js?v=111';
+import { renderPortraitDataUrl } from './pixel-art.js?v=111';
+import { getTodayDateKey } from './ui-wordle.js?v=111';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -586,7 +586,7 @@ export function getTeamSynergySummary(cards, challenge) {
   if (allRolesMatch) {
     globalMult += 0.03;
     globalBuffs.push({
-      cls: 'good',
+      cls: 'role-full',
       label: `${ALL_ROLES_TITLE}+3%`,
     });
   }
@@ -616,6 +616,21 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null, isE
     eff[k] = (raw[k] || 80) * (1 + pct / 100);
   }
 
+  // 0. Per-card 百战勋阶 — ALWAYS FIRST in buff strip, fixed single color, format: 勋阶+3%
+  const capPct = isEnemy && challenge?.isFriendChallenge
+    ? MEDAL_MAX_BONUS_PCT
+    : (challenge?.medalCapPct ?? MEDAL_MAX_BONUS_PCT);
+  const medal = getCardMedalInfo(card, capPct);
+  let unitMult = 1.0;
+  if (medal.bonusPct > 0) {
+    unitMult += medal.bonusMult;
+    buffs.push({
+      cls: 'medal',
+      short: `勋阶+${medal.bonusPct}%`,
+      full: `勋阶 +${medal.bonusPct}%`,
+    });
+  }
+
   // 1. Per-card 司职契合
   if (roleMatch) {
     buffs.push({
@@ -627,7 +642,6 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null, isE
 
   // 2. Per-card 今日机缘 (display as 机缘+m%, without concrete region/terrain type!)
   const fort = challenge.fortune;
-  let unitMult = 1.0;
   const fortuneHit = f[fort.dim] === fort.key;
   if (fortuneHit) {
     unitMult += fortunePct / 100;
@@ -636,15 +650,6 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null, isE
       short: `机缘+${fortunePct}%`,
       full: `机缘 +${fortunePct}%`,
     });
-  }
-
-  // 2b. Per-card 百战勋阶 (applied in combat math; displayed inline as +N% next to score in Sandbox, NOT as a buff tag)
-  const capPct = isEnemy && challenge?.isFriendChallenge
-    ? MEDAL_MAX_BONUS_PCT
-    : (challenge?.medalCapPct ?? MEDAL_MAX_BONUS_PCT);
-  const medal = getCardMedalInfo(card, capPct);
-  if (medal.bonusPct > 0) {
-    unitMult += medal.bonusMult;
   }
 
   // 3. Per-card Region synergy (only for 2~4 matching cards; 5-of-a-kind is global!)
@@ -678,7 +683,7 @@ export function getUnitBuffSummary(card, slotIdx, challenge, teamSyn = null, isE
   const slotEff = Math.round(slotRaw * (1 + slotPct / 100));
   const cardScore = typeof card?.score === 'number' ? card.score : computeCardScore(raw);
 
-  return { eff, unitMult, f, buffs, roleMatch, fortuneHit, slotRaw, slotEff, slotPct, cardScore, medalPct: medal.bonusPct };
+  return { eff, unitMult, f, buffs, roleMatch, fortuneHit, slotRaw, slotEff, slotPct, cardScore, medalPct: medal.bonusPct, medalCapPct: capPct };
 }
 
 // Divine Blessing (神佑) dual-scaling Scheme B (real-time roll per round, symmetric for BOTH player & defender):
@@ -821,7 +826,7 @@ export function evaluatePickerCandidate(card, slotIdx, currentSlots, allCards, c
     buffs.push({ cls: 'syn-era', short: `${FULL_ERA_TITLES[info.f.era] || info.f.era}+2%` });
   }
   if (teamSyn.allRolesMatch) {
-    buffs.push({ cls: 'good', short: `${ALL_ROLES_TITLE}+3%` });
+    buffs.push({ cls: 'role-full', short: `${ALL_ROLES_TITLE}+3%` });
   }
 
   return { power, rankScore, buffs, info, brD, teamSyn };
@@ -928,6 +933,7 @@ export function buildSmartLineupPresets(allCards, challenge) {
         portraitUrl: renderPortraitDataUrl(card),
         rawScore: info.cardScore,
         medalPct: info.medalPct || 0,
+        medalCapPct: info.medalCapPct,
         buffs: personalBuffs,
         power,
       });
@@ -1056,7 +1062,7 @@ export function createSmartPresetsModalContent(presets, { onSelectPreset } = {})
                   (m) => `
                 <div class="sb-pm-row">
                   <img class="sb-pm-icon" src="${m.portraitUrl}" alt="${esc(m.card.name)}" />
-                  <span class="sb-pm-name" title="${esc(m.card.name)}">${esc(m.card.name)}</span>
+                  <span class="sb-pm-name" title="${esc(m.card.name)}">${esc(m.card.name)}${renderMedalBadgeHTML(m.card, { compact: false, placement: 'inline', medalCapPct: m.medalCapPct })}</span>
                   <div class="sb-pm-buffs">
                     ${
                       m.buffs && m.buffs.length
@@ -1064,7 +1070,7 @@ export function createSmartPresetsModalContent(presets, { onSelectPreset } = {})
                         : `<span class="sb-pm-nobuff">无个人加成</span>`
                     }
                   </div>
-                  <span class="sb-pm-pow" title="卡牌原数值">${m.rawScore}${m.medalPct > 0 ? `<span class="hof-medal-plus">+${m.medalPct}%</span>` : ''}</span>
+                  <span class="sb-pm-pow" title="卡牌原数值">${m.rawScore}</span>
                 </div>
               `
                 )
@@ -1128,9 +1134,7 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
   const info = getUnitBuffSummary(card, slotIdx, challenge, teamSyn, isEnemy);
   const pUrl = renderPortraitDataUrl(card);
   const brLabel = getFeatureMeta(`branch:${info.f.branch}`)?.label || '';
-  const statDisplay = info.medalPct > 0
-    ? `${info.slotRaw}<span class="hof-stat-medal-plus">+${info.medalPct}%</span>`
-    : `${info.slotRaw}`;
+  const statDisplay = `${info.slotRaw}`;
 
   tile.innerHTML = `
     <div class="hof-tile-head">
@@ -1140,7 +1144,7 @@ function buildHofTileElement({ card, role, slotIdx, challenge, teamSyn, onClick,
     <button type="button" class="hof-top1-btn sb-hof-btn" title="${esc(card.name)}">
       <img class="hof-avatar" src="${pUrl}" alt="${esc(card.name)}" />
       <div class="hof-top1-info">
-        <div class="hof-top1-name">${esc(trunc(card.name, 6))}</div>
+        <div class="hof-top1-name"><span class="hof-name-txt">${esc(trunc(card.name, 6))}</span>${renderMedalBadgeHTML(card, { compact: false, placement: 'inline', medalCapPct: info.medalCapPct })}</div>
         <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score} · ${brLabel}</div>
       </div>
     </button>
@@ -1392,7 +1396,7 @@ export function createSandboxRulesModalContent() {
         <li><span class="sb-ft-mini hit">机缘</span>适配每日随机战区或地形，全属性随机获得 <strong class="sb-nowrap">+1～3%</strong>。</li>
         <li><span class="sb-ft-mini syn-reg">战区</span><span class="sb-ft-mini syn-era">时代</span>同战区或同时代达 <strong>2 / 3 / 4 / 5 人</strong>，仅组内将领各自 <strong>+0.5% / +1% / +1.5% / +2%</strong>。</li>
         <li><span class="sb-ft-mini good">司职</span>身份与阵位一致，对应主属性 <strong class="sb-nowrap">+1%</strong>（大军统帅→统帅、陷阵虎将→武勇、帷幄军师→谋略、经略督帅→后勤、威震天下→威望）。全阵均契合对应身份，全体 <strong class="sb-nowrap">+3%</strong>。</li>
-        <li><span class="sb-ft-mini medal">勋阶</span>重复收集史实名将自动授勋：蓝底 <strong class="sb-nowrap">+1%</strong>、紫底 <strong class="sb-nowrap">+2%</strong>、金底 <strong class="sb-nowrap">+3%</strong>、幻彩 1～3 星 <strong class="sb-nowrap">+4%</strong>、4～10 星 <strong class="sb-nowrap">+5%</strong>，此后每 10 星 <strong class="sb-nowrap">+1%</strong>（拥有 10 位 +6% 及以上将领解锁，未满 10 位上限 <strong class="sb-nowrap">+5%</strong>，最高 <strong class="sb-nowrap">+10%</strong>）。</li>
+        <li><span class="sb-ft-mini medal">勋阶</span>重复收集史实名将自动授勋：蓝底 <strong class="sb-nowrap">+1%</strong>、紫底 <strong class="sb-nowrap">+2%</strong>、金底 <strong class="sb-nowrap">+3%</strong>、幻彩 1～3 星 <strong class="sb-nowrap">+4%</strong>、4～10 星 <strong class="sb-nowrap">+5%</strong>，此后每 10 星 <strong class="sb-nowrap">+1%</strong>（拥有 10 位 UR/SSR 达 +6% 及以上解锁，未满 10 位上限 <strong class="sb-nowrap">+5%</strong>，最高 <strong class="sb-nowrap">+10%</strong>）。</li>
         <li><span class="sb-ft-mini luck">神佑</span>根据将领天运触发，极小概率获得 <strong class="sb-nowrap">1%～2.5%</strong> 提升。</li>
       </ul>
     </div>
@@ -1626,7 +1630,7 @@ export function renderSparView(container, state, callbacks = {}) {
           emptyBtn.addEventListener('click', onTap);
           slotWrap.appendChild(emptyBtn);
         } else {
-          const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: false, medalCapPct: challenge.medalCapPct });
+          const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: true, showScoreMedalPlus: false, medalCapPct: challenge.medalCapPct });
           cardEl.classList.add('sb-compact-card');
           slotWrap.appendChild(cardEl);
           if (info.buffs.length) {
@@ -1793,7 +1797,7 @@ export function renderSparView(container, state, callbacks = {}) {
       slotWrap.className = 'sb-card-slot';
       slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}</span></div>`;
       const enemyCardCap = challenge.isFriendChallenge ? MEDAL_MAX_BONUS_PCT : challenge.medalCapPct;
-      const cardEl = createCompactCardElement(es.card, { onClick: onInspect, showMedalBadge: false, medalCapPct: enemyCardCap });
+      const cardEl = createCompactCardElement(es.card, { onClick: onInspect, showMedalBadge: true, showScoreMedalPlus: false, medalCapPct: enemyCardCap });
       cardEl.classList.add('sb-compact-card');
       slotWrap.appendChild(cardEl);
       if (info.buffs.length) {
@@ -1833,7 +1837,7 @@ export function renderSparView(container, state, callbacks = {}) {
         emptyBtn.addEventListener('click', onTap);
         slotWrap.appendChild(emptyBtn);
       } else {
-        const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: false, medalCapPct: challenge.medalCapPct });
+        const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: true, showScoreMedalPlus: false, medalCapPct: challenge.medalCapPct });
         cardEl.classList.add('sb-compact-card');
         slotWrap.appendChild(cardEl);
         if (info.buffs.length) {
@@ -2035,7 +2039,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
       slotWrap.className = 'sb-card-slot';
       slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}</span></div>`;
       const enemyCardCap = challenge.isFriendChallenge ? MEDAL_MAX_BONUS_PCT : challenge.medalCapPct;
-      const cardEl = createCompactCardElement(es.card, { onClick: onInspect, showMedalBadge: false, medalCapPct: enemyCardCap });
+      const cardEl = createCompactCardElement(es.card, { onClick: onInspect, showMedalBadge: true, showScoreMedalPlus: false, medalCapPct: enemyCardCap });
       cardEl.classList.add('sb-compact-card');
       slotWrap.appendChild(cardEl);
       if (info.buffs.length) {
@@ -2075,7 +2079,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
         emptyBtn.addEventListener('click', onTap);
         slotWrap.appendChild(emptyBtn);
       } else {
-        const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: false, medalCapPct: challenge.medalCapPct });
+        const cardEl = createCompactCardElement(card, { onClick: onTap, showMedalBadge: true, showScoreMedalPlus: false, medalCapPct: challenge.medalCapPct });
         cardEl.classList.add('sb-compact-card');
         slotWrap.appendChild(cardEl);
         if (info.buffs.length) {

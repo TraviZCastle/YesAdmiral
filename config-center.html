@@ -462,7 +462,7 @@
     </div>
     <div class="top-actions">
       <button type="button" id="btn-diff-pill" class="diff-pill empty">已修改 <span id="diff-count">0</span> 项</button>
-      <a class="btn" href="./index.html?v=108" target="_blank">🎮 游戏本体</a>
+      <a class="btn" href="./index.html?v=111" target="_blank">🎮 游戏本体</a>
       <a class="btn" href="./review-roster.html" target="_blank">📜 名将全库</a>
       <a class="btn" href="./review-packs.html" target="_blank">🎴 卡包包装</a>
       <button type="button" id="btn-theme" class="btn">🌙 夜间</button>
@@ -944,24 +944,24 @@
       LEVEL_START_WEIGHTS, LEVEL_100_WEIGHTS, LEVEL_250_WEIGHTS, LEVEL_1000_WEIGHTS,
       RARE_START_WEIGHTS, PACK_1000_WEIGHTS, CHEST_ODDS,
       weightsToProbs, computeRankOutOfMillion, getStatRarity,
-    } from './js/config.js?v=108';
+    } from './js/config.js?v=111';
     import {
       PACK_GROUPS, PACK_KINDS, LUCKY_SPAWN_CHANCE,
       SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, SHELF_TIER_WEIGHTS,
-    } from './js/data-packs.js?v=108';
-    import { HISTORICAL_GENERALS, loadExtendedRoster } from './js/data-generals.js?v=108';
-    import { getGeneralFeatures, getFeatureMeta } from './js/data-features.js?v=108';
+    } from './js/data-packs.js?v=111';
+    import { HISTORICAL_GENERALS, loadExtendedRoster } from './js/data-generals.js?v=111';
+    import { getGeneralFeatures, getFeatureMeta } from './js/data-features.js?v=111';
     import {
       SANDBOX_ROLES, SANDBOX_REWARD_PACK, SANDBOX_STREAK_DAYS, SANDBOX_STREAK_REWARD_PACK,
       FULL_REGION_TITLES, FULL_ERA_TITLES, ALL_ROLES_TITLE,
       getBranchCounterDelta, getDailyChallenge, getLuckParams,
-    } from './js/ui-sandbox.js?v=108';
+    } from './js/ui-sandbox.js?v=111';
     import {
       WORDLE_MAX_ATTEMPTS, WORDLE_MIN_OWNED, WORDLE_DAILY_CANDIDATES, WORDLE_REWARD_PACK, getTodayDateKey,
-    } from './js/ui-wordle.js?v=108';
+    } from './js/ui-wordle.js?v=111';
     import {
       TROPHY_CATEGORIES, HONOR_RANKS, TROPHY_TRACKS, TOTAL_TROPHY_RUNGS,
-    } from './js/data-trophies.js?v=108';
+    } from './js/data-trophies.js?v=111';
 
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -1496,7 +1496,7 @@
         { k: 'branchCombinedPct', name: '军团泛克制', scope: '单合对阵', cond: '军团克除谋略外全部兵种（水域让位于海空）', unit: '%' },
         { k: 'branchStrategistPct', name: '谋略克制军团', scope: '单合对阵', cond: '谋略 > 军团（对手军团不生效）', unit: '%' },
         { k: 'branchNavyWaterPct', name: '海空水域制霸', scope: '单合对阵', cond: '今日机缘为「江海岛屿」时海空克全部', unit: '%' },
-        { k: 'medalMaxPct', name: '百战勋阶（+10% 封顶）', scope: '单卡（沙盘+切磋）', cond: '蓝+1%/紫+2%/金+3%/幻彩1~3星+4%/4~10星+5%/每10星+1%（未满10位+6%及以上角色时上限+5%）', unit: '%' },
+        { k: 'medalMaxPct', name: '百战勋阶（+10% 封顶）', scope: '单卡（沙盘+切磋）', cond: '蓝+1%/紫+2%/金+3%/幻彩1~3星+4%/4~10星+5%/每10星+1%（未满10位UR/SSR达+6%及以上时上限+5%）', unit: '%' },
         { k: 'streakDays', name: '周日全勤结算天数', scope: '每日沙盘', cond: '周一至周日 7 天全勤，每周日结算赠幸运包 ×1', unit: ' 天' },
       ];
       $('#sandbox-buffs-body').innerHTML = bDefs

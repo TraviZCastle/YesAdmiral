@@ -5068,11 +5068,12 @@ button:disabled {
   white-space: nowrap;
 }
 .sb-ft-mini.good { background: rgba(22, 163, 74, 0.16); color: #15803d; }
+.sb-ft-mini.role-full { background: linear-gradient(135deg, #15803d, #0f766e); color: #ecfdf5; border: 1px solid rgba(16, 185, 129, 0.55); }
 .sb-ft-mini.bad  { background: rgba(225, 29, 72, 0.14); color: #be123c; }
 .sb-ft-mini.gold { background: rgba(217, 119, 6, 0.18); color: #b45309; }
 .sb-ft-mini.hit  { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
 .sb-ft-mini.luck { background: rgba(219, 39, 119, 0.14); color: #be185d; }
-.sb-ft-mini.medal { background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(219, 39, 119, 0.16)); color: #9a3412; border: 1px solid rgba(217, 119, 6, 0.30); }
+.sb-ft-mini.medal { background: rgba(194, 65, 12, 0.14); color: #c2410c; border: 1px solid rgba(194, 65, 12, 0.28); }
 
 .sb-actions-row {
   display: grid;
@@ -5149,8 +5150,12 @@ button:disabled {
 .sb-pick-row.current { border-color: var(--gold); box-shadow: 0 0 0 1.5px rgba(167, 119, 47, 0.30); }
 .sb-pick-row.disabled { opacity: 0.45; cursor: not-allowed; }
 .sb-pr-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.sb-pr-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sb-pr-score { font-family: var(--font-mono); font-size: 0.70rem; font-weight: 800; color: var(--muted); margin-left: auto; }
+.sb-pr-top { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; }
+.sb-pr-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-pr-top .medal-badge { flex-shrink: 0; margin-left: 0; }
+.sb-pr-top .sb-pr-eval { margin-left: auto; flex-shrink: 0; }
+.sb-pr-subrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sb-pr-score { font-family: var(--font-mono); font-size: 0.70rem; font-weight: 800; color: var(--muted); }
 .sb-pr-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* ============================================================
@@ -5229,11 +5234,12 @@ button:disabled {
   .sb-quota-pill.ok { background: rgba(34, 197, 94, 0.18); color: #4ade80; border-color: rgba(74, 222, 128, 0.38); }
   .sb-ft-mini { background: rgba(255, 255, 255, 0.08); color: #d8cde0; }
   .sb-ft-mini.good { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+  .sb-ft-mini.role-full { background: linear-gradient(135deg, rgba(16, 185, 129, 0.38), rgba(13, 148, 136, 0.34)); color: #a7f3d0; border: 1px solid rgba(110, 231, 183, 0.52); }
   .sb-ft-mini.bad  { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
   .sb-ft-mini.gold { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
   .sb-ft-mini.hit  { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
   .sb-ft-mini.luck { background: rgba(244, 114, 182, 0.22); color: #fbcfe8; }
-  .sb-ft-mini.medal { background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(236, 72, 153, 0.24)); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.40); }
+  .sb-ft-mini.medal { background: rgba(251, 146, 60, 0.20); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.36); }
   .sb-hint-warn { color: #fda4af; }
   .sb-rr-score.win { color: #4ade80; }
   .sb-rr-score.draw { color: #fbbf24; }
@@ -7062,6 +7068,22 @@ button,
   vertical-align: 0.22em;
   color: #b45309;
   letter-spacing: -0.02em;
+}
+.hof-top1-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.hof-name-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hof-top1-name .medal-badge {
+  flex-shrink: 0;
+  margin-left: 0;
 }
 .hof-medal-plus {
   font-weight: 900;
