@@ -1,17 +1,22 @@
 // Multi-Formation ("布阵") Renderer (Up to 5 Five-Card Decks) + 6-Stat Sum Radar & High-Res Poster PNG Exporter
 
-import { BRANCHES, STATS } from './config.js?v=93';
-import { formatSerial } from './engine.js?v=93';
-import { renderPortraitDataUrl } from './pixel-art.js?v=93';
+import { BRANCHES, STATS } from './config.js?v=99';
+import { formatSerial, encodeDeckCode } from './engine.js?v=99';
+import { renderPortraitDataUrl } from './pixel-art.js?v=99';
 
-export const MAX_DECKS = 5;
+export const MAX_DECKS = 10;
+
+// Encode a 5-card deck into a clean 4×4 uppercase alphanumeric code (XXXX-XXXX-XXXX-XXXX)
+export function encodeDeckChallengeCode(_deck, cards) {
+  return encodeDeckCode(cards);
+}
 
 export const DECK_ROLES = [
-  { key: 'vanguard',   label: '先锋', icon: '🐎' },
-  { key: 'left',       label: '左翼', icon: '🛡️' },
-  { key: 'commander',  label: '主帅', icon: '👑', featured: true },
-  { key: 'strategist', label: '军师', icon: '📜' },
-  { key: 'right',      label: '右翼', icon: '⚔️' },
+  { key: 'command_tent',  label: '大军统帅', icon: '👑', featured: true },
+  { key: 'vanguard_camp', label: '陷阵虎将', icon: '⚔️' },
+  { key: 'counsel_hall',  label: '帷幄军师', icon: '📜' },
+  { key: 'supply_bureau', label: '经略督帅', icon: '🛡️' },
+  { key: 'flank_corps',   label: '威震天下', icon: '🚩' },
 ];
 
 function getBranchLabel(id) {
@@ -237,7 +242,7 @@ function buildDeckRadarSVG(sumStats) {
 export function renderFormationsView(
   container,
   state,
-  { onPickSlot, onRemoveSlot, onInspectCard, onRenameDeck, onDeleteDeck, onAddDeck, onExportPng, onCopySummary, onGoHome }
+  { onPickSlot, onRemoveSlot, onInspectCard, onRenameDeck, onDeleteDeck, onAddDeck, onExportPng, onGoHome }
 ) {
   const decks = state.decks || [];
   container.innerHTML = '';
@@ -302,9 +307,6 @@ export function renderFormationsView(
         <button type="button" class="pill-btn-primary btn-export-deck-png" ${filled.length === 0 ? 'disabled' : ''}>
           🖼️ 生成并下载阵容海报 (PNG)
         </button>
-        <button type="button" class="pill-btn-white btn-copy-deck-text" ${filled.length === 0 ? 'disabled' : ''}>
-          📋 复制阵容战报
-        </button>
       </div>
     `;
 
@@ -367,9 +369,6 @@ export function renderFormationsView(
     });
     cardEl.querySelector('.btn-export-deck-png')?.addEventListener('click', () => {
       if (onExportPng) onExportPng(deckIdx);
-    });
-    cardEl.querySelector('.btn-copy-deck-text')?.addEventListener('click', () => {
-      if (onCopySummary) onCopySummary(deckIdx);
     });
     cardEl.querySelector('.btn-deck-go-home')?.addEventListener('click', () => {
       if (onGoHome) onGoHome();
@@ -487,7 +486,7 @@ export async function exportDeckToPng(state, deck) {
 
     ctx.fillStyle = role.featured ? '#855618' : '#231b28';
     ctx.beginPath();
-    ctx.roundRect(x + 48, y - 30, cardW - 96, 24, 12);
+    ctx.roundRect(x + 34, y - 30, cardW - 68, 24, 12);
     ctx.fill();
     ctx.fillStyle = '#fff6e0';
     ctx.font = '800 13px -apple-system, "PingFang SC", sans-serif';

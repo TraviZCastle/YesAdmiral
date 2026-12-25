@@ -1,7 +1,7 @@
 // 3D WebGL Foil Booster Pack Mount + Mini Pack Renderer (Faithful to 100bcards-cloud.pages.dev)
 
-import { PACK_KINDS } from './data-packs.js?v=93';
-import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=93';
+import { PACK_KINDS } from './data-packs.js?v=99';
+import { Pack3DRenderer, TearRibbonsFX, getPackMiniArtworkUrl } from './pack3d.js?v=99';
 
 let activeRenderer = null;
 let ribbonsFX = null;

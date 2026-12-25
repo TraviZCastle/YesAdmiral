@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS } from './config.js?v=93';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=93';
-import { addPacks, buildHistoricalCard, computeCardScore } from './engine.js?v=93';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=93';
-import { createCompactCardElement } from './ui-card.js?v=93';
-import { renderPortraitDataUrl } from './pixel-art.js?v=93';
-import { getTodayDateKey } from './ui-wordle.js?v=93';
+import { STATS } from './config.js?v=99';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=99';
+import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=99';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=99';
+import { createCompactCardElement } from './ui-card.js?v=99';
+import { renderPortraitDataUrl } from './pixel-art.js?v=99';
+import { getTodayDateKey } from './ui-wordle.js?v=99';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -675,8 +675,8 @@ export function evaluatePickerCandidate(card, slotIdx, currentSlots, allCards, c
   const role = SANDBOX_ROLES[slotIdx];
   const dKey = challenge.destinyStat.key;
   const activeTerrain = challenge.fortune.dim === 'terrain' ? challenge.fortune.key : null;
-  const enemy = challenge.enemySlots[slotIdx].card;
-  const ef = getGeneralFeatures(enemy);
+  const enemy = challenge.isDefendPreview ? null : challenge.enemySlots?.[slotIdx]?.card || null;
+  const ef = enemy ? getGeneralFeatures(enemy) : null;
 
   // Build hypothetical 5-card lineup (respecting swap if card is already in another slot)
   const byUid = new Map((allCards || []).map((c) => [c.uid, c]));
@@ -690,7 +690,7 @@ export function evaluatePickerCandidate(card, slotIdx, currentSlots, allCards, c
 
   const teamSyn = getTeamSynergySummary(hypoCards, challenge);
   const info = getUnitBuffSummary(card, slotIdx, challenge, teamSyn);
-  const [brD] = getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain);
+  const [brD] = ef ? getBranchCounterDelta(info.f.branch, ef.branch, activeTerrain) : [0];
   const luck = getLuckParams(info.eff.fortune);
 
   const power = calcRoundPower(info, role, dKey, teamSyn.globalMult, brD, 0);
@@ -1319,9 +1319,447 @@ export function createSandboxRulesModalContent() {
   return wrap;
 }
 
+// Decode an uppercase Deck Code preserving exact [0..4] SANDBOX_ROLES slot order
+// (matches「我的阵容」&「切磋琢磨 → 配置守擂」1-to-1!)
+export function decodeDeckChallengeCode(rawInput) {
+  const res = decodeDeckCode(rawInput);
+  if (!res.ok) return res;
+
+  return {
+    ok: true,
+    deckName: res.code,
+    hostName: '',
+    cards: res.cards.slice(0, 5),
+    rawCode: res.code,
+  };
+}
+
+// Build a Friend Challenge arena reusing TODAY'S exact 天命 & 机缘 with friend's 5 cards as defender
+export function buildFriendChallenge(friendData, dateKey = getTodayDateKey(), state = null) {
+  const daily = getDailyChallenge(dateKey, state);
+  const enemySlots = SANDBOX_ROLES.map((role, idx) => {
+    const card = friendData.cards[idx];
+    return {
+      slotIdx: idx,
+      role,
+      card,
+      features: getGeneralFeatures(card),
+    };
+  });
+  return {
+    ...daily,
+    enemySlots,
+    isFriendChallenge: true,
+    friendDeckName: friendData.deckName || friendData.rawCode || '好友阵营',
+    friendHostName: friendData.hostName || '',
+    stateChanged: false,
+  };
+}
+
+// Dedicated「切磋琢磨」Tab renderer:
+// - Mode 'attack' (攻擂应战): enter opponent deck code -> manual duel reusing today's 天命 & 机缘 (NO Smart Auto-Lineup!)
+// - Mode 'defend' (配置守擂): import from「我的阵容」or pick manually -> preview ALL live buffs under today's 天命 & 机缘 -> copy deck code!
+export function renderSparView(container, state, callbacks = {}) {
+  if (!container) return;
+  const {
+    sparMode = 'attack',
+    onSwitchSparMode,
+    friendSession = null,
+    onLoadCode,
+    onClearCode,
+    onImportMyDeck,
+    onCopyDefendCode,
+    onSaveDefendToDecks,
+    onPickSlot,
+    onInspectEnemyCard,
+    onInspectPlayerSlot,
+    onToast,
+    onShowBattleReport,
+    onShowRules,
+    onWinCelebration,
+  } = callbacks;
+
+  const sb = ensureSandboxState(state);
+  if (!Array.isArray(sb.sparDefendSlots) || sb.sparDefendSlots.length !== 5) {
+    sb.sparDefendSlots = [null, null, null, null, null];
+  }
+  const daily = getDailyChallenge(sb.date, state);
+  const isDefend = sparMode === 'defend';
+  const hasEnemy = !isDefend && Boolean(friendSession?.data);
+  const challenge = isDefend
+    ? { ...daily, isDefendPreview: true, stateChanged: false }
+    : hasEnemy
+    ? buildFriendChallenge(friendSession.data, sb.date, state)
+    : daily;
+
+  const renderGlobalStrip = (syn) =>
+    syn && syn.globalBuffs.length
+      ? `<div class="sb-global-buffs"><span class="sb-gb-lbl">全阵</span>${syn.globalBuffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.label)}</span>`).join('')}</div>`
+      : '';
+
+  const curCodeVal = hasEnemy ? (friendSession.data.rawCode || '') : '';
+  const statusPillText = isDefend ? '守擂配置中' : (hasEnemy ? '擂主已就位' : '待输入阵营码');
+  const statusPillDone = isDefend || hasEnemy;
+
+  if (isDefend) {
+    const defendCards = sb.sparDefendSlots.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null));
+    const check = validateSandboxLineup(defendCards);
+    const defendSyn = getTeamSynergySummary(defendCards, challenge);
+    const defendCode = check.valid ? encodeDeckCode(defendCards) : null;
+    const decks = Array.isArray(state.decks) ? state.decks : [];
+    const deckOptionsHtml = decks
+      .map((d, i) => {
+        const cnt = (d.slots || []).filter((uid) => uid && (state.cards || []).some((c) => c.uid === uid)).length;
+        return `<option value="${i}">#${i + 1} ${esc(d.name || `第${i + 1}军团`)} (${cnt}/5)</option>`;
+      })
+      .join('');
+
+    container.innerHTML = `
+      <div class="sb-shell is-friend-mode">
+        <section class="sb-banner-card">
+          <div class="sb-banner-top">
+            <h3 class="sb-banner-title">切磋琢磨 · ${challenge.date}</h3>
+            <div class="sb-banner-right">
+              <span class="sb-status-pill ${statusPillDone ? 'done' : ''}">${statusPillText}</span>
+              <button type="button" id="sb-spar-rules" class="sb-rules-btn" title="查看加成与演武规则" aria-label="查看加成与演武规则">?</button>
+            </div>
+          </div>
+          <div class="sb-spar-subtabs" role="tablist">
+            <button type="button" class="sb-subtab" data-smode="attack">⚔️ 攻擂应战</button>
+            <button type="button" class="sb-subtab active" data-smode="defend">🛡️ 配置守擂</button>
+          </div>
+          <div class="sb-env-strip sb-env-2">
+            <div class="sb-env-box destiny">
+              <span class="sb-env-lbl">今日天命</span>
+              <strong class="sb-env-val">${challenge.destinyStat.label} +${challenge.destinyPct}%</strong>
+            </div>
+            <div class="sb-env-box fortune">
+              <span class="sb-env-lbl">今日机缘 · ${challenge.fortune.dimLabel}</span>
+              <strong class="sb-env-val">${challenge.fortune.label} +${challenge.fortunePct}%</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="sb-section-card">
+          <div class="sb-sec-head">
+            <span class="sb-sec-title">我的守擂阵容</span>
+            <span class="sb-quota-pill ${check.valid ? 'ok' : ''}">${check.count} / 5</span>
+          </div>
+          <div class="sb-import-deck-row">
+            <select id="sb-spar-deck-select" class="sb-deck-select" aria-label="从我的阵容选取">${deckOptionsHtml}</select>
+            <button type="button" id="sb-spar-import-deck" class="pill-btn-white sb-import-deck-btn">从我的阵容载入</button>
+          </div>
+          ${renderGlobalStrip(defendSyn)}
+          <div class="hof-grid sb-hof-grid" id="sb-defend-hof"></div>
+          <div class="sb-formation-grid sb-desktop-only" id="sb-defend-grid"></div>
+          <div class="sb-actions-row">
+            <button type="button" id="sb-defend-save" class="pill-btn-white sb-act-btn" ${check.valid ? '' : 'disabled'}>存至我的阵容</button>
+            <button type="button" id="sb-defend-copy" class="pill-btn-primary sb-act-btn" ${check.valid ? '' : 'disabled'}>复制守擂阵营码</button>
+          </div>
+          ${
+            !check.valid
+              ? `<div class="sb-hint-warn">${check.reason}</div>`
+              : `<div class="sb-hint-ok">当前阵营码：<strong class="sb-code-inline">${esc(defendCode || '')}</strong></div>`
+          }
+        </section>
+      </div>
+    `;
+
+    container.querySelectorAll('.sb-subtab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (onSwitchSparMode) onSwitchSparMode(btn.dataset.smode);
+      });
+    });
+    container.querySelector('#sb-spar-rules')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (onShowRules) onShowRules(challenge);
+    });
+    container.querySelector('#sb-spar-import-deck')?.addEventListener('click', () => {
+      const sel = container.querySelector('#sb-spar-deck-select');
+      const idx = Number(sel?.value || 0);
+      if (onImportMyDeck) onImportMyDeck(idx);
+    });
+    container.querySelector('#sb-defend-copy')?.addEventListener('click', () => {
+      if (check.valid && defendCode && onCopyDefendCode) onCopyDefendCode(defendCode);
+    });
+    container.querySelector('#sb-defend-save')?.addEventListener('click', () => {
+      if (check.valid && onSaveDefendToDecks) onSaveDefendToDecks([...sb.sparDefendSlots]);
+    });
+
+    const defendHof = container.querySelector('#sb-defend-hof');
+    const defendGrid = container.querySelector('#sb-defend-grid');
+    SANDBOX_ROLES.forEach((role, idx) => {
+      const card = defendCards[idx];
+      const info = card ? getUnitBuffSummary(card, idx, challenge, defendSyn) : null;
+      const onTap = card
+        ? () => { if (onInspectPlayerSlot) onInspectPlayerSlot(idx, card, challenge, info); }
+        : () => { if (onPickSlot) onPickSlot(idx, challenge); };
+
+      if (defendHof) {
+        defendHof.appendChild(buildHofTileElement({
+          card, role, slotIdx: idx, challenge, teamSyn: defendSyn, onClick: onTap, isEnemy: false,
+        }));
+      }
+      if (defendGrid) {
+        const slotWrap = document.createElement('div');
+        slotWrap.className = 'sb-card-slot';
+        slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}` : role.roleLabel.slice(0, 2)}</span></div>`;
+        if (!card) {
+          const emptyBtn = document.createElement('button');
+          emptyBtn.type = 'button';
+          emptyBtn.className = 'binder-card sb-empty-card';
+          emptyBtn.innerHTML = `<span class="sb-add-plus">＋</span><span class="sb-add-lbl">选择将领</span><span class="sb-add-sub">${role.statLabel}+1%</span>`;
+          emptyBtn.addEventListener('click', onTap);
+          slotWrap.appendChild(emptyBtn);
+        } else {
+          const cardEl = createCompactCardElement(card, { onClick: onTap });
+          cardEl.classList.add('sb-compact-card');
+          slotWrap.appendChild(cardEl);
+          if (info.buffs.length) {
+            const bRow = document.createElement('div');
+            bRow.className = 'sb-slot-badges';
+            bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
+            slotWrap.appendChild(bRow);
+          }
+        }
+        defendGrid.appendChild(slotWrap);
+      }
+    });
+    return;
+  }
+
+  // Attack mode (攻擂应战)
+  const activeSlotUids = hasEnemy ? friendSession.slots : [];
+  const activeLastReport = hasEnemy ? friendSession.lastReport : null;
+  const playerCards = hasEnemy
+    ? activeSlotUids.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null))
+    : [null, null, null, null, null];
+  const check = validateSandboxLineup(playerCards);
+
+  const lastOut = activeLastReport ? getReportOutcome(activeLastReport) : null;
+  const lastDraws = activeLastReport ? (activeLastReport.draws || 0) : 0;
+  const lastLbl = lastOut === 'win' ? '切磋大捷' : (lastOut === 'draw' ? '旗鼓相当' : '惜败对方');
+  const lastReportBtnHtml = activeLastReport
+    ? `<button type="button" id="sb-spar-last-report" class="sb-last-report-btn ${lastOut}">
+        <span>上次战报</span>
+        <strong>${lastLbl}（${activeLastReport.myWins} : ${activeLastReport.enemyWins}${lastDraws ? ` · ${lastDraws}平` : ''}）</strong>
+        <span class="sb-lr-arrow">查看 ▸</span>
+      </button>`
+    : '';
+
+  const enemyCards = hasEnemy ? challenge.enemySlots.map((s) => s.card) : [];
+  const enemySyn = hasEnemy ? getTeamSynergySummary(enemyCards, challenge) : null;
+  const playerSyn = hasEnemy ? getTeamSynergySummary(playerCards, challenge) : null;
+
+  container.innerHTML = `
+    <div class="sb-shell is-friend-mode">
+      <section class="sb-banner-card">
+        <div class="sb-banner-top">
+          <h3 class="sb-banner-title">切磋琢磨 · ${challenge.date}</h3>
+          <div class="sb-banner-right">
+            <span class="sb-status-pill ${statusPillDone ? 'done' : ''}">${statusPillText}</span>
+            <button type="button" id="sb-spar-rules" class="sb-rules-btn" title="查看加成与演武规则" aria-label="查看加成与演武规则">?</button>
+          </div>
+        </div>
+        <div class="sb-spar-subtabs" role="tablist">
+          <button type="button" class="sb-subtab active" data-smode="attack">⚔️ 攻擂应战</button>
+          <button type="button" class="sb-subtab" data-smode="defend">🛡️ 配置守擂</button>
+        </div>
+        <div class="sb-env-strip sb-env-2">
+          <div class="sb-env-box destiny">
+            <span class="sb-env-lbl">今日天命</span>
+            <strong class="sb-env-val">${challenge.destinyStat.label} +${challenge.destinyPct}%</strong>
+          </div>
+          <div class="sb-env-box fortune">
+            <span class="sb-env-lbl">今日机缘 · ${challenge.fortune.dimLabel}</span>
+            <strong class="sb-env-val">${challenge.fortune.label} +${challenge.fortunePct}%</strong>
+          </div>
+        </div>
+        <div class="sb-spar-code-row">
+          <input type="text" id="sb-spar-input" class="sb-spar-input" placeholder="输入对方阵营码（如 XXXX-XXXX-XXXX-XXXX）" value="${esc(curCodeVal)}" autocomplete="off" spellcheck="false" />
+          <button type="button" id="sb-spar-load" class="pill-btn-primary sb-spar-load-btn">${hasEnemy ? '更换' : '载入'}</button>
+          ${hasEnemy ? `<button type="button" id="sb-spar-clear" class="pill-btn-white sb-spar-clear-btn">清空</button>` : ''}
+        </div>
+        <div id="sb-spar-err" class="friend-code-err hidden"></div>
+      </section>
+
+      ${
+        !hasEnemy
+          ? `<section class="sb-section-card sb-spar-empty">
+              <div class="sb-spar-empty-ico" aria-hidden="true">⚔️</div>
+              <div class="sb-spar-empty-title">输入好友阵营码即可开启对阵切磋</div>
+            </section>`
+          : `
+      <section class="sb-section-card">
+        <div class="sb-sec-head">
+          <span class="sb-sec-title">对方擂主阵营</span>
+          <span class="sb-quota-pill sb-code-pill">${esc(curCodeVal)}</span>
+        </div>
+        ${renderGlobalStrip(enemySyn)}
+        <div class="hof-grid sb-hof-grid" id="sb-spar-enemy-hof"></div>
+        <div class="sb-formation-grid sb-desktop-only" id="sb-spar-enemy-grid"></div>
+      </section>
+
+      <section class="sb-section-card">
+        <div class="sb-sec-head">
+          <span class="sb-sec-title">我方列阵</span>
+          <span class="sb-quota-pill ${check.valid ? 'ok' : ''}">${check.count} / 5</span>
+        </div>
+        ${renderGlobalStrip(playerSyn)}
+        <div class="hof-grid sb-hof-grid" id="sb-spar-player-hof"></div>
+        <div class="sb-formation-grid sb-desktop-only" id="sb-spar-player-grid"></div>
+        <div class="sb-actions-row sb-single-act">
+          <button type="button" id="sb-spar-fight" class="pill-btn-primary sb-act-btn" ${check.valid ? '' : 'disabled'}>开始切磋推演</button>
+        </div>
+        ${
+          !check.valid
+            ? `<div class="sb-hint-warn">${check.reason}</div>`
+            : `<div class="sb-hint-ok">切磋模式禁用智能配阵，请手动调阵破敌</div>`
+        }
+      </section>
+
+      ${lastReportBtnHtml}
+      `
+      }
+    </div>
+  `;
+
+  container.querySelectorAll('.sb-subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (onSwitchSparMode) onSwitchSparMode(btn.dataset.smode);
+    });
+  });
+
+  const inputEl = container.querySelector('#sb-spar-input');
+  const errEl = container.querySelector('#sb-spar-err');
+  const triggerLoad = () => {
+    const raw = inputEl?.value || '';
+    const res = decodeDeckChallengeCode(raw);
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.error;
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+    if (errEl) errEl.classList.add('hidden');
+    if (onLoadCode) onLoadCode(res);
+  };
+
+  container.querySelector('#sb-spar-load')?.addEventListener('click', triggerLoad);
+  inputEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      triggerLoad();
+    }
+  });
+  container.querySelector('#sb-spar-clear')?.addEventListener('click', () => {
+    if (onClearCode) onClearCode();
+  });
+  container.querySelector('#sb-spar-rules')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onShowRules) onShowRules(challenge);
+  });
+
+  if (!hasEnemy) return;
+
+  // Mount Enemy lineup
+  const enemyHof = container.querySelector('#sb-spar-enemy-hof');
+  const enemyGrid = container.querySelector('#sb-spar-enemy-grid');
+  for (const es of challenge.enemySlots) {
+    const info = getUnitBuffSummary(es.card, es.slotIdx, challenge, enemySyn);
+    const onInspect = () => { if (onInspectEnemyCard) onInspectEnemyCard(es.card, es.role, info); };
+    if (enemyHof) {
+      enemyHof.appendChild(buildHofTileElement({
+        card: es.card, role: es.role, slotIdx: es.slotIdx, challenge, teamSyn: enemySyn, onClick: onInspect, isEnemy: true,
+      }));
+    }
+    if (enemyGrid) {
+      const slotWrap = document.createElement('div');
+      slotWrap.className = 'sb-card-slot';
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${es.role.label}</span><span class="sb-pos-fit">${es.role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}</span></div>`;
+      const cardEl = createCompactCardElement(es.card, { onClick: onInspect });
+      cardEl.classList.add('sb-compact-card');
+      slotWrap.appendChild(cardEl);
+      if (info.buffs.length) {
+        const bRow = document.createElement('div');
+        bRow.className = 'sb-slot-badges';
+        bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
+        slotWrap.appendChild(bRow);
+      }
+      enemyGrid.appendChild(slotWrap);
+    }
+  }
+
+  // Mount Player lineup
+  const playerHof = container.querySelector('#sb-spar-player-hof');
+  const playerGrid = container.querySelector('#sb-spar-player-grid');
+  SANDBOX_ROLES.forEach((role, idx) => {
+    const card = playerCards[idx];
+    const info = card ? getUnitBuffSummary(card, idx, challenge, playerSyn) : null;
+    const onTap = card
+      ? () => { if (onInspectPlayerSlot) onInspectPlayerSlot(idx, card, challenge, info); }
+      : () => { if (onPickSlot) onPickSlot(idx, challenge); };
+
+    if (playerHof) {
+      playerHof.appendChild(buildHofTileElement({
+        card, role, slotIdx: idx, challenge, teamSyn: playerSyn, onClick: onTap, isEnemy: false,
+      }));
+    }
+    if (playerGrid) {
+      const slotWrap = document.createElement('div');
+      slotWrap.className = 'sb-card-slot';
+      slotWrap.innerHTML = `<div class="sb-pos-hdr"><span class="sb-pos-name">${role.label}</span><span class="sb-pos-fit">${card ? `${role.statLabel} ${info.slotRaw}${info.slotPct ? ` +${info.slotPct}%` : ''}` : role.roleLabel.slice(0, 2)}</span></div>`;
+      if (!card) {
+        const emptyBtn = document.createElement('button');
+        emptyBtn.type = 'button';
+        emptyBtn.className = 'binder-card sb-empty-card';
+        emptyBtn.innerHTML = `<span class="sb-add-plus">＋</span><span class="sb-add-lbl">选择将领</span><span class="sb-add-sub">${role.statLabel}+1%</span>`;
+        emptyBtn.addEventListener('click', onTap);
+        slotWrap.appendChild(emptyBtn);
+      } else {
+        const cardEl = createCompactCardElement(card, { onClick: onTap });
+        cardEl.classList.add('sb-compact-card');
+        slotWrap.appendChild(cardEl);
+        if (info.buffs.length) {
+          const bRow = document.createElement('div');
+          bRow.className = 'sb-slot-badges';
+          bRow.innerHTML = info.buffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.short)}</span>`).join('');
+          slotWrap.appendChild(bRow);
+        }
+      }
+      playerGrid.appendChild(slotWrap);
+    }
+  });
+
+  container.querySelector('#sb-spar-last-report')?.addEventListener('click', () => {
+    if (activeLastReport && onShowBattleReport) {
+      onShowBattleReport(activeLastReport, { animate: false, canClaimReward: false });
+    }
+  });
+
+  container.querySelector('#sb-spar-fight')?.addEventListener('click', () => {
+    const latestCards = activeSlotUids.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null));
+    const valid = validateSandboxLineup(latestCards);
+    if (!valid.valid) {
+      if (onToast) onToast(valid.reason);
+      return;
+    }
+    const report = simulateSandboxBattle(latestCards, challenge);
+    friendSession.lastReport = report;
+    renderSparView(container, state, callbacks);
+    if (onShowBattleReport) {
+      onShowBattleReport(report, { animate: true, canClaimReward: false });
+    } else if (report.victory && onWinCelebration) {
+      onWinCelebration(report);
+    }
+  });
+}
+
 export function renderSandboxView(container, state, callbacks = {}) {
   if (!container) return;
   const {
+    friendSession = null,
     onPickSlot,
     onInspectEnemyCard,
     onInspectPlayerSlot,
@@ -1331,17 +1769,25 @@ export function renderSandboxView(container, state, callbacks = {}) {
     onShowBattleReport,
     onShowRules,
     onOpenSmartPresets,
+    onOpenFriendChallenge,
+    onExitFriendChallenge,
     onWinCelebration,
   } = callbacks;
 
   const sb = ensureSandboxState(state);
-  const challenge = getDailyChallenge(sb.date, state);
-  if (challenge.stateChanged && onStateChanged) onStateChanged();
-  const playerCards = sb.slots.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null));
+  const isFriend = Boolean(friendSession?.data);
+  const challenge = isFriend
+    ? buildFriendChallenge(friendSession.data, sb.date, state)
+    : getDailyChallenge(sb.date, state);
+  if (!isFriend && challenge.stateChanged && onStateChanged) onStateChanged();
+
+  const activeSlotUids = isFriend ? friendSession.slots : sb.slots;
+  const activeLastReport = isFriend ? friendSession.lastReport : sb.lastReport;
+  const playerCards = activeSlotUids.map((uid) => (uid ? (state.cards || []).find((c) => c.uid === uid) || null : null));
   const check = validateSandboxLineup(playerCards);
-  const wonToday = sb.wonDate === sb.date;
+  const wonToday = !isFriend && sb.wonDate === sb.date;
   const dailyPending = wonToday && sb.rewardClaimedDate !== sb.date;
-  const streakPending = isSandboxStreakRewardPending(state);
+  const streakPending = !isFriend && isSandboxStreakRewardPending(state);
   const rewardPending = dailyPending || streakPending;
   const curStreak = getEffectiveSandboxStreak(state);
   const cycleDay = curStreak > 0 ? ((curStreak - 1) % SANDBOX_STREAK_DAYS) + 1 : 0;
@@ -1352,13 +1798,13 @@ export function renderSandboxView(container, state, callbacks = {}) {
       ? '领取 7 日连胜奖励：幸运包 ×1'
       : '领取今日首胜奖励：传奇名将金包 ×1';
 
-  const lastOut = sb.lastReport ? getReportOutcome(sb.lastReport) : null;
-  const lastDraws = sb.lastReport ? (sb.lastReport.draws || 0) : 0;
+  const lastOut = activeLastReport ? getReportOutcome(activeLastReport) : null;
+  const lastDraws = activeLastReport ? (activeLastReport.draws || 0) : 0;
   const lastLbl = lastOut === 'win' ? '破阵大捷' : (lastOut === 'draw' ? '旗鼓相当' : '惜败敌阵');
-  const lastReportBtnHtml = sb.lastReport
+  const lastReportBtnHtml = activeLastReport
     ? `<button type="button" id="sb-btn-last-report" class="sb-last-report-btn ${lastOut}">
         <span>上次战报</span>
-        <strong>${lastLbl}（${sb.lastReport.myWins} : ${sb.lastReport.enemyWins}${lastDraws ? ` · ${lastDraws}平` : ''}）</strong>
+        <strong>${lastLbl}（${activeLastReport.myWins} : ${activeLastReport.enemyWins}${lastDraws ? ` · ${lastDraws}平` : ''}）</strong>
         <span class="sb-lr-arrow">查看 ▸</span>
       </button>`
     : '';
@@ -1372,13 +1818,22 @@ export function renderSandboxView(container, state, callbacks = {}) {
       ? `<div class="sb-global-buffs"><span class="sb-gb-lbl">全阵</span>${syn.globalBuffs.map((b) => `<span class="sb-ft-mini ${b.cls}">${esc(b.label)}</span>`).join('')}</div>`
       : '';
 
+  const friendHostBadge = challenge.friendHostName ? ` · ${esc(challenge.friendHostName)}` : '';
+  const bannerTitleHtml = isFriend
+    ? `好友擂台 · ${esc(challenge.friendDeckName)}${friendHostBadge}`
+    : `每日沙盘演武 · ${challenge.date}`;
+
   container.innerHTML = `
-    <div class="sb-shell">
+    <div class="sb-shell${isFriend ? ' is-friend-mode' : ''}">
       <section class="sb-banner-card">
         <div class="sb-banner-top">
-          <h3 class="sb-banner-title">每日沙盘演武 · ${challenge.date}</h3>
+          <h3 class="sb-banner-title">${bannerTitleHtml}</h3>
           <div class="sb-banner-right">
-            <span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>
+            ${
+              isFriend
+                ? `<button type="button" id="sb-btn-exit-friend" class="sb-friend-exit-btn">← 返回今日演武</button>`
+                : `<span class="sb-status-pill ${wonToday ? 'done' : ''}">${wonToday ? '今日已破阵' : '今日待破阵'}</span>`
+            }
             <button type="button" id="sb-btn-rules" class="sb-rules-btn" title="查看加成与演武规则" aria-label="查看加成与演武规则">?</button>
           </div>
         </div>
@@ -1392,13 +1847,17 @@ export function renderSandboxView(container, state, callbacks = {}) {
             <strong class="sb-env-val">${challenge.fortune.label} +${challenge.fortunePct}%</strong>
           </div>
         </div>
-        <div class="sb-streak-strip">
-          <span class="sb-streak-lbl">7日连胜赠幸运包</span>
-          <div class="sb-streak-dots" aria-label="本周连胜进度 ${cycleDay} / ${SANDBOX_STREAK_DAYS} 天">
-            ${Array.from({ length: SANDBOX_STREAK_DAYS }, (_, i) => `<span class="sb-sdot${i < cycleDay ? ' lit' : ''}${i === SANDBOX_STREAK_DAYS - 1 ? ' goal' : ''}"></span>`).join('')}
-          </div>
-          <strong class="sb-streak-cnt">${cycleDay}/${SANDBOX_STREAK_DAYS}天</strong>
-        </div>
+        ${
+          !isFriend
+            ? `<div class="sb-streak-strip">
+                <span class="sb-streak-lbl">7日连胜赠幸运包</span>
+                <div class="sb-streak-dots" aria-label="本周连胜进度 ${cycleDay} / ${SANDBOX_STREAK_DAYS} 天">
+                  ${Array.from({ length: SANDBOX_STREAK_DAYS }, (_, i) => `<span class="sb-sdot${i < cycleDay ? ' lit' : ''}${i === SANDBOX_STREAK_DAYS - 1 ? ' goal' : ''}"></span>`).join('')}
+                </div>
+                <strong class="sb-streak-cnt">${cycleDay}/${SANDBOX_STREAK_DAYS}天</strong>
+              </div>`
+            : ''
+        }
         ${
           rewardPending
             ? `<button type="button" id="sb-btn-claim-banner" class="pill-btn-primary sb-claim-banner-btn">${claimBannerText}</button>`
@@ -1408,7 +1867,7 @@ export function renderSandboxView(container, state, callbacks = {}) {
 
       <section class="sb-section-card">
         <div class="sb-sec-head">
-          <span class="sb-sec-title">今日守擂敌阵</span>
+          <span class="sb-sec-title">${isFriend ? `好友擂主 · ${esc(challenge.friendDeckName)}` : '今日守擂敌阵'}</span>
         </div>
         ${renderGlobalStrip(enemySyn)}
         <div class="hof-grid sb-hof-grid" id="sb-enemy-hof"></div>
@@ -1423,13 +1882,15 @@ export function renderSandboxView(container, state, callbacks = {}) {
         ${renderGlobalStrip(playerSyn)}
         <div class="hof-grid sb-hof-grid" id="sb-player-hof"></div>
         <div class="sb-formation-grid sb-desktop-only" id="sb-player-grid"></div>
-        <div class="sb-actions-row">
-          <button type="button" id="sb-btn-auto" class="pill-btn-white sb-act-btn">智能配阵</button>
-          <button type="button" id="sb-btn-fight" class="pill-btn-primary sb-act-btn" ${check.valid ? '' : 'disabled'}>开始沙盘推演</button>
+        <div class="sb-actions-row${isFriend ? ' sb-single-act' : ''}">
+          ${!isFriend ? `<button type="button" id="sb-btn-auto" class="pill-btn-white sb-act-btn">智能配阵</button>` : ''}
+          <button type="button" id="sb-btn-fight" class="pill-btn-primary sb-act-btn" ${check.valid ? '' : 'disabled'}>${isFriend ? '发起好友挑战' : '开始沙盘推演'}</button>
         </div>
         ${
           !check.valid
             ? `<div class="sb-hint-warn">${check.reason}</div>`
+            : isFriend
+            ? `<div class="sb-hint-ok">好友擂台禁用智能配阵，请手动调阵攻擂</div>`
             : `<div class="sb-hint-ok">${wonToday ? '今日首胜已完成，可继续自由变阵演练' : '今日首胜可领取传奇名将金包 ×1'}</div>`
         }
       </section>
@@ -1513,17 +1974,26 @@ export function renderSandboxView(container, state, callbacks = {}) {
     if (onShowRules) onShowRules(challenge);
   });
 
+  container.querySelector('#sb-btn-friend-enter')?.addEventListener('click', () => {
+    if (onOpenFriendChallenge) onOpenFriendChallenge();
+  });
+
+  container.querySelector('#sb-btn-exit-friend')?.addEventListener('click', () => {
+    if (onExitFriendChallenge) onExitFriendChallenge();
+  });
+
   container.querySelector('#sb-btn-claim-banner')?.addEventListener('click', () => {
     if (onPromptClaimReward) onPromptClaimReward(sb, sb.lastReport);
   });
 
   container.querySelector('#sb-btn-last-report')?.addEventListener('click', () => {
-    if (sb.lastReport && onShowBattleReport) {
-      onShowBattleReport(sb.lastReport, { animate: false, canClaimReward: rewardPending });
+    if (activeLastReport && onShowBattleReport) {
+      onShowBattleReport(activeLastReport, { animate: false, canClaimReward: !isFriend && rewardPending });
     }
   });
 
   container.querySelector('#sb-btn-auto')?.addEventListener('click', () => {
+    if (isFriend) return;
     if ((state.cards || []).length < 5) {
       if (onToast) onToast('图鉴中至少需要 5 位将领才能列阵演武');
       return;
@@ -1545,13 +2015,24 @@ export function renderSandboxView(container, state, callbacks = {}) {
   });
 
   container.querySelector('#sb-btn-fight')?.addEventListener('click', () => {
-    const latestCards = sb.slots.map((uid) => (state.cards || []).find((c) => c.uid === uid) || null);
+    const latestCards = activeSlotUids.map((uid) => (state.cards || []).find((c) => c.uid === uid) || null);
     const valid = validateSandboxLineup(latestCards);
     if (!valid.valid) {
       if (onToast) onToast(valid.reason);
       return;
     }
     const report = simulateSandboxBattle(latestCards, challenge);
+    if (isFriend) {
+      friendSession.lastReport = report;
+      renderSandboxView(container, state, callbacks);
+      if (onShowBattleReport) {
+        onShowBattleReport(report, { animate: true, canClaimReward: false });
+      } else if (report.victory && onWinCelebration) {
+        onWinCelebration(report);
+      }
+      return;
+    }
+
     sb.lastReport = report;
     if (report.victory) {
       const firstWinToday = sb.wonDate !== sb.date;

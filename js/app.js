@@ -12,7 +12,7 @@ import {
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=93';
+} from './config.js?v=99';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -23,9 +23,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=93';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=93';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=93';
+} from './data-generals.js?v=99';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=99';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=99';
 import {
   loadState,
   saveState,
@@ -43,6 +43,7 @@ import {
   claimAllTrophyRewards,
   compensateDroppedTrophyPacks,
   getMarketAvailability,
+  grantDailySandboxPackIfNeeded,
   claimBasicSupply,
   claimLegendsMilestone,
   claimShelfOffer,
@@ -51,11 +52,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=93';
-import { sound } from './sound.js?v=93';
-import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=93';
-import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=93';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=93';
+} from './engine.js?v=99';
+import { sound } from './sound.js?v=99';
+import { createFullCardElement, createCompactCardElement, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=99';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=99';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=99';
 import {
   getCloudSession,
   registerAccount,
@@ -64,7 +65,7 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js?v=93';
+} from './cloud-auth.js?v=99';
 
 // Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
 let _deckMod = null;
@@ -72,10 +73,10 @@ let _starmapMod = null;
 let _wordleMod = null;
 let _sandboxMod = null;
 let _confettiPromise = null;
-const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=93').then((m) => (_deckMod = m)));
-const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=93').then((m) => (_starmapMod = m)));
-const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=93').then((m) => (_wordleMod = m)));
-const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=93').then((m) => (_sandboxMod = m)));
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=99').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=99').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=99').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=99').then((m) => (_sandboxMod = m)));
 
 function ensureConfettiLoaded() {
   if (window.confetti) return Promise.resolve(window.confetti);
@@ -145,14 +146,18 @@ const ui = {
   collectionSort: 'newest',
   collectionStatsOpen: false,
   trophiesCategory: 'all',
-  formationMode: 'decks', // 'decks' | 'sandbox'
+  formationMode: 'decks', // 'decks' | 'sandbox' | 'spar'
+  sparMode: 'attack',     // 'attack' | 'defend'
+  friendChallenge: null,  // null | { data, slots, lastReport }
   hofExpanded: new Set(),
   detailCardUid: null,
   detailReturnTab: 'collection',
+  detailOpenedAt: 0,
   revealQueue: [],
   revealIndex: 0,
   revealSeen: new Set(),
   revealMeta: null,
+  revealOpenedAt: 0,
   openingBusy: false,
 };
 
@@ -173,8 +178,12 @@ const escapeHTML = (str) =>
 
 function formatCountdown(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(sec / 60);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
@@ -195,7 +204,10 @@ function showToast(msg, tone = 'default') {
 }
 
 // Generic Modal
+let modalOnCloseCallback = null;
+
 function openModal(title, bodyHtmlOrEl, opts = {}) {
+  modalOnCloseCallback = typeof opts.onClose === 'function' ? opts.onClose : null;
   const card = $('#modal-card');
   if (card) card.classList.toggle('modal-card-wide', Boolean(opts.wide));
   $('#modal-title').textContent = title;
@@ -213,6 +225,8 @@ function openModal(title, bodyHtmlOrEl, opts = {}) {
 }
 
 function closeModal() {
+  const onClose = modalOnCloseCallback;
+  modalOnCloseCallback = null;
   const body = $('#modal-body');
   if (body?.firstElementChild && typeof body.firstElementChild._cleanup === 'function') {
     body.firstElementChild._cleanup();
@@ -220,6 +234,7 @@ function closeModal() {
   const card = $('#modal-card');
   if (card) card.classList.remove('modal-card-wide');
   $('#modal-overlay').classList.add('hidden');
+  if (onClose) onClose();
 }
 
 async function openWordleModal() {
@@ -293,7 +308,7 @@ function inspectScore(card) {
   );
 }
 
-function inspectTalent(talentName, card) {
+function inspectTalent(talentName, card, opts = {}) {
   sound.playClick();
   const info = getCardTalentInfo(talentName, card);
   openModal(
@@ -310,7 +325,8 @@ function inspectTalent(talentName, card) {
         </div>
         <p class="trm-desc">${info.desc}</p>
       </div>
-    `
+    `,
+    { onClose: opts.onClose }
   );
 }
 
@@ -335,7 +351,9 @@ function openAllTalentsModal(card) {
     </div>
   `;
   wrap.querySelectorAll('.talent-pill').forEach((btn) => {
-    btn.addEventListener('click', () => inspectTalent(btn.dataset.talent, card));
+    btn.addEventListener('click', () =>
+      inspectTalent(btn.dataset.talent, card, { onClose: () => openAllTalentsModal(card) })
+    );
   });
   openModal('将星天赋', wrap);
 }
@@ -345,11 +363,25 @@ function openCardDetail(card, returnTab = ui.tab) {
   sound.playClick();
   ui.detailReturnTab = returnTab;
   ui.detailCardUid = card.uid;
+  ui.detailOpenedAt = Date.now();
   ui.tab = 'collection';
   $$('.view').forEach((v) => v.classList.remove('active'));
   $('#view-collection').classList.add('active');
   renderAll();
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function closeCardDetail() {
+  if (!ui.detailCardUid) return;
+  sound.playClick();
+  ui.detailCardUid = null;
+  if (ui.detailReturnTab && ui.detailReturnTab !== 'collection') {
+    const target = ui.detailReturnTab;
+    ui.detailReturnTab = 'collection';
+    switchTab(target);
+    return;
+  }
+  renderCollection();
 }
 
 // ============================================================
@@ -804,6 +836,9 @@ function spawnCeremonyFX(rarity, layer) {
 
 function showRevealCard(idx, { dir = 0 } = {}) {
   const overlay = $('#reveal-overlay');
+  if (overlay.classList.contains('hidden')) {
+    ui.revealOpenedAt = Date.now();
+  }
   overlay.classList.remove('hidden');
 
   const card = ui.revealQueue[idx];
@@ -1437,18 +1472,125 @@ function renderFormation() {
     state.decks = [{ id: 'deck_1', name: '我的百万雄兵', slots: [null, null, null, null, null] }];
   }
   const isSandbox = ui.formationMode === 'sandbox';
+  const isSpar = ui.formationMode === 'spar';
   const decksBtn = $('#formation-mode-decks');
   const sbBtn = $('#formation-mode-sandbox');
-  if (decksBtn) decksBtn.classList.toggle('active', !isSandbox);
+  const sparBtn = $('#formation-mode-spar');
+  if (decksBtn) decksBtn.classList.toggle('active', !isSandbox && !isSpar);
   if (sbBtn) sbBtn.classList.toggle('active', isSandbox);
+  if (sparBtn) sparBtn.classList.toggle('active', isSpar);
 
   const hofContainer = $('#formation-hof-panel');
   const deckContainer = $('#formation-deck-panel');
   const sbContainer = $('#formation-sandbox-panel');
+  const sparContainer = $('#formation-spar-panel');
 
-  if (hofContainer) hofContainer.classList.toggle('hidden', isSandbox);
-  if (deckContainer) deckContainer.classList.toggle('hidden', isSandbox);
+  if (hofContainer) hofContainer.classList.toggle('hidden', isSandbox || isSpar);
+  if (deckContainer) deckContainer.classList.toggle('hidden', isSandbox || isSpar);
   if (sbContainer) sbContainer.classList.toggle('hidden', !isSandbox);
+  if (sparContainer) sparContainer.classList.toggle('hidden', !isSpar);
+
+  if (isSpar) {
+    $('#formation-summary').textContent = ui.sparMode === 'defend' ? '配置守擂' : '好友切磋';
+    const fMeta = $('#view-formation .section-meta');
+    if (fMeta) {
+      fMeta.textContent = ui.sparMode === 'defend'
+        ? '预览守擂阵容在今日天命与机缘下的全部加成并生成阵营码'
+        : '输入对方阵营码，复用今日天命与机缘手动切磋';
+    }
+    const mountSpar = (sbMod) => {
+      if (ui.tab !== 'formation' || ui.formationMode !== 'spar') return;
+      sbMod.renderSparView(sparContainer, state, {
+        sparMode: ui.sparMode,
+        onSwitchSparMode: (mode) => {
+          sound.playClick();
+          ui.sparMode = mode === 'defend' ? 'defend' : 'attack';
+          renderFormation();
+        },
+        friendSession: ui.friendChallenge,
+        onLoadCode: (res) => {
+          sound.playClick();
+          const sb = sbMod.ensureSandboxState(state);
+          const prevSlots = ui.friendChallenge?.slots;
+          ui.friendChallenge = {
+            data: res,
+            slots: Array.isArray(prevSlots) && prevSlots.length === 5
+              ? [...prevSlots]
+              : (Array.isArray(sb.slots) && sb.slots.length === 5 ? [...sb.slots] : [null, null, null, null, null]),
+            lastReport: null,
+          };
+          showToast(`已载入对方阵营（${res.rawCode}），请手动调阵切磋！`, 'gold');
+          renderFormation();
+        },
+        onClearCode: () => {
+          sound.playClick();
+          ui.friendChallenge = null;
+          renderFormation();
+        },
+        onImportMyDeck: (deckIdx) => {
+          const deck = state.decks?.[deckIdx];
+          if (!deck) return;
+          sound.playClick();
+          const sb = sbMod.ensureSandboxState(state);
+          sb.sparDefendSlots = Array.isArray(deck.slots) && deck.slots.length === 5
+            ? [...deck.slots]
+            : [null, null, null, null, null];
+          persistState();
+          showToast(`已载入「${deck.name || `第${deckIdx + 1}军团`}」至守擂阵容`, 'gold');
+          renderFormation();
+        },
+        onCopyDefendCode: async (code) => {
+          sound.playClick();
+          try {
+            await navigator.clipboard.writeText(code);
+            showToast(`已复制守擂阵营码：${code}`, 'gold');
+          } catch {
+            openModal(
+              '复制守擂阵营码',
+              `<div class="friend-code-modal"><p class="modal-lead">请复制下方阵营码发送给好友（好友进入「布阵 → 切磋琢磨」粘贴即可应战）：</p><input type="text" class="sb-spar-input" readonly value="${escapeHTML(code)}" /></div>`
+            );
+          }
+        },
+        onSaveDefendToDecks: async (slotUids) => {
+          const deckMod = await loadDeckMod();
+          sound.playClick();
+          if (state.decks.length >= deckMod.MAX_DECKS) {
+            showToast(`最多可保存 ${deckMod.MAX_DECKS} 套阵容，请先在「我的阵容」中删除旧阵容`);
+            return;
+          }
+          const cnNums = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+          const nextNum = state.decks.length + 1;
+          state.decks.push({
+            id: `deck_${Date.now()}`,
+            name: `守擂第${cnNums[nextNum - 1] || nextNum}阵`,
+            slots: [...slotUids],
+          });
+          persistState();
+          showToast(`已保存至「我的阵容」（${state.decks.length} / ${deckMod.MAX_DECKS}）`, 'gold');
+          renderFormation();
+        },
+        onPickSlot: (slotIdx, challenge) => openSandboxPickerModal(slotIdx, challenge),
+        onInspectEnemyCard: (enemyCard, role, buffInfo) => openSandboxCardPreviewModal(enemyCard, `对方 · ${role.label}`, buffInfo),
+        onInspectPlayerSlot: (slotIdx, card, challenge, buffInfo) => openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo),
+        onToast: (msg, type) => showToast(msg, type),
+        onWinCelebration: () => {
+          sound.playRarity('UR');
+          triggerRarityConfetti('UR');
+        },
+        onShowBattleReport: (report, opts) => openSandboxBattleReportModal(report, opts),
+        onShowRules: (challenge) => {
+          sound.playClick();
+          openModal('沙盘演武 · 加成规则', sbMod.createSandboxRulesModalContent(challenge), { wide: true });
+        },
+      });
+    };
+    if (_sandboxMod) {
+      mountSpar(_sandboxMod);
+    } else {
+      loadSandboxMod().then(mountSpar);
+    }
+    return;
+  }
 
   if (isSandbox) {
     $('#formation-summary').textContent = '每日破阵';
@@ -1561,7 +1703,7 @@ function renderFormation() {
       onAddDeck: () => {
         if (state.decks.length >= deckMod.MAX_DECKS) return;
         sound.playClick();
-        const cnNums = ['一', '二', '三', '四', '五'];
+        const cnNums = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
         const nextNum = state.decks.length + 1;
         state.decks.push({
           id: `deck_${Date.now()}`,
@@ -1573,7 +1715,6 @@ function renderFormation() {
         showToast(`已新增阵容（${state.decks.length} / ${deckMod.MAX_DECKS}）`, 'gold');
       },
       onExportPng: (deckIdx) => openDeckPosterModal(deckIdx),
-      onCopySummary: (deckIdx) => copyDeckTextSummary(deckIdx),
       onGoHome: () => switchTab('home'),
     });
   };
@@ -1740,10 +1881,20 @@ async function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = n
   });
   actions.querySelector('#sb-prev-remove').addEventListener('click', () => {
     sound.playClick();
-    const sb = sbMod.ensureSandboxState(state);
-    sb.slots[slotIdx] = null;
-    sb.lastReport = null;
-    persistState();
+    if (challenge?.isDefendPreview) {
+      const sb = sbMod.ensureSandboxState(state);
+      if (!Array.isArray(sb.sparDefendSlots) || sb.sparDefendSlots.length !== 5) sb.sparDefendSlots = [null, null, null, null, null];
+      sb.sparDefendSlots[slotIdx] = null;
+      persistState();
+    } else if (challenge?.isFriendChallenge && ui.friendChallenge) {
+      ui.friendChallenge.slots[slotIdx] = null;
+      ui.friendChallenge.lastReport = null;
+    } else {
+      const sb = sbMod.ensureSandboxState(state);
+      sb.slots[slotIdx] = null;
+      sb.lastReport = null;
+      persistState();
+    }
     closeModal();
     renderFormation();
   });
@@ -1870,15 +2021,21 @@ async function openSandboxPickerModal(slotIdx, challenge) {
   sound.playClick();
   const sbMod = await loadSandboxMod();
   const sb = sbMod.ensureSandboxState(state);
+  const isDefend = Boolean(challenge?.isDefendPreview);
+  if (isDefend && (!Array.isArray(sb.sparDefendSlots) || sb.sparDefendSlots.length !== 5)) {
+    sb.sparDefendSlots = [null, null, null, null, null];
+  }
+  const isFriend = !isDefend && Boolean(challenge?.isFriendChallenge && ui.friendChallenge);
+  const activeSlots = isDefend ? sb.sparDefendSlots : (isFriend ? ui.friendChallenge.slots : sb.slots);
   const role = sbMod.SANDBOX_ROLES[slotIdx];
-  const enemy = challenge.enemySlots[slotIdx].card;
-  const enemyFeat = getGeneralFeatures(enemy);
-  const enemyBrLabel = getFeatureMeta(`branch:${enemyFeat.branch}`)?.label || '';
-  const otherUids = new Set(sb.slots.filter((u, i) => u && i !== slotIdx));
+  const enemy = isDefend ? null : (challenge.enemySlots?.[slotIdx]?.card || null);
+  const enemyFeat = enemy ? getGeneralFeatures(enemy) : null;
+  const enemyBrLabel = enemyFeat ? (getFeatureMeta(`branch:${enemyFeat.branch}`)?.label || '') : '';
+  const otherUids = new Set(activeSlots.filter((u, i) => u && i !== slotIdx));
 
   const evalMap = new Map();
   for (const c of state.cards) {
-    evalMap.set(c.uid, sbMod.evaluatePickerCandidate(c, slotIdx, sb.slots, state.cards, challenge));
+    evalMap.set(c.uid, sbMod.evaluatePickerCandidate(c, slotIdx, activeSlots, state.cards, challenge));
   }
   const allCards = [...state.cards].sort((a, b) => (evalMap.get(b.uid)?.rankScore || 0) - (evalMap.get(a.uid)?.rankScore || 0));
 
@@ -1894,8 +2051,12 @@ async function openSandboxPickerModal(slotIdx, challenge) {
   let query = '';
   let rarityFilter = '';
 
+  const leadSuffix = enemy
+    ? ` · 对位 <strong>${escapeHTML(enemy.name)}</strong>${enemyBrLabel ? `（${enemyBrLabel}）` : ''}`
+    : ' · 配置守擂阵容';
+
   wrap.innerHTML = `
-    <p class="modal-lead"><strong>${role.label}</strong>（${role.statLabel}+${challenge.rolePct ?? 1}%）· 对位 <strong>${escapeHTML(enemy.name)}</strong>${enemyBrLabel ? `（${enemyBrLabel}）` : ''}</p>
+    <p class="modal-lead"><strong>${role.label}</strong>（${role.statLabel}+${challenge.rolePct ?? 1}%）${leadSuffix}</p>
     <div class="picker-filter-bar">
       <input type="search" id="sb-picker-search" class="picker-search-input" placeholder="搜索姓名、时代、战区、兵种、地形、身份..." autocomplete="off" />
       <div class="picker-rar-row">
@@ -1936,7 +2097,7 @@ async function openSandboxPickerModal(slotIdx, challenge) {
       const ev = evalMap.get(c.uid);
       const f = ev?.info?.f || getGeneralFeatures(c);
       const inOther = otherUids.has(c.uid);
-      const isCur = sb.slots[slotIdx] === c.uid;
+      const isCur = activeSlots[slotIdx] === c.uid;
       const buffsHtml = (ev?.buffs || [])
         .map((b) => `<span class="sb-ft-mini ${b.cls}">${escapeHTML(b.short)}</span>`)
         .join('');
@@ -1966,13 +2127,19 @@ async function openSandboxPickerModal(slotIdx, challenge) {
     listEl.querySelectorAll('.sb-pick-row').forEach((btn) => {
       btn.addEventListener('click', () => {
         const uid = btn.dataset.uid;
-        const existIdx = sb.slots.indexOf(uid);
+        const existIdx = activeSlots.indexOf(uid);
         if (existIdx >= 0 && existIdx !== slotIdx) {
-          sb.slots[existIdx] = sb.slots[slotIdx];
+          activeSlots[existIdx] = activeSlots[slotIdx];
         }
-        sb.slots[slotIdx] = uid;
-        sb.lastReport = null;
-        persistState();
+        activeSlots[slotIdx] = uid;
+        if (isDefend) {
+          persistState();
+        } else if (isFriend) {
+          ui.friendChallenge.lastReport = null;
+        } else {
+          sb.lastReport = null;
+          persistState();
+        }
         closeModal();
         renderFormation();
       });
@@ -2011,7 +2178,6 @@ async function openDeckPosterModal(deckIdx) {
     </div>
     <div class="deck-poster-actions">
       <button type="button" id="btn-save-deck-png" class="pill-btn-primary">⬇️ 下载高清海报 PNG</button>
-      <button type="button" id="btn-copy-deck-from-modal" class="pill-btn-white">📋 复制文字战报</button>
     </div>
   `;
   wrap.querySelector('#btn-save-deck-png').addEventListener('click', () => {
@@ -2021,8 +2187,32 @@ async function openDeckPosterModal(deckIdx) {
     a.click();
     showToast('阵容高清海报已下载！', 'gold');
   });
-  wrap.querySelector('#btn-copy-deck-from-modal').addEventListener('click', () => copyDeckTextSummary(deckIdx));
   openModal(`阵容海报 · ${deck.name}`, wrap);
+}
+
+async function copyDeckChallengeCode(deckIdx) {
+  const deckMod = await loadDeckMod();
+  await loadExtendedRoster().catch(() => {});
+  const deck = state.decks[deckIdx];
+  if (!deck) return;
+  const slots = deckMod.getDeckCards(state, deck);
+  const filled = slots.filter(Boolean);
+  if (filled.length < 5) {
+    showToast('请先编满 5 位将领后再复制阵营码');
+    return;
+  }
+  sound.playClick();
+  const code = deckMod.encodeDeckChallengeCode(deck, filled);
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast(`已复制阵营码：${code}`, 'gold');
+  } catch {
+    openModal(
+      `复制阵营码 · ${deck.name || '我的阵容'}`,
+      `<div class="friend-code-modal"><p class="modal-lead">请复制下方阵营码发送给好友（好友进入「布阵 → 切磋琢磨」粘贴即可应战）：</p><input type="text" class="sb-spar-input" readonly value="${escapeHTML(code)}" /></div>`
+    );
+  }
 }
 
 async function copyDeckTextSummary(deckIdx) {
@@ -2252,8 +2442,13 @@ let pendingMarketRefresh = false;
 
 function renderMarket() {
   const avail = getMarketAvailability(state);
-  lastMarketRenderKey = `${state.market.shelfBucket}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
-  $('#shelf-countdown').textContent = formatCountdown(avail.shelfResetMs);
+  const now = Date.now();
+  const shelfSig = (state.market.shelfOffers || []).map((o) => `${o.slotId}:${now >= (o.unlockAt || 0) ? 1 : 0}`).join('|');
+  lastMarketRenderKey = `${shelfSig}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
+  const scEl = $('#shelf-countdown');
+  if (scEl) {
+    scEl.textContent = avail.nextShelfUnlockMs > 0 ? `最快 ${formatCountdown(avail.nextShelfUnlockMs)} 解锁` : '全部可领取';
+  }
 
   const claimAllBtn = $('#btn-claim-all');
   if (avail.totalClaimable > 0) {
@@ -2282,7 +2477,7 @@ function renderMarket() {
       <div class="mb-pack">${createPackVisualHTML('base', { mini: true })}</div>
       <div class="mb-info">
         <h3>基础军需包 <span class="mb-qty">×3</span></h3>
-        <p id="basic-cooldown-desc">${avail.basicReady ? '每 10 分钟免费补给一次' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
+        <p id="basic-cooldown-desc">${avail.basicReady ? '每 9 分钟免费补给一次（3 分钟/包）' : `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`}</p>
         <button type="button" id="btn-claim-basic" class="mb-action-btn ${avail.basicReady ? 'ready-dark' : 'locked-light'}" ${avail.basicReady ? '' : 'disabled'}>
           <span id="basic-cooldown-btn-text">${avail.basicReady ? '免费领取' : formatCountdown(avail.basicRemainingMs)}</span>
           ${avail.basicReady ? `<span class="badge-red btn-corner-badge">1</span>` : ''}
@@ -2321,7 +2516,7 @@ function renderMarket() {
     }
   });
 
-  // Rotating 6-offer Shelf (in-place button updates when slot IDs unchanged — prevents detached-DOM double-tap on iOS!)
+  // Independent 6-slot Shelf (claiming immediately spawns a new locked pack with rarity-scaled unlock countdown!)
   const shelf = $('#market-shelf');
   const shelfIdsKey = (state.market.shelfOffers || []).map((o) => o.slotId).join(',');
   if (shelfIdsKey !== lastShelfIdsKey || shelf.children.length !== state.market.shelfOffers.length) {
@@ -2329,47 +2524,60 @@ function renderMarket() {
     shelf.innerHTML = '';
     for (const offer of state.market.shelfOffers) {
       const def = PACK_KINDS[offer.packId] || PACK_KINDS.base;
-      const claimed = state.market.claimedShelfIds.includes(offer.slotId);
+      const remMs = Math.max(0, (offer.unlockAt || 0) - now);
+      const locked = remMs > 0;
       const tile = document.createElement('div');
-      tile.className = `shelf-tile tier-${offer.tier} ${claimed ? 'claimed' : ''}`;
+      tile.className = `shelf-tile tier-${offer.tier}${locked ? ' locked' : ''}`;
       tile.dataset.slotId = offer.slotId;
       tile.innerHTML = `
-        ${offer.sandboxFeatured ? `<span class="st-sb-badge">今日沙盘</span>` : ''}
-        <div class="st-pack">${createPackVisualHTML(offer.packId, { mini: true })}</div>
+        <div class="st-pack">
+          ${createPackVisualHTML(offer.packId, { mini: true })}
+          ${locked ? `<span class="st-lock-overlay" aria-label="锁定中">🔒</span>` : ''}
+        </div>
         <div class="st-name">${def.name}</div>
-        <button type="button" class="st-btn" ${claimed ? 'disabled' : ''}>
-          ${claimed ? '已领取' : '领取'}
+        <button type="button" class="st-btn${locked ? ' is-locked' : ''}" ${locked ? 'disabled' : ''}>
+          ${locked ? formatCountdown(remMs) : '领取'}
         </button>
       `;
       tile.querySelector('.st-btn').addEventListener('click', (e) => {
         const btn = e.currentTarget;
         if (btn.disabled) return;
         btn.disabled = true;
-        tile.classList.add('claimed');
-        btn.textContent = '已领取';
-        if (claimShelfOffer(state, offer.slotId)) {
+        const res = claimShelfOffer(state, offer.slotId);
+        if (res?.claimed) {
           persistState();
           sound.playChest();
           showToast(`获得 ${def.name} ×1！`);
           renderAll();
         } else {
           btn.disabled = false;
-          tile.classList.remove('claimed');
-          btn.textContent = '领取';
         }
       });
       shelf.appendChild(tile);
     }
   } else {
     for (const offer of state.market.shelfOffers) {
-      const claimed = state.market.claimedShelfIds.includes(offer.slotId);
+      const remMs = Math.max(0, (offer.unlockAt || 0) - now);
+      const locked = remMs > 0;
       const tile = shelf.querySelector(`[data-slot-id="${offer.slotId}"]`);
       if (!tile) continue;
-      tile.classList.toggle('claimed', claimed);
+      tile.classList.toggle('locked', locked);
+      const packWrap = tile.querySelector('.st-pack');
+      const lockEl = packWrap?.querySelector('.st-lock-overlay');
+      if (locked && !lockEl && packWrap) {
+        const sp = document.createElement('span');
+        sp.className = 'st-lock-overlay';
+        sp.setAttribute('aria-label', '锁定中');
+        sp.textContent = '🔒';
+        packWrap.appendChild(sp);
+      } else if (!locked && lockEl) {
+        lockEl.remove();
+      }
       const btn = tile.querySelector('.st-btn');
       if (btn) {
-        btn.disabled = claimed;
-        btn.textContent = claimed ? '已领取' : '领取';
+        btn.disabled = locked;
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? formatCountdown(remMs) : '领取';
       }
     }
   }
@@ -2452,9 +2660,9 @@ function openGiftsModal() {
   const wrap = document.createElement('div');
   wrap.className = 'gifts-modal';
   wrap.innerHTML = `
-    <p class="modal-lead">粘贴好友分享的名将卡代码（<code>BWXB-...</code>），即可直接收录该名将！今日剩余次数：<strong>${remaining} / ${GIFT_DAILY_LIMIT}</strong></p>
+    <p class="modal-lead">粘贴好友分享的名将分享码（如 <code>7K4M-9P2X-V8QF-3W6N</code>），即可直接收录该名将！今日剩余次数：<strong>${remaining} / ${GIFT_DAILY_LIMIT}</strong></p>
     <div class="share-code-box">
-      <input type="text" id="gift-code-input" placeholder="粘贴 BWXB-... 分享码" />
+      <input type="text" id="gift-code-input" placeholder="输入 XXXX-XXXX-XXXX-XXXX 分享码" autocomplete="off" spellcheck="false" />
       <button type="button" id="btn-redeem-gift" class="pill-btn-primary">兑换</button>
     </div>
     <div id="gift-feedback" class="gift-feedback"></div>
@@ -2524,7 +2732,13 @@ function openCloudAuthModal() {
           state = { ...createInitialState(), ...res.state };
           await loadExtendedRoster().catch(() => {});
           const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
-          if (!repaired) saveState(state);
+          const cloudDailyGift = grantDailySandboxPackIfNeeded(state);
+          if (cloudDailyGift) {
+            persistState();
+            showToast(`🎁 今日沙盘主题包「${cloudDailyGift.packDef.name} ×1」已直接发放至卡包`, 'gold');
+          } else if (!repaired) {
+            saveState(state);
+          }
           renderAll();
           closeModal();
           showToast(`📥 已拉取账号「${session.username}」的最新云端进度！`, 'gold');
@@ -2763,6 +2977,26 @@ function bindEvents() {
     }
   }, true);
 
+  // Clicking blank area outside the revealed card / action controls exits reveal detail
+  const revealOverlay = $('#reveal-overlay');
+  let revealBackdropDown = false;
+  const isRevealOutsideTarget = (target) =>
+    Boolean(target) && !target.closest('#reveal-card-slot, .reveal-actions, #reveal-dots, #reveal-counter');
+  revealOverlay.addEventListener('pointerdown', (e) => {
+    revealBackdropDown =
+      $('#modal-overlay').classList.contains('hidden') && isRevealOutsideTarget(e.target);
+  });
+  revealOverlay.addEventListener('click', (e) => {
+    const armed = revealBackdropDown;
+    revealBackdropDown = false;
+    if (!armed || suppressNextClick) return;
+    if (!$('#modal-overlay').classList.contains('hidden')) return;
+    if (Date.now() - (ui.revealOpenedAt || 0) < 450) return;
+    if (!isRevealOutsideTarget(e.target)) return;
+    sound.playClick();
+    finishReveal(ui.revealQueue.length > 1);
+  });
+
   window.addEventListener('keydown', (e) => {
     const overlay = $('#reveal-overlay');
     if (!overlay || overlay.classList.contains('hidden') || ui.revealQueue.length <= 1) return;
@@ -2853,16 +3087,32 @@ function bindEvents() {
   });
 
   // Collection detail back -> return to source tab (formation or collection!)
-  $('#btn-detail-back').addEventListener('click', () => {
-    sound.playClick();
-    ui.detailCardUid = null;
-    if (ui.detailReturnTab && ui.detailReturnTab !== 'collection') {
-      const target = ui.detailReturnTab;
-      ui.detailReturnTab = 'collection';
-      switchTab(target);
-      return;
-    }
-    renderCollection();
+  $('#btn-detail-back').addEventListener('click', closeCardDetail);
+
+  // Clicking blank area outside the card in detail mode also exits card detail
+  let detailBackdropDown = false;
+  const isDetailOutsideTarget = (target) =>
+    Boolean(target) &&
+    !target.closest(
+      '#detail-card-mount .general-card, .detail-topbar, .detail-bottom-actions, #modal-overlay, #reveal-overlay, #level-bar-wrap, button, a, input, select, textarea'
+    );
+  document.addEventListener('pointerdown', (e) => {
+    detailBackdropDown =
+      Boolean(ui.detailCardUid) &&
+      ui.tab === 'collection' &&
+      $('#modal-overlay').classList.contains('hidden') &&
+      $('#reveal-overlay').classList.contains('hidden') &&
+      isDetailOutsideTarget(e.target);
+  });
+  document.addEventListener('click', (e) => {
+    const armed = detailBackdropDown;
+    detailBackdropDown = false;
+    if (!armed || !ui.detailCardUid || ui.tab !== 'collection') return;
+    if (!$('#modal-overlay').classList.contains('hidden')) return;
+    if (!$('#reveal-overlay').classList.contains('hidden')) return;
+    if (Date.now() - (ui.detailOpenedAt || 0) < 200) return;
+    if (!isDetailOutsideTarget(e.target)) return;
+    closeCardDetail();
   });
   $('#btn-detail-fav').addEventListener('click', () => {
     const card = state.cards.find((c) => c.uid === ui.detailCardUid);
@@ -2893,9 +3143,10 @@ function bindEvents() {
     }
   });
 
-  // Formation mode toggle (我的阵容 | ⚔️ 沙盘演武)
+  // Formation mode toggle (我的阵容 | 沙盘演武 | 切磋琢磨)
   const fmDecks = $('#formation-mode-decks');
   const fmSb = $('#formation-mode-sandbox');
+  const fmSpar = $('#formation-mode-spar');
   if (fmDecks) {
     fmDecks.addEventListener('click', () => {
       sound.playClick();
@@ -2908,6 +3159,14 @@ function bindEvents() {
       sound.playClick();
       await loadExtendedRoster().catch(() => {});
       ui.formationMode = 'sandbox';
+      renderFormation();
+    });
+  }
+  if (fmSpar) {
+    fmSpar.addEventListener('click', async () => {
+      sound.playClick();
+      await loadExtendedRoster().catch(() => {});
+      ui.formationMode = 'spar';
       renderFormation();
     });
   }
@@ -2941,24 +3200,38 @@ function bindEvents() {
   window.addEventListener('pointerup', endPointer, { passive: true });
   window.addEventListener('pointercancel', endPointer, { passive: true });
 
-  // Live 1-second timer for Market cooldowns & shelf reset (text-only tick; full re-render deferred while touching!)
+  // Live 1-second timer for Market cooldowns & per-slot shelf unlocks (text-only tick; full re-render deferred while touching!)
   setInterval(() => {
     if (state.level >= 2) {
       if (!isPointerDown) renderChrome();
       if (ui.tab === 'market') {
         const avail = getMarketAvailability(state);
-        const key = `${state.market.shelfBucket}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
+        const now = Date.now();
+        const shelfSig = (state.market.shelfOffers || []).map((o) => `${o.slotId}:${now >= (o.unlockAt || 0) ? 1 : 0}`).join('|');
+        const key = `${shelfSig}|${avail.basicReady ? 1 : 0}|${avail.legendsPendingCount}|${avail.unclaimedShelf.length}`;
         if (key !== lastMarketRenderKey) {
           if (isPointerDown) pendingMarketRefresh = true;
           else renderMarket();
         } else {
           const sc = $('#shelf-countdown');
-          if (sc) sc.textContent = formatCountdown(avail.shelfResetMs);
+          if (sc) {
+            sc.textContent = avail.nextShelfUnlockMs > 0 ? `最快 ${formatCountdown(avail.nextShelfUnlockMs)} 解锁` : '全部可领取';
+          }
           if (!avail.basicReady) {
             const desc = $('#basic-cooldown-desc');
             const btnTxt = $('#basic-cooldown-btn-text');
             if (desc) desc.textContent = `补给冷却中 · ${formatCountdown(avail.basicRemainingMs)}`;
             if (btnTxt) btnTxt.textContent = formatCountdown(avail.basicRemainingMs);
+          }
+          const shelfEl = $('#market-shelf');
+          if (shelfEl) {
+            for (const offer of state.market.shelfOffers || []) {
+              const remMs = Math.max(0, (offer.unlockAt || 0) - now);
+              if (remMs > 0) {
+                const btn = shelfEl.querySelector(`[data-slot-id="${offer.slotId}"] .st-btn`);
+                if (btn) btn.textContent = formatCountdown(remMs);
+              }
+            }
           }
         }
       }
@@ -3106,7 +3379,11 @@ function refreshHistoricalSavedCards(st, { syncCloud = false, force = false } = 
 
 bindEvents();
 refreshHistoricalSavedCards(state);
+const dailySbGift = grantDailySandboxPackIfNeeded(state);
 renderAll();
+if (dailySbGift) {
+  showToast(`🎁 今日沙盘主题包「${dailySbGift.packDef.name} ×1」已直接发放至卡包`, 'gold');
+}
 
 // Defer extended roster fetch & secondary tab warmups until AFTER initial first paint!
 const scheduleAfterPaint = (fn) => {
@@ -3168,7 +3445,13 @@ if (getCloudSession()?.token) {
           }
           await loadExtendedRoster().catch(() => {});
           const repaired = refreshHistoricalSavedCards(state, { syncCloud: true, force: true });
-          if (!repaired) saveState(state);
+          const cloudDailyGift = grantDailySandboxPackIfNeeded(state);
+          if (cloudDailyGift) {
+            persistState();
+            showToast(`🎁 今日沙盘主题包「${cloudDailyGift.packDef.name} ×1」已直接发放至卡包`, 'gold');
+          } else if (!repaired) {
+            saveState(state);
+          }
           renderAll();
         }
       }

@@ -21,20 +21,21 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=93';
+} from './config.js?v=99';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
+  HISTORICAL_BY_NAME,
   HISTORICAL_BY_RARITY,
   PROCEDURAL_POOLS,
   PROCEDURAL_QUOTES,
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=93';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=93';
-import { TROPHY_TRACKS } from './data-trophies.js?v=93';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=93';
+} from './data-generals.js?v=99';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=99';
+import { TROPHY_TRACKS } from './data-trophies.js?v=99';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=99';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -344,54 +345,64 @@ function pickWeightedNormalPack(rng, used) {
   return pickWeighted(pool, rng).id;
 }
 
-export function generateShelfOffers(bucket) {
-  const rng = mulberry32(bucket * 48271 + 1337);
-  const offers = [];
-  const used = new Set();
-
-  // Slot 0: Fixed daily Sandbox-linked themed pack
-  const featuredId = getDailySandboxFeaturedPackId();
-  used.add(featuredId);
-  offers.push({
-    slotId: `${bucket}_0`,
-    packId: featuredId,
-    tier: 'normal',
-    sandboxFeatured: true,
-  });
-
-  // 0.1% rare chance per shelf refresh to spawn a Lucky Pack in one of slots 1..5
-  const luckySlot = rng() < LUCKY_SPAWN_CHANCE ? 1 + Math.floor(rng() * 5) : -1;
-
-  // Slots 1..5: Weighted by tier, with normal packs weighted by sqrt(poolSize)
-  for (let i = 1; i < 6; i++) {
-    if (i === luckySlot) {
-      used.add('lucky');
-      offers.push({
-        slotId: `${bucket}_${i}`,
-        packId: 'lucky',
-        tier: 'lucky',
-      });
-      continue;
-    }
+function rollSingleShelfOffer(slotIndex, usedPackIds, { locked = false, rng = Math.random } = {}) {
+  const now = Date.now();
+  let tier;
+  let packId;
+  if (!usedPackIds.has('lucky') && rng() < LUCKY_SPAWN_CHANCE) {
+    tier = 'lucky';
+    packId = 'lucky';
+  } else {
     const tierObj = pickWeighted(SHELF_TIER_WEIGHTS, rng);
-    let packId;
-    if (tierObj.tier === 'normal') {
-      packId = pickWeightedNormalPack(rng, used);
+    tier = tierObj.tier;
+    if (tier === 'normal') {
+      packId = pickWeightedNormalPack(rng, usedPackIds);
     } else {
-      const candidates = SHELF_POOL_BY_TIER[tierObj.tier];
+      const candidates = SHELF_POOL_BY_TIER[tier] || ['rare'];
       packId = candidates[Math.floor(rng() * candidates.length)];
-      for (let t = 0; t < 6 && used.has(packId); t++) {
-        packId = candidates[Math.floor(rng() * candidates.length)];
+      if (usedPackIds.has(packId) && tier !== 'blue' && tier !== 'purple' && tier !== 'gold') {
+        packId = pickWeightedNormalPack(rng, usedPackIds);
+        tier = 'normal';
       }
     }
-    used.add(packId);
-    offers.push({
-      slotId: `${bucket}_${i}`,
-      packId,
-      tier: tierObj.tier,
-    });
+  }
+  const cooldown = SHELF_TIER_COOLDOWN_MS[tier] || (5 * 60 * 1000);
+  return {
+    slotId: `s${slotIndex}_${now}_${Math.floor(rng() * 1e6)}`,
+    slotIndex,
+    packId,
+    tier,
+    unlockAt: locked ? now + cooldown : 0,
+  };
+}
+
+export function generateShelfOffers(seedBucket = null) {
+  const rng = seedBucket != null ? mulberry32(seedBucket * 48271 + 1337) : Math.random;
+  const offers = [];
+  const used = new Set();
+  for (let i = 0; i < 6; i++) {
+    const offer = rollSingleShelfOffer(i, used, { locked: false, rng });
+    used.add(offer.packId);
+    offers.push(offer);
   }
   return offers;
+}
+
+// Directly grant today's Sandbox featured themed pack (×1) straight to the player's inventory once per day
+export function grantDailySandboxPackIfNeeded(state) {
+  if (!state || !(state.level >= 2 || (state.stats?.packsOpened || 0) > 0)) return null;
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!state.market || typeof state.market !== 'object') state.market = createInitialState().market;
+  if (state.market.dailySandboxPackDate === dateKey) return null;
+
+  const packId = getDailySandboxFeaturedPackId();
+  const packDef = PACK_KINDS[packId];
+  if (!packDef) return null;
+  state.market.dailySandboxPackDate = dateKey;
+  addPacks(state, packId, 1);
+  saveState(state);
+  return { packId, packDef, dateKey };
 }
 
 export function loadState() {
@@ -400,9 +411,9 @@ export function loadState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const base = createInitialState();
-    // Migrate legacy single `deck` + `deckName` into `decks` array (1..5 decks)
+    // Migrate legacy single `deck` + `deckName` into `decks` array (1..10 decks)
     let decks = Array.isArray(parsed.decks) && parsed.decks.length
-      ? parsed.decks.slice(0, 5).map((d, i) => ({
+      ? parsed.decks.slice(0, 10).map((d, i) => ({
           id: d.id || `deck_${i + 1}`,
           name: typeof d.name === 'string' && d.name.trim() ? d.name : `第${i + 1}军团`,
           slots: Array.isArray(d.slots) && d.slots.length === 5 ? d.slots : [null, null, null, null, null],
@@ -463,10 +474,37 @@ export function saveState(state) {
 }
 
 export function refreshShelfIfNeeded(state) {
-  const bucket = Math.floor(Date.now() / SHELF_INTERVAL_MS);
-  if (state.market.shelfBucket !== bucket || !state.market.shelfOffers?.length) {
-    state.market.shelfBucket = bucket;
-    state.market.shelfOffers = generateShelfOffers(bucket);
+  if (!state.market || typeof state.market !== 'object') {
+    state.market = createInitialState().market;
+  }
+  const offers = Array.isArray(state.market.shelfOffers) ? state.market.shelfOffers : [];
+  const legacyClaimed = new Set(Array.isArray(state.market.claimedShelfIds) ? state.market.claimedShelfIds : []);
+  // Migrate from old global-bucket / sandboxFeatured shelf format to 6 independent per-slot timers
+  const needsMigration =
+    offers.length !== 6 ||
+    offers.some((o) => !o || !PACK_KINDS[o.packId] || typeof o.unlockAt !== 'number' || o.sandboxFeatured);
+
+  if (needsMigration) {
+    const used = new Set();
+    const next = [];
+    for (let i = 0; i < 6; i++) {
+      const prev = offers[i];
+      if (prev && PACK_KINDS[prev.packId] && !prev.sandboxFeatured && !legacyClaimed.has(prev.slotId) && !used.has(prev.packId)) {
+        used.add(prev.packId);
+        next.push({
+          slotId: prev.slotId || `s${i}_${Date.now()}_${i}`,
+          slotIndex: i,
+          packId: prev.packId,
+          tier: prev.tier || PACK_KINDS[prev.packId].tier || 'normal',
+          unlockAt: typeof prev.unlockAt === 'number' ? prev.unlockAt : 0,
+        });
+      } else {
+        const rolled = rollSingleShelfOffer(i, used, { locked: false });
+        used.add(rolled.packId);
+        next.push(rolled);
+      }
+    }
+    state.market.shelfOffers = next;
     state.market.claimedShelfIds = [];
     return true;
   }
@@ -964,7 +1002,7 @@ export function claimAllTrophyRewards(state) {
   return { packCounts, totalPacks, trackCount };
 }
 
-// Market helpers
+// Market helpers (per-slot independent unlock cooldowns by pack rarity)
 export function getMarketAvailability(state) {
   refreshShelfIfNeeded(state);
   const now = Date.now();
@@ -977,11 +1015,14 @@ export function getMarketAvailability(state) {
   const legendsReady = legendsPendingCount > 0;
 
   const unclaimedShelf = state.market.shelfOffers.filter(
-    (o) => !state.market.claimedShelfIds.includes(o.slotId)
+    (o) => now >= (o.unlockAt || 0)
   );
+  const lockedMsList = state.market.shelfOffers
+    .map((o) => Math.max(0, (o.unlockAt || 0) - now))
+    .filter((ms) => ms > 0);
+  const nextShelfUnlockMs = lockedMsList.length ? Math.min(...lockedMsList) : 0;
 
   const totalClaimable = (basicReady ? 1 : 0) + legendsPendingCount + unclaimedShelf.length;
-  const shelfResetMs = SHELF_INTERVAL_MS - (now % SHELF_INTERVAL_MS);
 
   return {
     basicReady,
@@ -991,7 +1032,8 @@ export function getMarketAvailability(state) {
     nextLegendsMilestone,
     unclaimedShelf,
     totalClaimable,
-    shelfResetMs,
+    shelfResetMs: nextShelfUnlockMs,
+    nextShelfUnlockMs,
   };
 }
 
@@ -1019,15 +1061,25 @@ export function claimLegendsMilestone(state) {
 
 export function claimShelfOffer(state, slotId) {
   refreshShelfIfNeeded(state);
-  if (state.market.claimedShelfIds.includes(slotId)) return null;
-  const offer = state.market.shelfOffers.find((o) => o.slotId === slotId);
-  if (!offer) return null;
-  state.market.claimedShelfIds.push(slotId);
+  const now = Date.now();
+  const idx = state.market.shelfOffers.findIndex((o) => o.slotId === slotId);
+  if (idx < 0) return null;
+  const offer = state.market.shelfOffers[idx];
+  if (now < (offer.unlockAt || 0)) return null;
+
   addPacks(state, offer.packId, 1);
   state.stats.marketClaims += 1;
   checkAndAwardTrophies(state);
+
+  // Immediately roll a brand-new replacement pack for this slot in a locked state with rarity-scaled unlock countdown!
+  const otherPackIds = new Set(
+    state.market.shelfOffers.filter((_, i) => i !== idx).map((o) => o.packId)
+  );
+  const nextOffer = rollSingleShelfOffer(idx, otherPackIds, { locked: true });
+  state.market.shelfOffers[idx] = nextOffer;
+
   saveState(state);
-  return offer;
+  return { claimed: offer, nextOffer };
 }
 
 export function claimAllMarket(state) {
@@ -1039,32 +1091,256 @@ export function claimAllMarket(state) {
   if (avail.basicReady && claimBasicSupply(state)) {
     claimed.push('base×3');
   }
-  for (const offer of avail.unclaimedShelf) {
-    if (claimShelfOffer(state, offer.slotId)) {
-      claimed.push(offer.packId);
+  const readyIds = avail.unclaimedShelf.map((o) => o.slotId);
+  for (const sid of readyIds) {
+    const res = claimShelfOffer(state, sid);
+    if (res?.claimed) {
+      claimed.push(res.claimed.packId);
     }
   }
   return claimed;
 }
 
-// Share Code encoding & decoding (compact base64url JSON prefixed with BWXB-)
+// ============================================================
+// UNIFIED MILITARY CIPHER CODES (Crockford Base32, 4×4 groups)
+// - Card Share Code : 4×4 (16 chars, 80 bits, type=1) -> XXXX-XXXX-XXXX-XXXX
+// - Historical Deck : 4×4 (16 chars, 80 bits, type=2) -> XXXX-XXXX-XXXX-XXXX
+// - Mixed R/N Deck  : 4×9 (36 chars, 180 bits, type=3) -> 9 groups of 4
+// ============================================================
+const CODE_ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const CODE_MAP = (() => {
+  const m = Object.create(null);
+  for (let i = 0; i < CODE_ALPHA.length; i++) m[CODE_ALPHA[i]] = i;
+  m.I = 1; m.L = 1; m.O = 0;
+  return m;
+})();
+
+const CODE_ERAS = ['classical', 'medieval', 'earlymodern', 'modern'];
+const CODE_REGIONS = ['china', 'europe', 'med', 'eastasia', 'steppe', 'americas'];
+const CODE_BRANCHES = ['infantry', 'cavalry', 'navy', 'siege', 'strategist', 'combined'];
+
+function crc16BigInt(val, bitLen) {
+  let crc = 0xffff;
+  const bytes = Math.ceil(bitLen / 8);
+  for (let i = bytes - 1; i >= 0; i--) {
+    const b = Number((val >> BigInt(i * 8)) & 0xffn);
+    crc ^= b << 8;
+    for (let k = 0; k < 8; k++) {
+      crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+    }
+  }
+  return crc;
+}
+
+function buildCipherMask(crc16, payloadBits) {
+  let s = ((crc16 ^ 0xa55a) * 2654435761) >>> 0;
+  let mask = 0n;
+  let bits = 0;
+  while (bits < payloadBits) {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const chunk = BigInt(((t ^ (t >>> 14)) >>> 0) & 0xffff);
+    const take = Math.min(16, payloadBits - bits);
+    mask = (mask << BigInt(take)) | (chunk & ((1n << BigInt(take)) - 1n));
+    bits += take;
+  }
+  return mask;
+}
+
+function encodeCipherBase32(payload, payloadBits) {
+  const crc = crc16BigInt(payload, payloadBits);
+  const masked = payload ^ buildCipherMask(crc, payloadBits);
+  const full = (masked << 16n) | BigInt(crc);
+  const totalChars = (payloadBits + 16) / 5;
+  let raw = '';
+  for (let i = totalChars - 1; i >= 0; i--) {
+    const idx = Number((full >> BigInt(i * 5)) & 31n);
+    raw += CODE_ALPHA[idx];
+  }
+  return raw.match(/.{1,4}/g).join('-');
+}
+
+function extractCipherCode(rawInput) {
+  const up = String(rawInput || '').toUpperCase();
+  const m36 = up.match(/(?:[0-9A-Z]{4}-){8}[0-9A-Z]{4}/);
+  if (m36) return m36[0].replace(/-/g, '');
+  const m16 = up.match(/(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}/);
+  if (m16) return m16[0].replace(/-/g, '');
+  const cleaned = up.replace(/[^0-9A-Z]/g, '');
+  if (cleaned.length === 16 || cleaned.length === 36) return cleaned;
+  return null;
+}
+
+function decodeCipherBase32(rawInput) {
+  const cleaned = extractCipherCode(rawInput);
+  if (!cleaned || (cleaned.length !== 16 && cleaned.length !== 36)) return null;
+  let full = 0n;
+  for (let i = 0; i < cleaned.length; i++) {
+    const v = CODE_MAP[cleaned[i]];
+    if (v === undefined) return null;
+    full = (full << 5n) | BigInt(v);
+  }
+  const totalBits = cleaned.length * 5;
+  const payloadBits = totalBits - 16;
+  const crc = Number(full & 0xffffn);
+  const masked = full >> 16n;
+  const payload = masked ^ buildCipherMask(crc, payloadBits);
+  if (crc16BigInt(payload, payloadBits) !== crc) return null;
+  const type = Number((payload >> BigInt(payloadBits - 4)) & 0xfn);
+  return {
+    type,
+    payload,
+    payloadBits,
+    formatted: cleaned.match(/.{1,4}/g).join('-'),
+  };
+}
+
+// Card Share Code: strict 4×4 uppercase alphanumeric (XXXX-XXXX-XXXX-XXXX)
 export function encodeShareCode(card) {
-  const payload = card.historical
-    ? { h: 1, id: card.id, r: card.rarity }
-    : { h: 0, id: card.id, r: card.rarity, e: card.era, g: card.region, b: card.branch };
-  const json = JSON.stringify(payload);
-  const b64 = btoa(unescape(encodeURIComponent(json)))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-  return `BWXB-${b64}`;
+  const isHist = card.historical ? 1n : 0n;
+  const canonId = card.historical && card.name && HISTORICAL_BY_NAME.has(card.name)
+    ? HISTORICAL_BY_NAME.get(card.name).id
+    : (Number(card.id) || 1);
+  const idBits = BigInt(canonId & 0xfffff);
+  const rarIdx = BigInt(Math.max(0, Math.min(4, RARITY_INDEX[card.rarity] ?? 1)));
+  const eraIdx = BigInt(Math.max(0, CODE_ERAS.indexOf(normEra(card.era))));
+  const regIdx = BigInt(Math.max(0, CODE_REGIONS.indexOf(card.region || 'china')));
+  const brIdx = BigInt(Math.max(0, CODE_BRANCHES.indexOf(normBranch(card.branch))));
+  const salt = BigInt(((canonId * 2654435761) >>> 4) & 0xfffffff);
+
+  const payload =
+    (1n << 60n) |
+    (isHist << 59n) |
+    (idBits << 39n) |
+    (rarIdx << 36n) |
+    (eraIdx << 34n) |
+    (regIdx << 31n) |
+    (brIdx << 28n) |
+    salt;
+  return encodeCipherBase32(payload, 64);
+}
+
+// Deck Challenge Code: strict 4×4 (XXXX-XXXX-XXXX-XXXX) for 5 historical generals; 4×9 fallback if any procedural R/N card
+export function encodeDeckCode(cards) {
+  const filled = (cards || []).filter(Boolean).slice(0, 5);
+  if (filled.length < 5) return null;
+
+  const resolved = filled.map((c) => {
+    const hist = c.historical
+      ? ((c.name && HISTORICAL_BY_NAME.get(c.name)) || HISTORICAL_BY_ID.get(Number(c.id)) || null)
+      : null;
+    return { card: c, hist };
+  });
+
+  if (resolved.every((x) => x.hist && x.hist.id >= 1 && x.hist.id <= 2047)) {
+    const ids = resolved.map((x) => BigInt(x.hist.id & 0x7ff));
+    const salt = (ids[0] ^ ids[1] ^ ids[2] ^ ids[3] ^ ids[4]) & 0x1fn;
+    const payload =
+      (2n << 60n) |
+      (ids[0] << 49n) |
+      (ids[1] << 38n) |
+      (ids[2] << 27n) |
+      (ids[3] << 16n) |
+      (ids[4] << 5n) |
+      salt;
+    return encodeCipherBase32(payload, 64);
+  }
+
+  let payload = 3n;
+  for (const { card, hist } of resolved) {
+    const isHist = hist ? 1n : 0n;
+    const idVal = BigInt((hist ? hist.id : (Number(card.id) || 20001)) & 0xfffff);
+    const rarIdx = BigInt(Math.max(0, Math.min(4, RARITY_INDEX[card.rarity] ?? 1)));
+    const eraIdx = BigInt(Math.max(0, CODE_ERAS.indexOf(normEra(card.era))));
+    const regIdx = BigInt(Math.max(0, CODE_REGIONS.indexOf(card.region || 'china')));
+    const brIdx = BigInt(Math.max(0, CODE_BRANCHES.indexOf(normBranch(card.branch))));
+    const slot32 =
+      (isHist << 31n) |
+      (idVal << 11n) |
+      (rarIdx << 8n) |
+      (eraIdx << 6n) |
+      (regIdx << 3n) |
+      brIdx;
+    payload = (payload << 32n) | slot32;
+  }
+  return encodeCipherBase32(payload, 164);
+}
+
+export function decodeDeckCode(rawInput) {
+  const dec = decodeCipherBase32(rawInput);
+  if (!dec) {
+    return { ok: false, error: '无效的阵营码，请检查是否输入完整（如 XXXX-XXXX-XXXX-XXXX）' };
+  }
+  if (dec.type === 1) {
+    return { ok: false, error: '这是单张名将分享码，请到「设置 → 兑换分享码」领取！' };
+  }
+
+  const cards = [];
+  if (dec.type === 2 && dec.payloadBits === 64) {
+    const shifts = [49n, 38n, 27n, 16n, 5n];
+    for (let i = 0; i < 5; i++) {
+      const id = Number((dec.payload >> shifts[i]) & 0x7ffn);
+      const hist = HISTORICAL_BY_ID.get(id);
+      if (!hist) {
+        return { ok: false, error: `阵营码中的第 ${i + 1} 位名将（#${id}）尚未就绪，请稍候片刻重试` };
+      }
+      const card = buildHistoricalCard(hist, id * 997 + i * 31);
+      if (hist.baseStats) {
+        card.stats = { ...hist.baseStats };
+        card.score = computeCardScore(card.stats, card.talents);
+      }
+      card.rarity = hist.baseRarity || card.rarity;
+      card.favorite = false;
+      card.copies = 1;
+      cards.push(card);
+    }
+    return { ok: true, code: dec.formatted, cards };
+  }
+
+  if (dec.type === 3 && dec.payloadBits === 164) {
+    for (let i = 0; i < 5; i++) {
+      const shift = BigInt((4 - i) * 32);
+      const slot = (dec.payload >> shift) & 0xffffffffn;
+      const isHist = Number((slot >> 31n) & 1n);
+      const id = Number((slot >> 11n) & 0xfffffn);
+      const rarIdx = Number((slot >> 8n) & 7n);
+      const eraIdx = Number((slot >> 6n) & 3n);
+      const regIdx = Number((slot >> 3n) & 7n);
+      const brIdx = Number(slot & 7n);
+      const rarKey = RARITIES[rarIdx]?.key || 'R';
+      if (isHist && HISTORICAL_BY_ID.has(id)) {
+        const hist = HISTORICAL_BY_ID.get(id);
+        const card = buildHistoricalCard(hist, id * 997 + i * 31);
+        if (hist.baseStats) {
+          card.stats = { ...hist.baseStats };
+          card.score = computeCardScore(card.stats, card.talents);
+        }
+        card.rarity = hist.baseRarity || card.rarity;
+        card.favorite = false;
+        card.copies = 1;
+        cards.push(card);
+      } else {
+        const card = buildProceduralCard(
+          rarKey,
+          {
+            era: CODE_ERAS[eraIdx] || 'classical',
+            region: CODE_REGIONS[regIdx] || 'china',
+            branch: CODE_BRANCHES[brIdx] || 'combined',
+          },
+          Math.max(20001, Math.min(TOTAL_POOL, id))
+        );
+        cards.push(card);
+      }
+    }
+    return { ok: true, code: dec.formatted, cards };
+  }
+
+  return { ok: false, error: '无法识别该阵营码类型，请确认复制完整' };
 }
 
 export function redeemShareCode(state, rawCode) {
-  const code = (rawCode || '').trim();
-  if (!code.startsWith('BWXB-')) {
-    return { ok: false, error: '无效的名将分享码格式（应以 BWXB- 开头）' };
-  }
+  const input = (rawCode || '').trim();
   const today = todayKey();
   if (state.gifts.date !== today) {
     state.gifts.date = today;
@@ -1073,13 +1349,53 @@ export function redeemShareCode(state, rawCode) {
   if (state.gifts.count >= GIFT_DAILY_LIMIT) {
     return { ok: false, error: `今日已领取 ${GIFT_DAILY_LIMIT} 次赠礼，请明日再来！` };
   }
-  if (state.gifts.redeemedCodes.includes(code)) {
+
+  let canonicalCode = '';
+  let payload = null;
+
+  const dec = decodeCipherBase32(input);
+  if (dec) {
+    if (dec.type === 2 || dec.type === 3) {
+      return { ok: false, error: '这是五将阵营码，请前往「布阵 → 切磋琢磨」输入应战！' };
+    }
+    if (dec.type !== 1 || dec.payloadBits !== 64) {
+      return { ok: false, error: '无效的名将分享码，请检查是否输入完整（如 XXXX-XXXX-XXXX-XXXX）' };
+    }
+    canonicalCode = dec.formatted;
+    const h = Number((dec.payload >> 59n) & 1n);
+    const id = Number((dec.payload >> 39n) & 0xfffffn);
+    const rarIdx = Number((dec.payload >> 36n) & 7n);
+    const eraIdx = Number((dec.payload >> 34n) & 3n);
+    const regIdx = Number((dec.payload >> 31n) & 7n);
+    const brIdx = Number((dec.payload >> 28n) & 7n);
+    payload = {
+      h,
+      id,
+      r: RARITIES[rarIdx]?.key || 'R',
+      e: CODE_ERAS[eraIdx] || 'classical',
+      g: CODE_REGIONS[regIdx] || 'china',
+      b: CODE_BRANCHES[brIdx] || 'combined',
+    };
+  } else {
+    // Backwards compatibility for legacy BWXB-... share codes
+    const mLegacy = input.match(/BWXB-[A-Za-z0-9_-]+/);
+    if (!mLegacy) {
+      return { ok: false, error: '无效的名将分享码，请检查是否输入完整（如 XXXX-XXXX-XXXX-XXXX）' };
+    }
+    canonicalCode = mLegacy[0];
+    try {
+      let b64 = canonicalCode.slice(5).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
+    } catch {
+      return { ok: false, error: '无法解析该分享码，请检查是否复制完整' };
+    }
+  }
+
+  if (state.gifts.redeemedCodes.includes(canonicalCode)) {
     return { ok: false, error: '你已经领取过这张名将分享卡了' };
   }
   try {
-    let b64 = code.slice(5).replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
     let card;
     if (payload.h === 1 && HISTORICAL_BY_ID.has(payload.id)) {
       card = buildHistoricalCard(HISTORICAL_BY_ID.get(payload.id), Date.now());
@@ -1112,7 +1428,10 @@ export function redeemShareCode(state, rawCode) {
       state.cards.unshift(card);
     }
     state.gifts.count += 1;
-    state.gifts.redeemedCodes.push(code);
+    state.gifts.redeemedCodes.push(canonicalCode);
+    if (state.gifts.redeemedCodes.length > 200) {
+      state.gifts.redeemedCodes = state.gifts.redeemedCodes.slice(-200);
+    }
     checkAndAwardTrophies(state);
     saveState(state);
     return { ok: true, card };

@@ -4,7 +4,7 @@ export const TOTAL_POOL = 1_000_000; // 百万雄兵 (NO. 000001 - NO. 1000000)
 export const BASE_START_PACKS = 6;
 export const LEVEL_CELLS = 10; // exact 10 cells per level (1 XP = 1 cell, flat per level like 100bcards)
 export const LEVEL_CHARGE = [1, 2, 4, 8, 16]; // N +1, R +2, SR +4, SSR +8, UR +16
-export const BASIC_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
+export const BASIC_COOLDOWN_MS = 9 * 60 * 1000; // 9 minutes (3 min per pack × 3 packs)
 export const SHELF_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 export const GIFT_DAILY_LIMIT = 3;
 export const SAVE_KEY = 'baiwan_xiongbing_save_v1';

@@ -335,7 +335,17 @@ export const SHELF_POOL_BY_TIER = {
   ],
   blue:   ['rare'],
   purple: ['superRare'],
+  gold:   ['goldLegends'],
   lucky:  ['lucky'],
+};
+
+// Per-tier unlock wait time when a newly rolled pack appears on a claimed shelf slot
+export const SHELF_TIER_COOLDOWN_MS = {
+  normal: 5 * 60 * 1000,   // 5 分钟（主题/专精特殊包）
+  blue:   5 * 60 * 1000,   // 5 分钟（精锐蓝包）
+  purple: 10 * 60 * 1000,  // 10 分钟（名将紫包）
+  gold:   30 * 60 * 1000,  // 30 分钟（传奇名将金包）
+  lucky:  60 * 60 * 1000,  // 1 小时（幸运包）
 };
 
 // Sqrt-proportional weights based on actual 1,452 roster pool sizes
@@ -367,5 +377,6 @@ export const NORMAL_SHELF_WEIGHTS = {
 export const SHELF_TIER_WEIGHTS = [
   { tier: 'normal', weight: 46 },
   { tier: 'blue',   weight: 10 },
-  { tier: 'purple', weight: 4 },
+  { tier: 'purple', weight: 4.5 },
+  { tier: 'gold',   weight: 1.5 },
 ];

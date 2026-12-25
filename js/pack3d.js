@@ -3,13 +3,13 @@
 // radiating foil creases, Blinn-Phong specular + Fresnel rim, and two-pass 3D curling tear strip
 // from 100bcards-cloud.pages.dev, themed for 《百万雄兵》!
 
-import { PACK_KINDS } from './data-packs.js?v=93';
+import { PACK_KINDS } from './data-packs.js?v=99';
 
 // 5 Core Reserved Color Families (Ash-White / Blue / Purple / Gold / UR-Prism)
 // + 22 Balanced Non-Colliding Special Pack Themes (Cinnabar / Rosewood / Orange-Copper / Umber-Wood / Onyx-Charcoal / Teal / Jade-Green)
 export const PACK_THEMES = {
   // === 5 Exclusive Core Packs ===
-  silver:          { label: '银霜灰白',   bg: ['#eaedf1', '#c7cdd6', '#8993a3'], glow: '#ffffff', accent: '#64748b', foil: false, light: true },
+  silver:          { label: '深灰银霜',   bg: ['#9d9ea4', '#6f7077', '#3f4046'], glow: '#e4e4e7', accent: '#71717a', foil: false },
   cobalt:          { label: '精锐钴蓝',   bg: ['#2563eb', '#1d4ed8', '#0f256e'], glow: '#93c5fd', accent: '#3b82f6', foil: true },
   royal:           { label: '名将皇紫',   bg: ['#9333ea', '#5b21b6', '#2e1065'], glow: '#d8b4fe', accent: '#a855f7', foil: true },
   gold:            { label: '传奇鎏金',   bg: ['#eab308', '#b45309', '#5c2d04'], glow: '#fef08a', accent: '#eab308', foil: true },
