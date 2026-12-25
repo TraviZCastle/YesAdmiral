@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>百万雄兵 · 百战勋阶 Demo 审阅（图鉴/沙盘 + 我的阵容）</title>
-  <link rel="stylesheet" href="./styles.css?v=79" />
+  <link rel="stylesheet" href="./styles.css?v=81" />
   <style>
     /* Override main app fixed 100dvh shell so this review page scrolls smoothly! */
     html, body {
@@ -145,7 +145,8 @@
       border-color: rgba(255, 232, 180, 0.13);
     }
     body.force-dark .card-score-plus,
-    body.force-dark .hof-medal-plus {
+    body.force-dark .hof-medal-plus,
+    body.force-dark .hof-stat-medal-plus {
       color: #fde68a;
     }
   </style>
@@ -158,7 +159,7 @@
     </div>
     <div class="demo-actions">
       <button type="button" id="btn-toggle-dark" class="pill-btn-white">🌙 切换暗色预览</button>
-      <a class="pill-btn-white" href="./index.html?v=106" target="_blank">🎮 打开游戏</a>
+      <a class="pill-btn-white" href="./index.html?v=108" target="_blank">🎮 打开游戏</a>
       <a class="pill-btn-white" href="./config-center.html" target="_blank">⚙️ 配置中心</a>
     </div>
   </header>
@@ -173,7 +174,7 @@
       <div class="demo-sub-label" style="margin-top:0">1. 图鉴 & 沙盘桌面端缩略卡（1张无勋 ～ 61张幻彩满阶）</div>
       <div class="demo-binder-grid" id="demo-binder"></div>
 
-      <div class="demo-sub-label">2. 沙盘演武移动端（375px 真实宽度 · 名字旁紧凑勋章 + 总战力 +N% + 下方「勋阶 +N%」气泡）</div>
+      <div class="demo-sub-label">2. 沙盘演武移动端（375px 真实宽度 · 不显示勋章角标与勋阶气泡，仅在能力值旁加 +N% 小字）</div>
       <div class="demo-mobile-frame">
         <div class="demo-mobile-grid" id="demo-mobile-hof"></div>
       </div>
@@ -227,11 +228,11 @@
   </main>
 
   <script type="module">
-    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=106';
-    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=106';
-    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=106';
-    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=106';
-    import { renderPortraitDataUrl } from './js/pixel-art.js?v=106';
+    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=108';
+    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=108';
+    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=108';
+    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=108';
+    import { renderPortraitDataUrl } from './js/pixel-art.js?v=108';
 
     const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
     function makeSample(name, copies) {
@@ -285,19 +286,18 @@
         <div class="hof-tile sb-hof-tile">
           <div class="hof-tile-head">
             <span class="hof-stat-tag">${role}</span>
-            <span class="hof-stat-val ${val >= 150 ? 'is-max' : ''}">${val}</span>
+            <span class="hof-stat-val ${val >= 150 ? 'is-max' : ''}">${val}${m.bonusPct > 0 ? `<span class="hof-stat-medal-plus">+${m.bonusPct}%</span>` : ''}</span>
           </div>
           <button type="button" class="hof-top1-btn sb-hof-btn">
             <img class="hof-avatar" src="${renderPortraitDataUrl(card)}" alt="${card.name}" />
             <div class="hof-top1-info">
-              <div class="hof-top1-name">${card.name}${renderMedalBadgeHTML(card, { compact: true, placement: 'inline' })}</div>
-              <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score}${m.bonusPct > 0 ? `<span class="hof-medal-plus">+${m.bonusPct}%</span>` : ''} · ${getBranchLbl(card.branch)}</div>
+              <div class="hof-top1-name">${card.name}</div>
+              <div class="hof-top1-sub"><span class="hof-rar-pill rar-${card.rarity}">${card.rarity}</span> 总${card.score} · ${getBranchLbl(card.branch)}</div>
             </div>
           </button>
           <div class="sb-tile-buffs">
             <span class="sb-ft-mini good">${role.split(' · ')[1]}+1%</span>
             <span class="sb-ft-mini hit">机缘+2%</span>
-            <span class="sb-ft-mini medal ${m.cls}">勋阶 +${m.bonusPct}%</span>
           </div>
         </div>
       `;
@@ -316,8 +316,8 @@
           <div class="ds-card-inner">
             <div class="ds-portrait">
               <img src="${renderPortraitDataUrl(c)}" alt="${c.name}" />
-              ${renderMedalBadgeHTML(c, { compact: true, placement: 'deck' })}
-              <span class="ds-rar-pill rar-${c.rarity}">${c.rarity} ${c.score}${dm.bonusPct > 0 ? `<span class="score-medal-plus"> +${dm.bonusPct}%</span>` : ''}</span>
+              ${renderMedalBadgeHTML(c, { placement: 'binder' })}
+              <span class="binder-score-pill rar-${c.rarity}">${c.rarity} ${c.score}${dm.bonusPct > 0 ? `<span class="score-medal-plus"> +${dm.bonusPct}%</span>` : ''}</span>
             </div>
             <div class="ds-meta">
               <div class="ds-name">${c.name}</div>

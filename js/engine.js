@@ -23,7 +23,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=106';
+} from './config.js?v=108';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -34,10 +34,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=106';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=106';
-import { TROPHY_TRACKS } from './data-trophies.js?v=106';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=106';
+} from './data-generals.js?v=108';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=108';
+import { TROPHY_TRACKS } from './data-trophies.js?v=108';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=108';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -1234,8 +1234,10 @@ export function encodeShareCode(card) {
 }
 
 // 5-bit medal copies packing (0..31) preserving exact 1..21 copies AND 6%~10% tiers!
-function encodeMedalCopies5(card) {
-  const c = Math.max(1, Math.floor(card?.copies || 1));
+// Respects host's active medalCapPct (capped at 5% -> max 20 copies until host unlocks 10x +6% generals)
+function encodeMedalCopies5(card, medalCapPct = 10) {
+  let c = Math.max(1, Math.floor(card?.copies || 1));
+  if (medalCapPct <= 5 && c > 20) c = 20;
   if (c <= 21) return c - 1; // 0..20 -> exact 1..21 copies
   if (c <= 30) return 21;    // +6% (11~20星)
   if (c <= 40) return 22;    // +7% (21~30星)
@@ -1258,7 +1260,7 @@ function decodeMedalCopies5(code5) {
 // - 5 historical generals -> type 6 (4b type + 5*11b IDs + 5*5b medals = 84b payload + 16b CRC = 20 chars)
 // - Mixed fallback -> type 5 (40 chars)
 // - Backward compatible with legacy type 2 (16 chars), type 4 (20 chars), & type 3 (36 chars)
-export function encodeDeckCode(cards) {
+export function encodeDeckCode(cards, medalCapPct = 10) {
   const filled = (cards || []).filter(Boolean).slice(0, 5);
   if (filled.length < 5) return null;
 
@@ -1266,7 +1268,7 @@ export function encodeDeckCode(cards) {
     const hist = c.historical
       ? ((c.name && HISTORICAL_BY_NAME.get(c.name)) || HISTORICAL_BY_ID.get(Number(c.id)) || null)
       : null;
-    const med5 = encodeMedalCopies5(c);
+    const med5 = encodeMedalCopies5(c, medalCapPct);
     return { card: c, hist, med5 };
   });
 

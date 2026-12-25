@@ -943,9 +943,9 @@ const ROSTER_CACHE_KEY = 'baiwan_ext_roster_v90';
 export function loadExtendedRoster() {
   if (extendedRosterPromise) return extendedRosterPromise;
   const tiers = [
-    ['UR',  './data/roster-ur.json?v=106'],
-    ['SSR', './data/roster-ssr.json?v=106'],
-    ['SR',  './data/roster-sr.json?v=106'],
+    ['UR',  './data/roster-ur.json?v=108'],
+    ['SSR', './data/roster-ssr.json?v=108'],
+    ['SR',  './data/roster-sr.json?v=108'],
   ];
 
   // Fast path: reuse parsed shards from sessionStorage within the same browser session (0 network wait!)

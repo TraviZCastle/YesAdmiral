@@ -11,11 +11,11 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
   getCardMedalInfo,
-} from './config.js?v=106';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=106';
-import { formatSerial } from './engine.js?v=106';
-import { renderPortraitDataUrl } from './pixel-art.js?v=106';
-import { getOrderedFeatureLabels } from './data-features.js?v=106';
+} from './config.js?v=108';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=108';
+import { formatSerial } from './engine.js?v=108';
+import { renderPortraitDataUrl } from './pixel-art.js?v=108';
+import { getOrderedFeatureLabels } from './data-features.js?v=108';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;
@@ -353,8 +353,8 @@ function truncateDisplayName(name, maxChars = 7) {
 // - 8~10 copies: 金底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +3%
 // - 11~13 copies: 幻彩底 1~3星 (🎖️ / 🎖️🎖️ / 🎖️🎖️🎖️) -> +4%
 // - 14+ copies: 幻彩底 + 🎖️×stars (4~10星 +5%, 每增10星 +1%, +10%封顶)
-export function renderMedalBadgeHTML(card, { compact = false, placement = '', clickable = false } = {}) {
-  const m = getCardMedalInfo(card);
+export function renderMedalBadgeHTML(card, { compact = false, placement = '', clickable = false, medalCapPct = 10 } = {}) {
+  const m = getCardMedalInfo(card, medalCapPct);
   if (m.stars <= 0) return '';
   let inner = '';
   if (m.numeric) {
@@ -384,7 +384,7 @@ export function renderMedalBadgeHTML(card, { compact = false, placement = '', cl
 // Create FULL-SIZE Interactive Trading Card DOM element (with pokemon-cards-css holographic foil & 3D tilt)
 export function createFullCardElement(
   card,
-  { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick, onMedalClick, showMedal = true } = {}
+  { onStatClick, onTalentClick, onMoreTalentsClick, onScoreClick, onMedalClick, showMedal = true, medalCapPct = 10 } = {}
 ) {
   const el = document.createElement('div');
   el.className = `general-card rarity-${card.rarity}`;
@@ -438,7 +438,7 @@ export function createFullCardElement(
         : '')
     : `<span class="talent-empty">百战新锐 · 暂无专属天赋</span>`;
 
-  const medalInfo = showMedal ? getCardMedalInfo(card) : null;
+  const medalInfo = showMedal ? getCardMedalInfo(card, medalCapPct) : null;
   const medalScorePlusHtml =
     medalInfo && medalInfo.bonusPct > 0
       ? `<span class="card-score-plus">+${medalInfo.bonusPct}%</span>`
@@ -452,7 +452,7 @@ export function createFullCardElement(
       <div class="card-portrait-frame">
         <img class="card-portrait-img" src="${portraitUrl}" alt="${card.name}" draggable="false" />
         <div class="portrait-serial">NO. ${formatSerial(card.id)}</div>
-        ${showMedal ? renderMedalBadgeHTML(card, { placement: 'portrait', clickable: Boolean(onMedalClick) }) : ''}
+        ${showMedal ? renderMedalBadgeHTML(card, { placement: 'portrait', clickable: Boolean(onMedalClick), medalCapPct }) : ''}
       </div>
 
       <div class="card-body-linen">
@@ -558,14 +558,17 @@ export function createFullCardElement(
   return el;
 }
 
-// Build Compact Binder Card (for Collection Grid & Batch Results)
-export function createCompactCardElement(card, { onClick, onToggleFav, showNew = false } = {}) {
+// Build Compact Binder Card (for Collection Grid, Batch Results & Sandbox Desktop)
+export function createCompactCardElement(
+  card,
+  { onClick, onToggleFav, showNew = false, showMedalBadge = true, medalCapPct = 10 } = {}
+) {
   const el = document.createElement('article');
   el.className = `binder-card rarity-${card.rarity}`;
 
   const portraitUrl = renderPortraitDataUrl(card);
   const branchLabel = getLabel(BRANCHES, card.branch);
-  const medalInfo = getCardMedalInfo(card);
+  const medalInfo = getCardMedalInfo(card, medalCapPct);
 
   el.innerHTML = `
     <div class="binder-portrait">
@@ -573,7 +576,7 @@ export function createCompactCardElement(card, { onClick, onToggleFav, showNew =
       <span class="binder-serial">NO. ${formatSerial(card.id)}</span>
       <span class="binder-score-pill rar-${card.rarity}">${card.rarity} ${card.score}${medalInfo.bonusPct > 0 ? `<span class="score-medal-plus"> +${medalInfo.bonusPct}%</span>` : ''}</span>
       ${showNew && card._isNew ? `<span class="binder-new-tag">NEW</span>` : ''}
-      ${renderMedalBadgeHTML(card, { placement: 'binder' })}
+      ${showMedalBadge ? renderMedalBadgeHTML(card, { placement: 'binder', medalCapPct }) : ''}
     </div>
     <div class="binder-info">
       <div class="binder-text">

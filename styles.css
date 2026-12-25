@@ -7068,9 +7068,18 @@ button,
   color: #b45309;
   margin-left: 1px;
 }
+.hof-stat-medal-plus {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #b45309;
+  margin-left: 2px;
+  vertical-align: 0.08em;
+  letter-spacing: -0.02em;
+}
 @media (prefers-color-scheme: dark) {
   .card-score-plus,
-  .hof-medal-plus {
+  .hof-medal-plus,
+  .hof-stat-medal-plus {
     color: #fde68a;
   }
 }
@@ -7099,14 +7108,14 @@ button,
 }
 .medal-badge.medal-inline {
   margin-left: 4px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   font-size: 0.58rem;
   box-shadow: 0 1px 3px rgba(18, 12, 26, 0.22);
 }
 .medal-badge.medal-inline .mb-em {
   font-size: 0.66rem;
-  padding-right: 0.04em;
-  letter-spacing: -0.1em;
+  padding-right: 0.1em;
+  letter-spacing: -0.16em;
 }
 .medal-badge.medal-inline .mb-cnt {
   font-size: 0.6rem;

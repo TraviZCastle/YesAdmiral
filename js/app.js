@@ -8,13 +8,15 @@ import {
   RARITY_INDEX,
   MEDAL_TIERS,
   getCardMedalInfo,
+  getPlayerMedalCapInfo,
+  getPlayerMedalCapPct,
   STATS,
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=106';
+} from './config.js?v=108';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -25,9 +27,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=106';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=106';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=106';
+} from './data-generals.js?v=108';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=108';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=108';
 import {
   loadState,
   saveState,
@@ -54,11 +56,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=106';
-import { sound } from './sound.js?v=106';
-import { createFullCardElement, createCompactCardElement, renderMedalBadgeHTML, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=106';
-import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=106';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=106';
+} from './engine.js?v=108';
+import { sound } from './sound.js?v=108';
+import { createFullCardElement, createCompactCardElement, renderMedalBadgeHTML, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=108';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=108';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=108';
 import {
   getCloudSession,
   registerAccount,
@@ -67,7 +69,7 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js?v=106';
+} from './cloud-auth.js?v=108';
 
 // Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
 let _deckMod = null;
@@ -75,10 +77,10 @@ let _starmapMod = null;
 let _wordleMod = null;
 let _sandboxMod = null;
 let _confettiPromise = null;
-const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=106').then((m) => (_deckMod = m)));
-const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=106').then((m) => (_starmapMod = m)));
-const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=106').then((m) => (_wordleMod = m)));
-const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=106').then((m) => (_sandboxMod = m)));
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=108').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=108').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=108').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=108').then((m) => (_sandboxMod = m)));
 
 function ensureConfettiLoaded() {
   if (window.confetti) return Promise.resolve(window.confetti);
@@ -310,10 +312,15 @@ function inspectScore(card) {
   );
 }
 
-function inspectMedal(card) {
+function inspectMedal(card, capOverride = null) {
   sound.playClick();
-  const m = getCardMedalInfo(card);
+  const capInfo = getPlayerMedalCapInfo(state);
+  const effectiveCap = capOverride != null ? capOverride : capInfo.capPct;
+  const m = getCardMedalInfo(card, effectiveCap);
   const nextNeed = m.nextBonusCopies ? Math.max(0, m.nextBonusCopies - m.copies) : 0;
+  const capNote = capInfo.unlocked
+    ? `已解锁 +10% 勋阶上限（+6% 及以上将领 ${capInfo.count6Plus}/${capInfo.needed}）`
+    : `当前上限 +5%（拥有 ${capInfo.needed} 位 +6% 及以上将领解锁 +6%～+10%，进度 ${capInfo.count6Plus}/${capInfo.needed}）`;
   const tierTable = [
     { copies: 1,  label: '未授勋',     range: '1 张',        pct: '+0%',  sample: '<span class="medal-badge medal-gray medal-inline">0 勋</span>', cur: m.copies === 1, reached: true },
     { copies: 2,  label: '精锐蓝勋',   range: '2～4 张（1～3星）',  pct: '+1%',  sample: renderMedalBadgeHTML({ copies: 4 }, { placement: 'inline' }), cur: m.copies >= 2 && m.copies <= 4, reached: m.copies >= 2 },
@@ -339,9 +346,10 @@ function inspectMedal(card) {
     `
       <div class="medal-modal">
         <div class="mm-hero">
-          ${renderMedalBadgeHTML(card, { placement: 'modal' }) || '<span class="medal-badge medal-gray medal-modal">0 勋</span>'}
-          <div class="mm-hero-title">${m.name} · 勋阶 <strong>+${m.bonusPct}%</strong></div>
-          <div class="mm-hero-sub">已收集 <strong>${m.copies}</strong> 张${m.isMax ? ' · 已达最高加成（+10% 封顶）' : ` · 再获 ${nextNeed} 张提升至 +${m.bonusPct + 1}%`}</div>
+          ${renderMedalBadgeHTML(card, { placement: 'modal', medalCapPct: effectiveCap }) || '<span class="medal-badge medal-gray medal-modal">0 勋</span>'}
+          <div class="mm-hero-title">${m.name} · 生效 <strong>+${m.bonusPct}%</strong>${m.cappedByProgress ? ` <span class="card-sub">（原始 +${m.rawBonusPct}%，受限于 +5% 上限）</span>` : ''}</div>
+          <div class="mm-hero-sub">已收集 <strong>${m.copies}</strong> 张${m.isMax ? ' · 已达最高星阶' : ` · 再获 ${nextNeed} 张升至 +${m.rawBonusPct + 1}%`}</div>
+          <div class="mm-hero-sub">${capNote}</div>
         </div>
         <div class="mm-tiers-list">${rowsHtml}</div>
         <p class="mm-foot">勋阶加成在每日沙盘演武与好友切磋中均自动生效，不改变史实原六维排名。</p>
@@ -961,6 +969,7 @@ function showRevealCard(idx, { dir = 0 } = {}) {
     onMoreTalentsClick: openAllTalentsModal,
     onScoreClick: inspectScore,
     onMedalClick: inspectMedal,
+    medalCapPct: getPlayerMedalCapPct(state),
   });
   // Diagonal metallic light-sweep overlay triggered right as front face reveals!
   const sweep = document.createElement('div');
@@ -1161,8 +1170,8 @@ function finishReveal(showBatchSummary = false) {
   const promotedCards = (ui.revealQueue || []).filter((c) => c?.medalPromoted);
   if (promotedCards.length === 1) {
     const pc = promotedCards[0];
-    const pm = getCardMedalInfo(pc);
-    showToast(`🎖️ 勋阶晋升！「${pc.name}」升至 ${pm.name}（勋阶 +${pm.bonusPct}%）`, 'gold');
+    const pm = getCardMedalInfo(pc, getPlayerMedalCapPct(state));
+    showToast(`🎖️ 勋阶晋升！「${pc.name}」升至 ${pm.name}（+${pm.bonusPct}%）`, 'gold');
   } else if (promotedCards.length > 1) {
     showToast(`🎖️ 本次共有 ${promotedCards.length} 位名将晋升勋阶！`, 'gold');
   }
@@ -1189,10 +1198,12 @@ function openBatchSummaryModal(cards, meta) {
     <div class="batch-grid"></div>
   `;
   const grid = wrap.querySelector('.batch-grid');
+  const medalCapPct = getPlayerMedalCapPct(state);
   for (const c of sorted) {
     grid.appendChild(
       createCompactCardElement(c, {
         showNew: true,
+        medalCapPct,
         onClick: (clicked) => {
           closeModal();
           openCardDetail(clicked, ui.tab);
@@ -1365,9 +1376,11 @@ function renderCollection() {
   empty.classList.add('hidden');
 
   const frag = document.createDocumentFragment();
+  const colMedalCap = getPlayerMedalCapPct(state);
   for (const card of filtered.slice(0, 180)) {
     frag.appendChild(
       createCompactCardElement(card, {
+        medalCapPct: colMedalCap,
         onClick: (c) => openCardDetail(c, 'collection'),
         onToggleFav: (c, btn) => {
           sound.playClick();
@@ -1476,6 +1489,7 @@ function renderCardDetail(card) {
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
       onMedalClick: inspectMedal,
+      medalCapPct: getPlayerMedalCapPct(state),
     })
   );
 }
@@ -1844,9 +1858,11 @@ async function openDeckPickerModal(deckIdx, slotIdx) {
       grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;padding:24px 0">没有匹配的将领</div>`;
       return;
     }
+    const deckPickerCap = getPlayerMedalCapPct(state);
     for (const card of list.slice(0, 80)) {
       const existingIdx = deck.slots.indexOf(card.uid);
       const el = createCompactCardElement(card, {
+        medalCapPct: deckPickerCap,
         onClick: () => {
           sound.playClick();
           if (existingIdx !== -1 && existingIdx !== slotIdx) {
@@ -1909,6 +1925,7 @@ function openSandboxCardPreviewModal(card, title, buffInfo = null) {
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
       onMedalClick: inspectMedal,
+      medalCapPct: getPlayerMedalCapPct(state),
     })
   );
   openModal(title, wrap, { wide: true });
@@ -1963,6 +1980,7 @@ async function openSandboxPlayerSlotModal(slotIdx, card, challenge, buffInfo = n
       onMoreTalentsClick: openAllTalentsModal,
       onScoreClick: inspectScore,
       onMedalClick: inspectMedal,
+      medalCapPct: getPlayerMedalCapPct(state),
     })
   );
   openModal(`我方 · ${role.label}`, wrap, { wide: true });
@@ -2146,11 +2164,13 @@ async function openSandboxPickerModal(slotIdx, challenge) {
       return;
     }
 
+    const pickerCap = getPlayerMedalCapPct(state);
     listEl.innerHTML = list.slice(0, 80).map((c) => {
       const ev = evalMap.get(c.uid);
       const f = ev?.info?.f || getGeneralFeatures(c);
       const inOther = otherUids.has(c.uid);
       const isCur = activeSlots[slotIdx] === c.uid;
+      const cm = getCardMedalInfo(c, pickerCap);
       const buffsHtml = (ev?.buffs || [])
         .map((b) => `<span class="sb-ft-mini ${b.cls}">${escapeHTML(b.short)}</span>`)
         .join('');
@@ -2159,8 +2179,8 @@ async function openSandboxPickerModal(slotIdx, challenge) {
           <span class="mini-rar rar-${c.rarity}">${c.rarity}</span>
           <div class="sb-pr-info">
             <div class="sb-pr-top">
-              <strong>${escapeHTML(c.name)}</strong>${renderMedalBadgeHTML(c, { compact: true, placement: 'inline' })}
-              <span class="sb-pr-score">总${c.score} · ${role.statLabel}${c.stats?.[role.statKey] ?? 0}</span>
+              <strong>${escapeHTML(c.name)}</strong>${renderMedalBadgeHTML(c, { compact: false, placement: 'inline', medalCapPct: pickerCap })}
+              <span class="sb-pr-score">总${c.score}${cm.bonusPct > 0 ? `<span class="hof-medal-plus">+${cm.bonusPct}%</span>` : ''} · ${role.statLabel}${c.stats?.[role.statKey] ?? 0}</span>
               <span class="sb-pr-eval" title="计入全部加成后的预期单合战力">${ev ? ev.power.toFixed(1) : c.score}</span>
               ${inOther ? `<span class="sb-ft-mini">已上阵(互换)</span>` : ''}
             </div>
