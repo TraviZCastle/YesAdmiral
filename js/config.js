@@ -73,6 +73,12 @@ export function getPlayerMedalCapPct(stateOrCards) {
   return getPlayerMedalCapInfo(stateOrCards).capPct;
 }
 
+export function getEffectiveCardScore(card, medalCapPct = MEDAL_MAX_BONUS_PCT) {
+  const base = Number(card?.score) || 0;
+  const m = getCardMedalInfo(card, medalCapPct);
+  return Number((base * (1 + m.bonusMult)).toFixed(4));
+}
+
 export function getCardMedalInfo(cardOrCopies, maxBonusPct = MEDAL_MAX_BONUS_PCT) {
   const copies = Math.max(
     1,

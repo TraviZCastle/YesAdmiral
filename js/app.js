@@ -10,13 +10,14 @@ import {
   getCardMedalInfo,
   getPlayerMedalCapInfo,
   getPlayerMedalCapPct,
+  getEffectiveCardScore,
   STATS,
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
   getStatRarity,
   computeRankOutOfMillion,
-} from './config.js?v=111';
+} from './config.js?v=113';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -27,9 +28,9 @@ import {
   PROCEDURAL_QUOTES,
   TALENT_CATALOG,
   loadExtendedRoster,
-} from './data-generals.js?v=111';
-import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=111';
-import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=111';
+} from './data-generals.js?v=113';
+import { PACK_KINDS, PACK_GROUPS } from './data-packs.js?v=113';
+import { TROPHY_TRACKS, TROPHY_TIERS, TROPHY_CATEGORIES, TOTAL_TROPHY_RUNGS, getHonorRank } from './data-trophies.js?v=113';
 import {
   loadState,
   saveState,
@@ -39,6 +40,7 @@ import {
   getOwnedPackTypes,
   openPacks,
   dedupeAndMergeCards,
+  syncCardEffectiveScores,
   openAllChests,
   checkAndAwardTrophies,
   getTrophyClaimStatus,
@@ -56,11 +58,11 @@ import {
   redeemShareCode,
   formatSerial,
   computeCardScore,
-} from './engine.js?v=111';
-import { sound } from './sound.js?v=111';
-import { createFullCardElement, createCompactCardElement, renderMedalBadgeHTML, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=111';
-import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=111';
-import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=111';
+} from './engine.js?v=113';
+import { sound } from './sound.js?v=113';
+import { createFullCardElement, createCompactCardElement, renderMedalBadgeHTML, exportCardToPng, getSortedTalents, getCardTalentInfo } from './ui-card.js?v=113';
+import { createPackVisualHTML, mountInteractivePack, destroyActivePackRenderer } from './ui-pack.js?v=113';
+import { getGeneralFeatures, getFeatureMeta, ROLE_TO_STAT } from './data-features.js?v=113';
 import {
   getCloudSession,
   registerAccount,
@@ -69,7 +71,7 @@ import {
   pullCloudSave,
   logoutAccount,
   scheduleAutoSync,
-} from './cloud-auth.js?v=111';
+} from './cloud-auth.js?v=113';
 
 // Route-level lazy loaders (keep ~172 KB of secondary tab UI off the initial Home critical path!)
 let _deckMod = null;
@@ -77,10 +79,10 @@ let _starmapMod = null;
 let _wordleMod = null;
 let _sandboxMod = null;
 let _confettiPromise = null;
-const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=111').then((m) => (_deckMod = m)));
-const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=111').then((m) => (_starmapMod = m)));
-const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=111').then((m) => (_wordleMod = m)));
-const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=111').then((m) => (_sandboxMod = m)));
+const loadDeckMod = () => (_deckMod ? Promise.resolve(_deckMod) : import('./ui-deck.js?v=113').then((m) => (_deckMod = m)));
+const loadStarMapMod = () => (_starmapMod ? Promise.resolve(_starmapMod) : import('./ui-starmap.js?v=113').then((m) => (_starmapMod = m)));
+const loadWordleMod = () => (_wordleMod ? Promise.resolve(_wordleMod) : import('./ui-wordle.js?v=113').then((m) => (_wordleMod = m)));
+const loadSandboxMod = () => (_sandboxMod ? Promise.resolve(_sandboxMod) : import('./ui-sandbox.js?v=113').then((m) => (_sandboxMod = m)));
 
 function ensureConfettiLoaded() {
   if (window.confetti) return Promise.resolve(window.confetti);
@@ -147,7 +149,7 @@ const ui = {
   collectionRarity: null, // null | 'N' | 'R' | 'SR' | 'SSR' | 'UR'
   collectionHistorical: false,
   collectionSearch: '',
-  collectionSort: 'newest',
+  collectionSort: 'serial',
   collectionStatsOpen: false,
   trophiesCategory: 'all',
   formationMode: 'decks', // 'decks' | 'sandbox' | 'spar'
@@ -1353,13 +1355,36 @@ function renderCollection() {
     return true;
   });
 
+  syncCardEffectiveScores(state);
+  const colMedalCap = getPlayerMedalCapPct(state);
+  const effOf = (c) => (typeof c.effectiveScore === 'number' ? c.effectiveScore : getEffectiveCardScore(c, colMedalCap));
+
   filtered.sort((a, b) => {
     const s = ui.collectionSort;
+    if (s === 'serial') return (a.id || 0) - (b.id || 0);
     if (s === 'newest') return (b.obtainedAt || 0) - (a.obtainedAt || 0);
     if (s === 'oldest') return (a.obtainedAt || 0) - (b.obtainedAt || 0);
-    if (s === 'score') return b.score - a.score;
-    if (s === 'rarity') return RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || b.score - a.score;
-    if (s === 'serial') return a.id - b.id;
+    if (s === 'score') {
+      const diff = effOf(b) - effOf(a);
+      if (Math.abs(diff) > 1e-6) return diff;
+      return (b.score || 0) - (a.score || 0) || (a.id || 0) - (b.id || 0);
+    }
+    if (s === 'medal') {
+      const ma = getCardMedalInfo(a, colMedalCap);
+      const mb = getCardMedalInfo(b, colMedalCap);
+      if (mb.bonusPct !== ma.bonusPct) return mb.bonusPct - ma.bonusPct;
+      if (mb.copies !== ma.copies) return mb.copies - ma.copies;
+      const diff = effOf(b) - effOf(a);
+      if (Math.abs(diff) > 1e-6) return diff;
+      return (a.id || 0) - (b.id || 0);
+    }
+    if (s === 'rarity') {
+      const rd = RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity];
+      if (rd !== 0) return rd;
+      const diff = effOf(b) - effOf(a);
+      if (Math.abs(diff) > 1e-6) return diff;
+      return (a.id || 0) - (b.id || 0);
+    }
     if (s.startsWith('stat_')) {
       const k = s.slice(5);
       return (b.stats[k] || 0) - (a.stats[k] || 0);
@@ -1376,7 +1401,6 @@ function renderCollection() {
   empty.classList.add('hidden');
 
   const frag = document.createDocumentFragment();
-  const colMedalCap = getPlayerMedalCapPct(state);
   for (const card of filtered.slice(0, 180)) {
     frag.appendChild(
       createCompactCardElement(card, {
@@ -1798,8 +1822,9 @@ async function openDeckPickerModal(deckIdx, slotIdx) {
   const deck = state.decks[deckIdx];
   if (!deck) return;
   const role = deckMod.DECK_ROLES[slotIdx];
+  syncCardEffectiveScores(state);
   const allCards = [...state.cards].sort(
-    (a, b) => RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || b.score - a.score
+    (a, b) => RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity] || (b.effectiveScore ?? b.score) - (a.effectiveScore ?? a.score)
   );
 
   const wrap = document.createElement('div');
@@ -3140,7 +3165,7 @@ function bindEvents() {
       e.stopPropagation();
       sound.playClick();
       ui.collectionSort = opt.dataset.value;
-      sortLabel.textContent = opt.querySelector('span')?.textContent || '最新获得';
+      sortLabel.textContent = opt.querySelector('span')?.textContent || '编号排序';
       $$('.sort-option').forEach((o) => o.classList.toggle('active', o === opt));
       closeSortMenu();
       renderCollection();

@@ -240,7 +240,7 @@
     </div>
     <div class="demo-actions">
       <button type="button" id="btn-toggle-dark" class="pill-btn-white">🌙 切换暗色预览</button>
-      <a class="pill-btn-white" href="./index.html?v=111" target="_blank">🎮 打开游戏</a>
+      <a class="pill-btn-white" href="./index.html?v=113" target="_blank">🎮 打开游戏</a>
       <a class="pill-btn-white" href="./config-center.html" target="_blank">⚙️ 配置中心</a>
     </div>
   </header>
@@ -318,11 +318,11 @@
   </main>
 
   <script type="module">
-    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=111';
-    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=111';
-    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=111';
-    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=111';
-    import { renderPortraitDataUrl } from './js/pixel-art.js?v=111';
+    import { getCardMedalInfo, BRANCHES } from './js/config.js?v=113';
+    import { HISTORICAL_GENERALS } from './js/data-generals.js?v=113';
+    import { buildHistoricalCard, computeCardScore } from './js/engine.js?v=113';
+    import { createCompactCardElement, createFullCardElement, renderMedalBadgeHTML } from './js/ui-card.js?v=113';
+    import { renderPortraitDataUrl } from './js/pixel-art.js?v=113';
 
     const byName = new Map(HISTORICAL_GENERALS.map((g) => [g.name, g]));
     function makeSample(name, copies) {

@@ -462,7 +462,7 @@
     </div>
     <div class="top-actions">
       <button type="button" id="btn-diff-pill" class="diff-pill empty">已修改 <span id="diff-count">0</span> 项</button>
-      <a class="btn" href="./index.html?v=111" target="_blank">🎮 游戏本体</a>
+      <a class="btn" href="./index.html?v=113" target="_blank">🎮 游戏本体</a>
       <a class="btn" href="./review-roster.html" target="_blank">📜 名将全库</a>
       <a class="btn" href="./review-packs.html" target="_blank">🎴 卡包包装</a>
       <button type="button" id="btn-theme" class="btn">🌙 夜间</button>
@@ -944,24 +944,24 @@
       LEVEL_START_WEIGHTS, LEVEL_100_WEIGHTS, LEVEL_250_WEIGHTS, LEVEL_1000_WEIGHTS,
       RARE_START_WEIGHTS, PACK_1000_WEIGHTS, CHEST_ODDS,
       weightsToProbs, computeRankOutOfMillion, getStatRarity,
-    } from './js/config.js?v=111';
+    } from './js/config.js?v=113';
     import {
       PACK_GROUPS, PACK_KINDS, LUCKY_SPAWN_CHANCE,
       SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, SHELF_TIER_WEIGHTS,
-    } from './js/data-packs.js?v=111';
-    import { HISTORICAL_GENERALS, loadExtendedRoster } from './js/data-generals.js?v=111';
-    import { getGeneralFeatures, getFeatureMeta } from './js/data-features.js?v=111';
+    } from './js/data-packs.js?v=113';
+    import { HISTORICAL_GENERALS, loadExtendedRoster } from './js/data-generals.js?v=113';
+    import { getGeneralFeatures, getFeatureMeta } from './js/data-features.js?v=113';
     import {
       SANDBOX_ROLES, SANDBOX_REWARD_PACK, SANDBOX_STREAK_DAYS, SANDBOX_STREAK_REWARD_PACK,
       FULL_REGION_TITLES, FULL_ERA_TITLES, ALL_ROLES_TITLE,
       getBranchCounterDelta, getDailyChallenge, getLuckParams,
-    } from './js/ui-sandbox.js?v=111';
+    } from './js/ui-sandbox.js?v=113';
     import {
       WORDLE_MAX_ATTEMPTS, WORDLE_MIN_OWNED, WORDLE_DAILY_CANDIDATES, WORDLE_REWARD_PACK, getTodayDateKey,
-    } from './js/ui-wordle.js?v=111';
+    } from './js/ui-wordle.js?v=113';
     import {
       TROPHY_CATEGORIES, HONOR_RANKS, TROPHY_TRACKS, TOTAL_TROPHY_RUNGS,
-    } from './js/data-trophies.js?v=111';
+    } from './js/data-trophies.js?v=113';
 
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -1537,7 +1537,7 @@
         .join('');
 
       $('#sandbox-meta-kv').innerHTML = `
-        <div class="kv-item"><div><div class="kv-k">守擂基准分匹配</div><div class="kv-desc">玩家 Top5 含勋阶均值（动态配蓝/紫/金/幻彩勋阶）</div></div><div class="kv-v">3 优配 + 2 随机</div></div>
+        <div class="kv-item"><div><div class="kv-k">守擂基准分匹配</div><div class="kv-desc">玩家 Top10 含勋阶均值（动态配蓝/紫/金/幻彩勋阶）</div></div><div class="kv-v">3 优配 + 2 随机</div></div>
         <div class="kv-item"><div><div class="kv-k">守擂主题满编概率</div><div class="kv-desc">同战区 / 同时代 / 混编</div></div><div class="kv-v">25% / 25% / 50%</div></div>
         <div class="kv-item"><div><div class="kv-k">满 5 人战区称号</div><div class="kv-desc">${Object.values(FULL_REGION_TITLES).join(' · ')}</div></div><div class="kv-v">+${DRAFT.sandboxBuffs.synFullPct}%</div></div>
         <div class="kv-item"><div><div class="kv-k">满 5 人时代称号</div><div class="kv-desc">${Object.values(FULL_ERA_TITLES).join(' · ')}</div></div><div class="kv-v">+${DRAFT.sandboxBuffs.synFullPct}%</div></div>

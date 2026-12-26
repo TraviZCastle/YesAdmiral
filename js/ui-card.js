@@ -11,11 +11,11 @@ import {
   getStatRarity,
   computeRankOutOfMillion,
   getCardMedalInfo,
-} from './config.js?v=111';
-import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=111';
-import { formatSerial } from './engine.js?v=111';
-import { renderPortraitDataUrl } from './pixel-art.js?v=111';
-import { getOrderedFeatureLabels } from './data-features.js?v=111';
+} from './config.js?v=113';
+import { TALENT_CATALOG, isTalentHistoricalMatch } from './data-generals.js?v=113';
+import { formatSerial } from './engine.js?v=113';
+import { renderPortraitDataUrl } from './pixel-art.js?v=113';
+import { getOrderedFeatureLabels } from './data-features.js?v=113';
 
 function getLabel(list, id) {
   return list.find((x) => x.id === id)?.label || id;

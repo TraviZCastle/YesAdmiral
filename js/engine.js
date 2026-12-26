@@ -15,6 +15,8 @@ import {
   TIER_SCORE_BOUNDS,
   MEDAL_MAX_LEVEL,
   getCardMedalInfo,
+  getPlayerMedalCapPct,
+  getEffectiveCardScore,
   STATS,
   ERAS,
   REGIONS,
@@ -23,7 +25,7 @@ import {
   getLevelWeights,
   getPackWeights,
   weightsToProbs,
-} from './config.js?v=111';
+} from './config.js?v=113';
 import {
   HISTORICAL_GENERALS,
   HISTORICAL_BY_ID,
@@ -34,10 +36,10 @@ import {
   TROOP_SCALES_BY_RARITY,
   TALENTS_BY_RARITY,
   TALENT_CATALOG,
-} from './data-generals.js?v=111';
-import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=111';
-import { TROPHY_TRACKS } from './data-trophies.js?v=111';
-import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=111';
+} from './data-generals.js?v=113';
+import { PACK_KINDS, SHELF_POOL_BY_TIER, SHELF_TIER_WEIGHTS, SHELF_TIER_COOLDOWN_MS, NORMAL_SHELF_WEIGHTS, LUCKY_SPAWN_CHANCE } from './data-packs.js?v=113';
+import { TROPHY_TRACKS } from './data-trophies.js?v=113';
+import { getGeneralFeatures, normEra, normBranch, ROLE_TO_STAT } from './data-features.js?v=113';
 
 // Seeded PRNG (mulberry32) so any commander ID 1..1,000,000 can be generated deterministically
 function mulberry32(seed) {
@@ -632,6 +634,21 @@ export function gainExp(state, tierIdx) {
   return { xpAdded: amt, chestsGained };
 }
 
+export function syncCardEffectiveScores(state) {
+  if (!state || !Array.isArray(state.cards)) return false;
+  const cap = getPlayerMedalCapPct(state);
+  let changed = false;
+  for (const c of state.cards) {
+    if (!c) continue;
+    const eff = getEffectiveCardScore(c, cap);
+    if (c.effectiveScore !== eff) {
+      c.effectiveScore = eff;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 // Merge duplicate historical generals into a single binder entry with copies counter (keeps best stats & preserves deck slots)
 export function dedupeAndMergeCards(state) {
   if (!state || !Array.isArray(state.cards) || state.cards.length <= 1) return false;
@@ -683,6 +700,7 @@ export function dedupeAndMergeCards(state) {
       }
     }
   }
+  syncCardEffectiveScores(state);
   return changed;
 }
 
@@ -764,6 +782,7 @@ export function openPacks(state, packId, qty = 1) {
     }
   }
 
+  syncCardEffectiveScores(state);
   const newlyUnlockedTrophies = state.level >= 300 ? checkAndAwardTrophies(state) : [];
   // Trophy milestone completions also grant tier XP once unlocked at Lv 300
   for (const tr of newlyUnlockedTrophies) {
@@ -1565,6 +1584,7 @@ export function redeemShareCode(state, rawCode) {
     if (state.gifts.redeemedCodes.length > 200) {
       state.gifts.redeemedCodes = state.gifts.redeemedCodes.slice(-200);
     }
+    syncCardEffectiveScores(state);
     checkAndAwardTrophies(state);
     saveState(state);
     return { ok: true, card };

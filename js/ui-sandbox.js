@@ -5,13 +5,13 @@
 // - All 5 positions matching identity -> global 各司其职 +3%.
 // - Mobile (<600px): compact Lingyan Pavilion (凌烟阁) .hof-tile layout; Desktop (>=600px): native .binder-card layout.
 
-import { STATS, MEDAL_MAX_BONUS_PCT, MEDAL_COPIES_FOR_BONUS, getCardMedalInfo, getPlayerMedalCapPct } from './config.js?v=111';
-import { HISTORICAL_GENERALS } from './data-generals.js?v=111';
-import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=111';
-import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=111';
-import { createCompactCardElement, renderMedalBadgeHTML } from './ui-card.js?v=111';
-import { renderPortraitDataUrl } from './pixel-art.js?v=111';
-import { getTodayDateKey } from './ui-wordle.js?v=111';
+import { STATS, MEDAL_MAX_BONUS_PCT, MEDAL_COPIES_FOR_BONUS, getCardMedalInfo, getPlayerMedalCapPct } from './config.js?v=113';
+import { HISTORICAL_GENERALS } from './data-generals.js?v=113';
+import { addPacks, buildHistoricalCard, computeCardScore, encodeDeckCode, decodeDeckCode } from './engine.js?v=113';
+import { getGeneralFeatures, getFeatureMeta } from './data-features.js?v=113';
+import { createCompactCardElement, renderMedalBadgeHTML } from './ui-card.js?v=113';
+import { renderPortraitDataUrl } from './pixel-art.js?v=113';
+import { getTodayDateKey } from './ui-wordle.js?v=113';
 
 // 5 distinct battlefield positions unified directly under the 5 identities (excluding 天运); fixed +1% role match
 export const SANDBOX_ROLES = [
@@ -140,8 +140,8 @@ function rollBuffPct(rng) {
   return 1 + Math.floor(rng() * 3); // 1% ~ 3%
 }
 
-// Benchmark = mean medal-adjusted effective score of the player's Top 5 cards (respecting active medal cap)
-function computeTop5EffectiveMeanScore(state, medalCapPct = 5) {
+// Benchmark = mean medal-adjusted effective score of the player's Top 10 cards (respecting active medal cap)
+function computeTop10EffectiveMeanScore(state, medalCapPct = 5) {
   const effScores = (state?.cards || [])
     .filter(Boolean)
     .map((c) => {
@@ -149,12 +149,12 @@ function computeTop5EffectiveMeanScore(state, medalCapPct = 5) {
       return sc * (1 + getCardMedalInfo(c, medalCapPct).bonusMult);
     })
     .sort((a, b) => b - a);
-  const top = effScores.slice(0, 5);
+  const top = effScores.slice(0, 10);
   if (!top.length) return 100;
   return top.reduce((sum, v) => sum + v, 0) / top.length;
 }
 
-// Pick the best medal bonus tier (0%..maxBonusPct) for a candidate general to float with player's Top-5 strength
+// Pick the best medal bonus tier (0%..maxBonusPct) for a candidate general to float with player's Top-10 strength
 function assignDynamicMedalForScore(sc, targetMean, maxBonusPct, rng) {
   const cap = Math.max(5, Math.min(MEDAL_MAX_BONUS_PCT, maxBonusPct || 5));
   let bestDiff = Infinity;
@@ -211,9 +211,9 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
   const savedNames = Array.isArray(sb?.enemyNames) && sb.enemyNames.length === 5 ? sb.enemyNames : null;
   const savedCopies = Array.isArray(sb?.enemyCopies) && sb.enemyCopies.length === 5 ? sb.enemyCopies : null;
   const savedGenerals = savedNames ? savedNames.map((n) => byName.get(n)).filter(Boolean) : [];
-  // Reuse saved enemy lineup only if v3 (with dynamic medal copies), all 5 resolve, and strictly satisfy all-5 role match
+  // Reuse saved enemy lineup only if v4 (Top-10 benchmark + dynamic medal copies), all 5 resolve, and strictly satisfy all-5 role match
   const savedValid =
-    sb?.enemyVer === 3 &&
+    sb?.enemyVer === 4 &&
     savedCopies &&
     savedGenerals.length === 5 &&
     savedGenerals.every((g, i) => getGeneralFeatures(g).role === SANDBOX_ROLES[i].fitRole);
@@ -224,8 +224,8 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
     chosenGenerals = savedGenerals;
     chosenCopies = savedCopies.map((c) => Math.max(1, Math.floor(Number(c) || 1)));
   } else {
-    const targetMean = computeTop5EffectiveMeanScore(state, medalCapPct);
-    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v8_${dateKey}_${playerSeed}`));
+    const targetMean = computeTop10EffectiveMeanScore(state, medalCapPct);
+    const enemyRng = seededRng(fnv1a(`baiwan_sandbox_enemy_v9_${dateKey}_${playerSeed}`));
 
     // Expand candidate pool across ALL historical generals by dynamically assigning medals (respecting player's active cap!)
     const scoredAll = HISTORICAL_GENERALS.map((g) => {
@@ -365,7 +365,7 @@ export function getDailyChallenge(dateKey = getTodayDateKey(), state = null) {
     // Only persist when full extended roster is loaded (avoid locking/overwriting enemies during initial boot)
     const canPersist = HISTORICAL_GENERALS.length >= 500;
     if (sb && canPersist) {
-      sb.enemyVer = 3;
+      sb.enemyVer = 4;
       sb.enemyNames = chosenGenerals.map((g) => g.name);
       sb.enemyCopies = chosenCopies;
       sb.lastReport = null;
